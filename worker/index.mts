@@ -26,6 +26,7 @@ import {
   recordAdminRedisMetrics,
 } from "../lib/platform/admin-metrics.ts";
 import { RESTORE_JOB_TYPE, recoverStaleRestores, runRestoreJob } from "../lib/platform/restores.ts";
+import { pollAutoDeploy } from "../lib/platform/auto-deploy.ts";
 import { processOutboxBatch } from "../lib/platform/mailer.ts";
 import { SCAN_JOB_TYPE, runScanJob } from "../lib/platform/scans.ts";
 import {
@@ -66,15 +67,28 @@ const USAGE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000;
  */
 const HOST_METRICS_INTERVAL_MS = 60 * 1_000;
 
-/**
- * How often queued email is delivered. A short interval keeps password-reset
+/** How often queued email is delivered. A short interval keeps password-reset
  * messages prompt; the outbox claim uses SKIP LOCKED, so another worker can
  * safely run the same pass.
  */
 const EMAIL_OUTBOX_INTERVAL_MS = 30 * 1_000;
 
+/**
+ * How often the branch head of every auto-deploy Service is polled. A push is
+ * not a webhook here — public repositories grant no access — so a Deployment
+ * starts at most one interval after the commit lands.
+ */
+const AUTO_DEPLOY_INTERVAL_MS = 60 * 1_000;
+
 /** The worker's log line helper, mirroring workerLogger but multi-arg. */
 const log = (message: string, extra?: string) => console.log(`[worker] ${message}`, extra ?? "");
+
+/**
+ * True while an auto-deploy pass is still running. The pass shells out per
+ * Service, so it is started without awaiting; this flag keeps a slow pass from
+ * stacking up behind the interval.
+ */
+let autoDeployInFlight = false;
 
 /** Wraps a domain runner into the registry shape with its log subject. */
 function handler(
@@ -155,6 +169,27 @@ function backgroundTasks(): ScheduledTask[] {
           `email outbox: ${delivered.sent} sent, ${delivered.retried} retried, ${delivered.failed} failed`,
         );
       }
+    }),
+
+    // The auto-deploy pass shells out once per Service, so it runs detached
+    // from the loop: a repository on a slow host must not delay claiming a
+    // Build. Overlap is skipped rather than queued, since the next pass would
+    // see the same commits anyway.
+    createIntervalTask("auto deploy poll", AUTO_DEPLOY_INTERVAL_MS, async () => {
+      if (autoDeployInFlight) return;
+      autoDeployInFlight = true;
+      void pollAutoDeploy({ log: workerLogger.log })
+        .then((counts) => {
+          if (counts.triggered > 0 || counts.failed > 0) {
+            log(
+              `auto deploy: ${counts.checked} checked, ${counts.triggered} triggered, ${counts.failed} failed`,
+            );
+          }
+        })
+        .catch((error) => workerLogger.error("auto deploy poll failed", error))
+        .finally(() => {
+          autoDeployInFlight = false;
+        });
     }),
 
     createIntervalTask("usage snapshots", USAGE_REFRESH_INTERVAL_MS, async () => {

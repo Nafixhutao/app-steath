@@ -9,6 +9,7 @@ import {
   deleteService,
   getService,
   serviceStatusLabel,
+  setServiceAutoDeploy,
   type ServiceSummary,
 } from "@/lib/services-client";
 import { getError, useResource } from "@/lib/resource";
@@ -92,6 +93,7 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const tabbarRef = useRef<HTMLElement | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
+  const [autoDeployBusy, setAutoDeployBusy] = useState(false);
   // Delete failures share one slot next to the load error.
   const [actionError, setActionError] = useState("");
   // Better Auth stores multiple roles as a comma-separated string, so check the
@@ -143,6 +145,20 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
       observer.disconnect();
     };
   }, [service?.id, canManage]);
+
+  async function toggleAutoDeploy(next: boolean) {
+    if (!service) return;
+    setAutoDeployBusy(true);
+    setActionError("");
+    try {
+      const updated = await setServiceAutoDeploy(service.id, next);
+      if (panel.data) panel.setData({ ...panel.data, service: updated });
+    } catch (cause) {
+      setActionError(getError(cause));
+    } finally {
+      setAutoDeployBusy(false);
+    }
+  }
 
   async function remove(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -364,6 +380,36 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
                   </dd>
                 </div>
               </dl>
+            </section>
+
+            <section
+              className="dashboard-section mt-0 mb-[24px] mx-0 p-[20px] border border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px]"
+              aria-labelledby="auto-deploy-heading"
+            >
+              <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
+                <h2 id="auto-deploy-heading">Auto-deploy</h2>
+              </div>
+              <p>
+                Starts a Deployment when <code>{service.branch}</code> moves. The platform reads the
+                branch head of this public repository about once a minute, so a push deploys itself;
+                a private repository cannot be read and stays manual. Turning this on deploys the
+                current branch head on the next check.
+              </p>
+              <label className="flex items-start gap-2.5 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={service.autoDeploy}
+                  disabled={autoDeployBusy}
+                  onChange={(event) => toggleAutoDeploy(event.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 accent-emerald-500"
+                />
+                <span>
+                  <strong className="font-medium text-white">Deploy on push</strong>
+                  <span className="block text-zinc-500">
+                    {autoDeployBusy ? "Saving..." : `Watching ${service.branch}`}
+                  </span>
+                </span>
+              </label>
             </section>
 
             <section

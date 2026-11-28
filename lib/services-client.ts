@@ -18,6 +18,8 @@ export type ServiceSummary = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  /** True when a push to `branch` starts a Deployment by itself. */
+  autoDeploy: boolean;
   /** True when Environment Variable changes are not live yet. */
   needsRedeploy: boolean;
   createdAt: string;
@@ -61,6 +63,16 @@ export function deleteService(serviceId: string, confirmation: string): Promise<
   return request<{ id: string }>(`/api/services/${encodeURIComponent(serviceId)}`, {
     method: "DELETE",
     body: { confirmation },
+  });
+}
+
+export function setServiceAutoDeploy(
+  serviceId: string,
+  autoDeploy: boolean,
+): Promise<ServiceSummary> {
+  return request<ServiceSummary>(`/api/services/${encodeURIComponent(serviceId)}`, {
+    method: "PATCH",
+    body: { autoDeploy },
   });
 }
 

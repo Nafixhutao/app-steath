@@ -128,11 +128,14 @@ export async function getDeployment(
  * `commitSha` pins the Build to an exact commit, which is what a redeploy uses so
  * it rebuilds the same code as the Deployment it replaces. An empty value means
  * "the tip of the branch".
+ *
+ * `userId` is null for a Deployment the platform starts itself, such as an
+ * auto-deploy of a moved branch: there is no signed-in actor to record.
  */
 export async function triggerDeployment(input: {
   organizationId: string;
   serviceId: string;
-  userId: string;
+  userId: string | null;
   commitSha?: string | null;
 }): Promise<{ deployment: DeploymentSummary; service: { id: string; name: string } }> {
   // Block new Deployments while no Node Agent is heartbeating, so the Job never

@@ -44,6 +44,10 @@ _Avoid_: Website, site, app
 Satu percobaan membangun dan menjalankan versi sebuah Service.
 _Avoid_: Release, roll-out
 
+**Auto-deploy**:
+Deployment yang dimulai sendiri ketika ujung branch bergerak. Untuk repository publik, pergerakan itu dideteksi dengan polling `git ls-remote` — tanpa webhook dan tanpa kredensial — sehingga commit yang sudah ditindak dicatat di `lastAutoDeploySha` dan satu push tidak membangun dua kali.
+_Avoid_: Webhook deploy, CI trigger
+
 **Build**:
 Proses mengubah repository menjadi image container untuk sebuah Deployment.
 _Avoid_: Compile, pipeline

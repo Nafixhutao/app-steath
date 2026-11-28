@@ -74,7 +74,10 @@ async function addMember(
   organizationId: string,
   role: "admin" | "member",
 ): Promise<SignUpResult> {
-  const email = uniqueName(`svc${role}`) + Math.random().toString(36).slice(2, 6) + "@example.test";
+  // The suffix keeps a second invite with the same Role in one test file from
+  // reusing the username the first one already took.
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const email = uniqueName(`svc${role}`) + suffix + "@example.test";
   const inviteResponse = await auth.handler(
     new Request(`${BASE_URL}/api/auth/organization/invite-member`, {
       method: "POST",
@@ -85,7 +88,7 @@ async function addMember(
   expect(inviteResponse.status).toBe(200);
   const invitation = (await inviteResponse.json()) as { id: string };
 
-  const member = await signUp(email, uniqueName(`svc${role}`));
+  const member = await signUp(email, uniqueName(`svc${role}`) + suffix);
   const accepted = await auth.handler(
     new Request(`${BASE_URL}/api/auth/organization/accept-invitation`, {
       method: "POST",
@@ -118,6 +121,7 @@ type ServiceBody = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  autoDeploy: boolean;
 };
 
 type FailureBody = {
@@ -190,8 +194,9 @@ async function serviceRequest(
     return method === "POST" ? POST(request, context) : GET(request, context);
   }
 
-  const { GET, DELETE } = await import("@/app/api/services/[serviceId]/route");
+  const { GET, PATCH, DELETE } = await import("@/app/api/services/[serviceId]/route");
   const context = { params: Promise.resolve({ serviceId: target.serviceId as string }) };
+  if (method === "PATCH") return PATCH(request, context);
   return method === "DELETE" ? DELETE(request, context) : GET(request, context);
 }
 
@@ -457,6 +462,42 @@ describe("Service configuration", () => {
     expect(events[1].details).toMatchObject({ serviceId: service.id, name: "Doomed Service" });
   });
 
+  it("toggles auto-deploy for owners and admins and records an AuditEvent", async () => {
+    const owner = await signUp(uniqueName("svcauto") + "@example.test", uniqueName("svcauto"));
+    const admin = await addMember(owner.cookie, owner.organizationId, "admin");
+    const project = await createProject(owner.cookie, "Auto Deploy");
+    const service = await createService(owner.cookie, project.id);
+
+    // A new Service watches its branch until the owner turns that off.
+    expect(service.autoDeploy).toBe(true);
+
+    const off = await serviceRequest(
+      admin.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: false } },
+    );
+    expect(off.status).toBe(200);
+    expect(((await off.json()) as { data: ServiceBody }).data.autoDeploy).toBe(false);
+
+    const read = await serviceRequest(owner.cookie, { serviceId: service.id });
+    expect(((await read.json()) as { data: ServiceBody }).data.autoDeploy).toBe(false);
+
+    const invalid = await serviceRequest(
+      owner.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: "no" } },
+    );
+    expect(invalid.status).toBe(400);
+    expect(((await invalid.json()) as FailureBody).error.code).toBe("invalid_auto_deploy");
+
+    const events = await queryRows<{ action: string; details: Record<string, unknown> }>(
+      'SELECT "action", "details" FROM "audit_event" WHERE "organizationId" = $1 AND "action" = $2',
+      [owner.organizationId, "service.updated"],
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0].details).toMatchObject({ serviceId: service.id, autoDeploy: false });
+  });
+
   it("keeps members read-only", async () => {
     const owner = await signUp(
       uniqueName("readonlyowner") + "@example.test",
@@ -486,6 +527,13 @@ describe("Service configuration", () => {
       { method: "DELETE", body: { confirmation: service.name } },
     );
     expect(remove.status).toBe(403);
+
+    const update = await serviceRequest(
+      member.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: false } },
+    );
+    expect(update.status).toBe(403);
   });
 
   it("isolates Services between Organizations", async () => {

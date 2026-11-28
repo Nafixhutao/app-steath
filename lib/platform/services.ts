@@ -37,6 +37,8 @@ export type ServiceSummary = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  /** True when a push to `branch` should start a Deployment. */
+  autoDeploy: boolean;
   /**
    * True when the Service's environment revision is newer than the revision its
    * serving Deployment was started with, i.e. Environment Variable changes are
@@ -61,6 +63,7 @@ type ServiceRow = {
   platformHostname: string;
   cpuLimit: string | number;
   memoryLimitMb: number;
+  autoDeploy: boolean;
   needsRedeploy?: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -80,6 +83,7 @@ const SERVICE_FIELDS = [
   "platformHostname",
   "cpuLimit",
   "memoryLimitMb",
+  "autoDeploy",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -333,6 +337,32 @@ export async function getService(
      FROM "service" s JOIN "project" p ON p."id" = s."projectId"
      WHERE p."organizationId" = $1 AND s."id" = $2`,
     [organizationId, serviceId],
+  );
+
+  const row = result.rows[0];
+  if (!row) {
+    throw new ApiError(404, "service_not_found", "Service not found.");
+  }
+
+  return toSummary(row);
+}
+
+/**
+ * Turns push detection on or off for one Service. The poller only looks at
+ * Services with `autoDeploy`, so this is also how a deployment loop is paused
+ * without touching the repository.
+ */
+export async function setServiceAutoDeploy(input: {
+  organizationId: string;
+  serviceId: string;
+  autoDeploy: boolean;
+}): Promise<ServiceSummary> {
+  await getService(input.organizationId, input.serviceId);
+
+  const result = await pool.query<ServiceRow>(
+    `UPDATE "service" AS s SET "autoDeploy" = $2 WHERE s."id" = $1
+     RETURNING ${SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy"`,
+    [input.serviceId, input.autoDeploy],
   );
 
   const row = result.rows[0];
