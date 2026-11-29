@@ -982,6 +982,10 @@ func toServiceState(state runtime.ServiceState) ServiceState {
 	if state.Hostname != "" {
 		result.Hostname = &state.Hostname
 	}
+	if state.RestartCount > 0 {
+		restartCount := state.RestartCount
+		result.RestartCount = &restartCount
+	}
 
 	return result
 }

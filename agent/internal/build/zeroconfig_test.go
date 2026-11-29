@@ -147,7 +147,7 @@ func TestBuildUsesAGeneratedDockerfileWhenTheRepositoryHasNone(t *testing.T) {
 		t.Fatalf("expected the image tag as reference, got %q", finished.ImageRef)
 	}
 
-	build := executor.recorded()[2]
+	build := executor.recorded()[3]
 	if !strings.Contains(build, "docker build --progress=plain") {
 		t.Fatalf("expected a BuildKit build, got %q", build)
 	}
@@ -190,7 +190,7 @@ func TestBuildUsesTheSubfolderFromTheRepositoryURL(t *testing.T) {
 	waitForStatus(t, manager, request.BuildID, StatusSucceeded)
 
 	dirs := executor.recordedDirs()
-	if len(dirs) < 3 || !strings.HasSuffix(dirs[2], filepath.FromSlash("Horizontal Scroll")) {
+	if len(dirs) < 4 || !strings.HasSuffix(dirs[3], filepath.FromSlash("Horizontal Scroll")) {
 		t.Fatalf("expected the subfolder as build context, got %v", dirs)
 	}
 }

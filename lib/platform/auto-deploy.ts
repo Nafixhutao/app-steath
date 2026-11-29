@@ -184,6 +184,7 @@ export async function pollAutoDeploy(
            FROM "service" s JOIN "project" p ON p."id" = s."projectId"
            WHERE s."autoDeploy"
              AND s."status" <> 'suspended'
+             AND (s."previewExpiresAt" IS NULL OR s."previewExpiresAt" > now())
              AND NOT EXISTS (
                SELECT 1 FROM "deployment" d
                WHERE d."serviceId" = s."id"

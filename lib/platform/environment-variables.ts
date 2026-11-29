@@ -3,6 +3,13 @@ import { ApiError } from "./api-error.ts";
 import { MASKED_VALUE, decryptSecret, encryptSecret } from "./secrets.ts";
 import { requireService } from "./ownership.ts";
 import { bumpRevision, serviceNeedsRedeploy } from "./revisions.ts";
+import {
+  bumpDependentRevisions,
+  refreshServiceReferences,
+  validateServiceReferences,
+} from "./service-references.ts";
+
+export { loadDeploymentEnvironment } from "./service-references.ts";
 
 /**
  * Environment Variables for a Service. The values are secrets: they are sealed
@@ -170,9 +177,12 @@ export async function createEnvironmentVariable(input: {
   value: unknown;
 }): Promise<EnvironmentVariableSummary> {
   const key = normalizeKey(input.key);
-  const valueCiphertext = encryptSecret(normalizeValue(input.value));
+  const value = normalizeValue(input.value);
 
   await requireService(input.organizationId, input.serviceId);
+  await validateServiceReferences(input.serviceId, value);
+
+  const valueCiphertext = encryptSecret(value);
 
   try {
     const inserted = await pool.query<VariableRow>(
@@ -183,6 +193,8 @@ export async function createEnvironmentVariable(input: {
     );
 
     await bumpRevision(input.serviceId);
+    await refreshServiceReferences(input.serviceId);
+    await bumpDependentRevisions(input.serviceId);
 
     return toSummary(inserted.rows[0]);
   } catch (error) {
@@ -212,8 +224,11 @@ export async function updateEnvironmentVariable(input: {
   await loadVariable(input.organizationId, input.serviceId, input.variableId);
 
   const nextKey = input.key === undefined ? undefined : normalizeKey(input.key);
-  const nextValue =
-    input.value === undefined ? undefined : encryptSecret(normalizeValue(input.value));
+  const nextRawValue = input.value === undefined ? undefined : normalizeValue(input.value);
+  if (nextRawValue !== undefined) {
+    await validateServiceReferences(input.serviceId, nextRawValue);
+  }
+  const nextValue = nextRawValue === undefined ? undefined : encryptSecret(nextRawValue);
 
   if (nextKey === undefined && nextValue === undefined) {
     throw new ApiError(
@@ -233,6 +248,8 @@ export async function updateEnvironmentVariable(input: {
     );
 
     await bumpRevision(input.serviceId);
+    await refreshServiceReferences(input.serviceId);
+    await bumpDependentRevisions(input.serviceId);
 
     return toSummary(updated.rows[0]);
   } catch (error) {
@@ -261,6 +278,10 @@ export async function deleteEnvironmentVariable(input: {
   ]);
 
   await bumpRevision(input.serviceId);
+  // A removed variable can change what a dependent resolves, and it may have
+  // been the last reference to another Service.
+  await refreshServiceReferences(input.serviceId);
+  await bumpDependentRevisions(input.serviceId);
 
   return { id: input.variableId };
 }
@@ -278,41 +299,4 @@ export async function revealEnvironmentVariable(input: {
   const row = await loadVariable(input.organizationId, input.serviceId, input.variableId);
 
   return { id: row.id, key: row.key, value: decryptSecret(row.valueCiphertext) };
-}
-
-/**
- * Reads the variables a Deployment should run with, in one statement so the
- * revision and the values are one consistent snapshot. The Node Agent passes
- * these to the container, which is the only place a plaintext value is allowed
- * to travel after the reveal.
- */
-export async function loadDeploymentEnvironment(
-  serviceId: string,
-): Promise<{ revision: number; environment: Array<{ name: string; value: string }> }> {
-  const result = await pool.query<{
-    envRevision: number;
-    variables: Array<{ key: string; ciphertext: string }>;
-  }>(
-    `SELECT s."envRevision",
-            COALESCE(json_agg(json_build_object('key', e."key", 'ciphertext', e."valueCiphertext")
-                               ORDER BY e."key") FILTER (WHERE e."id" IS NOT NULL), '[]') AS "variables"
-     FROM "service" s
-     LEFT JOIN "environment_variable" e ON e."serviceId" = s."id"
-     WHERE s."id" = $1
-     GROUP BY s."id"`,
-    [serviceId],
-  );
-
-  const row = result.rows[0];
-  if (!row) {
-    throw new ApiError(404, "service_not_found", "Service not found.");
-  }
-
-  return {
-    revision: row.envRevision,
-    environment: row.variables.map((variable) => ({
-      name: variable.key,
-      value: decryptSecret(variable.ciphertext),
-    })),
-  };
 }

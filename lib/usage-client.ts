@@ -68,6 +68,13 @@ export type OrganizationUsage = {
   projects: ProjectUsageSummary[];
   services: ServiceUsageSummary[];
   databases: DatabaseUsageSummary[];
+  projection: {
+    windowDays: number;
+    serviceGrowthPerWeek: number;
+    projectGrowthPerWeek: number;
+    weeksToServiceLimit: number | null;
+    weeksToProjectLimit: number | null;
+  };
 };
 
 export function getOrganizationUsage(): Promise<OrganizationUsage> {

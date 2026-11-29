@@ -1926,6 +1926,7 @@ components:
           enum:
             - running
             - stopped
+            - restarting
             - failed
             - absent
         containerId:
@@ -1934,6 +1935,11 @@ components:
           type: string
         hostname:
           type: string
+        restartCount:
+          type: integer
+          description: |
+            How many times Docker restarted the container after it exited. A count
+            that keeps climbing between reads means the Service is crash-looping.
     ServiceHostnameState:
       type: object
       required:

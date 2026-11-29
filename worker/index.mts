@@ -1,6 +1,7 @@
 import { pool } from "../lib/platform/db.ts";
 import {
   BUILD_JOB_TYPE,
+  ROLLBACK_JOB_TYPE,
   claimBuildJob,
   completeJob,
   failJob,
@@ -28,6 +29,7 @@ import {
 import { RESTORE_JOB_TYPE, recoverStaleRestores, runRestoreJob } from "../lib/platform/restores.ts";
 import { pollAutoDeploy } from "../lib/platform/auto-deploy.ts";
 import { processOutboxBatch } from "../lib/platform/mailer.ts";
+import { expirePreviews } from "../lib/platform/previews.ts";
 import { SCAN_JOB_TYPE, runScanJob } from "../lib/platform/scans.ts";
 import {
   createDailyTask,
@@ -79,6 +81,13 @@ const EMAIL_OUTBOX_INTERVAL_MS = 30 * 1_000;
  * starts at most one interval after the commit lands.
  */
 const AUTO_DEPLOY_INTERVAL_MS = 60 * 1_000;
+
+/**
+ * How often expired Preview environments are stopped. Five minutes bounds how
+ * long a Preview can outlive its lifetime, and stopping is idempotent, so a
+ * slower worker only delays the stop.
+ */
+const PREVIEW_EXPIRY_INTERVAL_MS = 5 * 60 * 1_000;
 
 /** The worker's log line helper, mirroring workerLogger but multi-arg. */
 const log = (message: string, extra?: string) => console.log(`[worker] ${message}`, extra ?? "");
@@ -156,6 +165,37 @@ const BUILD_HANDLER: JobHandler = async (job) => {
 JOB_HANDLERS[BUILD_JOB_TYPE] = BUILD_HANDLER;
 
 /**
+ * Runs a Deployment whose image already exists, which is what a rollback
+ * creates. Nothing is built, so there is no Build log to follow: the Node Agent
+ * starts the stored image and the Deployment becomes `running` only once the
+ * container answers the same health check a normal deploy uses. A pruned image
+ * fails the Deployment while the live version keeps serving.
+ */
+const ROLLBACK_HANDLER: JobHandler = async (job) => {
+  const deploymentId = job.payload.deploymentId;
+  if (!deploymentId) {
+    return { status: "failed", subject: "unknown-deployment" };
+  }
+
+  const current = await pool.query<{ status: string }>(
+    'SELECT "status" FROM "deployment" WHERE "id" = $1',
+    [deploymentId],
+  );
+  if (!current.rowCount || current.rows[0].status === "cancelled") {
+    return { status: "cancelled", subject: deploymentId };
+  }
+
+  const deployed = await runDeployment(deploymentId);
+  log(
+    `rollback ${deploymentId} ${deployed.status}`,
+    deployed.message ? `- ${deployed.message}` : "",
+  );
+  return { status: deployed.status, subject: deploymentId };
+};
+
+JOB_HANDLERS[ROLLBACK_JOB_TYPE] = ROLLBACK_HANDLER;
+
+/**
  * Every background pass with its cadence. The loop body stays a flat list;
  * interval bookkeeping, immediate-first-run, and error logging live in the
  * task implementations.
@@ -198,6 +238,13 @@ function backgroundTasks(): ScheduledTask[] {
         workerLogger.log(
           `stored ${refreshed.snapshots} usage snapshots for ${refreshed.organizations} Organizations`,
         );
+      }
+    }),
+
+    createIntervalTask("preview expiry", PREVIEW_EXPIRY_INTERVAL_MS, async () => {
+      const stopped = await expirePreviews();
+      if (stopped > 0) {
+        workerLogger.log(`stopped ${stopped} expired Preview environment(s)`);
       }
     }),
 
@@ -267,7 +314,13 @@ async function loop(): Promise<void> {
     let job: JobRow | null = null;
 
     try {
-      job = await claimBuildJob([BUILD_JOB_TYPE, BACKUP_JOB_TYPE, RESTORE_JOB_TYPE, SCAN_JOB_TYPE]);
+      job = await claimBuildJob([
+        BUILD_JOB_TYPE,
+        ROLLBACK_JOB_TYPE,
+        BACKUP_JOB_TYPE,
+        RESTORE_JOB_TYPE,
+        SCAN_JOB_TYPE,
+      ]);
     } catch (error) {
       workerLogger.error("could not claim a job", error);
       await sleep(POLL_INTERVAL_MS);

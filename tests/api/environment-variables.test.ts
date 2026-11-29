@@ -718,6 +718,117 @@ describe("Environment Variables", () => {
     }
   });
 
+  it("resolves a reference to another Service's URL and variables", async () => {
+    const owner = await signUp(uniqueName("envref") + "@example.test", uniqueName("envref"));
+    const project = await createProject(owner.cookie, "Env Reference");
+    const target = await createService(owner.cookie, project.id, "Ref Target");
+    const consumer = await createService(owner.cookie, project.id, "Ref Consumer");
+
+    expect(
+      (
+        await variablesRequest(owner.cookie, target.id, {
+          method: "POST",
+          body: { key: "SHARED_TOKEN", value: SECRET_VALUE },
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await variablesRequest(owner.cookie, consumer.id, {
+          method: "POST",
+          body: { key: "TARGET_URL", value: "${{ref-target.URL}}" },
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await variablesRequest(owner.cookie, consumer.id, {
+          method: "POST",
+          body: { key: "TARGET_TOKEN", value: "prefix-${{ref-target.SHARED_TOKEN}}" },
+        })
+      ).status,
+    ).toBe(201);
+
+    const targetRows = await queryRows<{ platformHostname: string }>(
+      'SELECT "platformHostname" FROM "service" WHERE "id" = $1',
+      [target.id],
+    );
+
+    const { loadDeploymentEnvironment } = await import("@/lib/platform/service-references");
+    const snapshot = await loadDeploymentEnvironment(consumer.id);
+    const values = Object.fromEntries(
+      snapshot.environment.map((variable) => [variable.name, variable.value]),
+    );
+
+    expect(values.TARGET_URL).toBe(`https://${targetRows[0].platformHostname}`);
+    expect(values.TARGET_TOKEN).toBe(`prefix-${SECRET_VALUE}`);
+    expect(values.TARGET_TOKEN).not.toContain("${{");
+  });
+
+  it("refuses a reference to a Service outside the Project", async () => {
+    const owner = await signUp(uniqueName("envrefbad") + "@example.test", uniqueName("envrefbad"));
+    const project = await createProject(owner.cookie, "Env Reference Bad");
+    const service = await createService(owner.cookie, project.id, "Bad Ref App");
+
+    const response = await variablesRequest(owner.cookie, service.id, {
+      method: "POST",
+      body: { key: "TARGET_URL", value: "${{does-not-exist.URL}}" },
+    });
+
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as FailureBody).error.code).toBe(
+      "environment_reference_missing",
+    );
+  });
+
+  it("marks a dependent Service as needing a redeploy when the target changes", async () => {
+    const owner = await signUp(
+      uniqueName("envrefbump") + "@example.test",
+      uniqueName("envrefbump"),
+    );
+    const project = await createProject(owner.cookie, "Env Reference Bump");
+    const target = await createService(owner.cookie, project.id, "Bump Target");
+    const consumer = await createService(owner.cookie, project.id, "Bump Consumer");
+
+    expect(
+      (
+        await variablesRequest(owner.cookie, consumer.id, {
+          method: "POST",
+          body: { key: "TARGET_URL", value: "${{bump-target.URL}}" },
+        })
+      ).status,
+    ).toBe(201);
+
+    const [before] = await queryRows<{ envRevision: number }>(
+      'SELECT "envRevision" FROM "service" WHERE "id" = $1',
+      [consumer.id],
+    );
+
+    // A new variable on the target changes what the consumer resolves at its
+    // next deployment, so the consumer's revision must move.
+    expect(
+      (
+        await variablesRequest(owner.cookie, target.id, {
+          method: "POST",
+          body: { key: "ROTATED", value: "v2" },
+        })
+      ).status,
+    ).toBe(201);
+
+    const [after] = await queryRows<{ envRevision: number }>(
+      'SELECT "envRevision" FROM "service" WHERE "id" = $1',
+      [consumer.id],
+    );
+    expect(after.envRevision).toBeGreaterThan(before.envRevision);
+
+    const dependencies = await queryRows<{ dependsOnServiceId: string }>(
+      'SELECT "dependsOnServiceId" FROM "service_env_dependency" WHERE "serviceId" = $1',
+      [consumer.id],
+    );
+    expect(dependencies.map((row) => row.dependsOnServiceId)).toContain(target.id);
+  });
+
   it("removes Environment Variables when the Service is deleted", async () => {
     const owner = await signUp(
       uniqueName("envcascade") + "@example.test",

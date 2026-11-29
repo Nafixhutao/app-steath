@@ -45,6 +45,10 @@ export type ServiceSummary = {
    * not live yet.
    */
   needsRedeploy: boolean;
+  /** Set when this Service is a Preview environment of another Service. */
+  previewOfServiceId: string | null;
+  /** When the Preview is stopped automatically; null for a normal Service. */
+  previewExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -65,6 +69,8 @@ type ServiceRow = {
   memoryLimitMb: number;
   autoDeploy: boolean;
   needsRedeploy?: boolean;
+  previewOfServiceId: string | null;
+  previewExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -84,6 +90,8 @@ const SERVICE_FIELDS = [
   "cpuLimit",
   "memoryLimitMb",
   "autoDeploy",
+  "previewOfServiceId",
+  "previewExpiresAt",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -173,7 +181,7 @@ function normalizeRepoUrl(value: unknown): string {
   return url.toString();
 }
 
-function normalizeBranch(value: unknown): string {
+export function normalizeBranch(value: unknown): string {
   if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
     return DEFAULT_BRANCH;
   }
@@ -300,7 +308,8 @@ export async function listServices(
 
   const result = await pool.query<ServiceRow>(
     `SELECT ${SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy" FROM "service" s
-     WHERE s."projectId" = $1 ORDER BY s."createdAt", s."id"`,
+     WHERE s."projectId" = $1 AND s."previewOfServiceId" IS NULL
+     ORDER BY s."createdAt", s."id"`,
     [projectId],
   );
 
@@ -320,7 +329,7 @@ export async function listOrganizationServices(
     `SELECT ${PREFIXED_SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy",
             p."name" AS "projectName"
      FROM "service" s JOIN "project" p ON p."id" = s."projectId"
-     WHERE p."organizationId" = $1
+     WHERE p."organizationId" = $1 AND s."previewOfServiceId" IS NULL
      ORDER BY p."createdAt", s."createdAt", s."id"`,
     [organizationId],
   );
@@ -481,7 +490,22 @@ export async function deleteService(input: {
     );
   }
 
+  // Preview environments are Service rows too, so deleting the parent must take
+  // their containers and routes with it before the cascade removes the rows.
+  const previews = await pool.query<{ id: string }>(
+    'SELECT "id" FROM "service" WHERE "previewOfServiceId" = $1',
+    [input.serviceId],
+  );
+
   await pool.query('DELETE FROM "service" WHERE "id" = $1', [input.serviceId]);
+
+  for (const preview of previews.rows) {
+    try {
+      await removeServiceRuntime(preview.id);
+    } catch (error) {
+      console.error(`could not remove the runtime for Preview ${preview.id}`, error);
+    }
+  }
 
   // Remove the container and its route so a deleted Service leaves nothing
   // running on the node. This is best effort: the Service row is already gone, so

@@ -58,6 +58,19 @@ export type ProjectUsageSummary = {
   databaseLimit: number;
 };
 
+/**
+ * How fast the Organization is creating quota-limited resources. `weeksTo...`
+ * is null when nothing was created in the window, because a zero rate has no
+ * meaningful arrival time.
+ */
+export type UsageProjection = {
+  windowDays: number;
+  serviceGrowthPerWeek: number;
+  projectGrowthPerWeek: number;
+  weeksToServiceLimit: number | null;
+  weeksToProjectLimit: number | null;
+};
+
 export type OrganizationUsage = {
   capturedAt: string | null;
   limits: {
@@ -81,6 +94,7 @@ export type OrganizationUsage = {
   projects: ProjectUsageSummary[];
   services: ServiceUsageSummary[];
   databases: DatabaseUsageSummary[];
+  projection: UsageProjection;
 };
 
 type ServiceRow = {
@@ -137,7 +151,7 @@ async function loadServiceRows(organizationId: string): Promise<ServiceRow[]> {
      FROM "service" s
      JOIN "project" p ON p."id" = s."projectId"
      LEFT JOIN "volume" v ON v."serviceId" = s."id"
-     WHERE p."organizationId" = $1
+     WHERE p."organizationId" = $1 AND s."previewOfServiceId" IS NULL
      ORDER BY p."createdAt", s."createdAt", s."id"`,
     [organizationId],
   );
@@ -360,10 +374,11 @@ function numeric(value: string | number): number {
  * shows up; only the measured CPU, memory, and storage can be a few minutes old.
  */
 export async function getOrganizationUsage(organizationId: string): Promise<OrganizationUsage> {
-  const [projectsResult, services, databases, snapshots] = await Promise.all([
+  const [projectsResult, services, databases, snapshots, growthResult] = await Promise.all([
     pool.query<ProjectRow>(
       `SELECT p."id", p."name",
-              (SELECT count(*)::int FROM "service" s WHERE s."projectId" = p."id") AS "serviceCount",
+              (SELECT count(*)::int FROM "service" s
+               WHERE s."projectId" = p."id" AND s."previewOfServiceId" IS NULL) AS "serviceCount",
               (SELECT count(*)::int FROM "database" d WHERE d."projectId" = p."id") AS "databaseCount"
        FROM "project" p
        WHERE p."organizationId" = $1
@@ -373,6 +388,16 @@ export async function getOrganizationUsage(organizationId: string): Promise<Orga
     loadServiceRows(organizationId),
     loadDatabaseRows(organizationId),
     loadLatestSnapshots(organizationId),
+    pool.query<{ recentServices: number; recentProjects: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM "service" s
+          JOIN "project" p ON p."id" = s."projectId"
+          WHERE p."organizationId" = $1 AND s."previewOfServiceId" IS NULL
+            AND s."createdAt" > now() - interval '30 days') AS "recentServices",
+         (SELECT count(*)::int FROM "project"
+          WHERE "organizationId" = $1 AND "createdAt" > now() - interval '30 days') AS "recentProjects"`,
+      [organizationId],
+    ),
   ]);
 
   const projects: ProjectUsageSummary[] = projectsResult.rows.map((project) => ({
@@ -432,6 +457,14 @@ export async function getOrganizationUsage(organizationId: string): Promise<Orga
     };
   });
 
+  const growth = growthResult.rows[0] ?? { recentServices: 0, recentProjects: 0 };
+  const serviceGrowthPerWeek = growth.recentServices === 0 ? 0 : (growth.recentServices / 30) * 7;
+  const projectGrowthPerWeek = growth.recentProjects === 0 ? 0 : (growth.recentProjects / 30) * 7;
+  const weeksUntil = (used: number, limit: number, perWeek: number): number | null => {
+    if (perWeek <= 0) return null;
+    return Math.round((Math.max(limit - used, 0) / perWeek) * 10) / 10;
+  };
+
   return {
     capturedAt: snapshots.capturedAt?.toISOString() ?? null,
     limits: {
@@ -455,5 +488,20 @@ export async function getOrganizationUsage(organizationId: string): Promise<Orga
     projects,
     services: serviceSummaries,
     databases: databaseSummaries,
+    projection: {
+      windowDays: 30,
+      serviceGrowthPerWeek: Math.round(serviceGrowthPerWeek * 100) / 100,
+      projectGrowthPerWeek: Math.round(projectGrowthPerWeek * 100) / 100,
+      weeksToServiceLimit: weeksUntil(
+        serviceSummaries.length,
+        QUOTAS.servicesPerOrganization,
+        serviceGrowthPerWeek,
+      ),
+      weeksToProjectLimit: weeksUntil(
+        projects.length,
+        QUOTAS.projectsPerOrganization,
+        projectGrowthPerWeek,
+      ),
+    },
   };
 }

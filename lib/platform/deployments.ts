@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { pool } from "./db.ts";
 import { type AgentDeploymentAbort } from "../../lib/agent-client.ts";
 import { ApiError } from "./api-error.ts";
@@ -11,6 +12,7 @@ import { loadDeploymentVolume } from "./volumes.ts";
 import { requireService } from "./ownership.ts";
 
 export const BUILD_JOB_TYPE = "build";
+export const ROLLBACK_JOB_TYPE = "rollback";
 export const MAX_BUILD_ATTEMPTS = 3;
 
 /**
@@ -121,9 +123,95 @@ export async function getDeployment(
 }
 
 /**
+ * The Deployment row and the Job that will run it, inserted in one transaction.
+ * The Service is locked first so "one active Deployment per Service" holds even
+ * when two requests arrive together. A fresh Build, a redeploy, and a rollback
+ * differ only in the status they start in, the image they name, and the Job type
+ * that picks them up, so all three go through this one path.
+ */
+async function startDeployment(input: {
+  client: PoolClient;
+  organizationId: string;
+  serviceId: string;
+  status: DeploymentStatus;
+  commitSha: string | null;
+  imageRef: string | null;
+  userId: string | null;
+  jobType: string;
+}): Promise<{ deployment: DeploymentRow; service: { id: string; name: string } }> {
+  const service = await input.client.query<{ id: string; name: string; status: string }>(
+    `SELECT s."id", s."name", s."status"
+     FROM "service" s JOIN "project" p ON p."id" = s."projectId"
+     WHERE p."organizationId" = $1 AND s."id" = $2
+     FOR UPDATE OF s`,
+    [input.organizationId, input.serviceId],
+  );
+
+  const current = service.rows[0];
+  if (!current) {
+    throw new ApiError(404, "service_not_found", "Service not found.");
+  }
+  if (current.status === "suspended") {
+    throw new ApiError(
+      409,
+      "service_suspended",
+      "This Service is suspended and cannot be deployed.",
+    );
+  }
+
+  const active = await input.client.query<{ id: string }>(
+    `SELECT "id" FROM "deployment"
+     WHERE "serviceId" = $1 AND "status" = ANY($2::text[])
+     LIMIT 1`,
+    [input.serviceId, ACTIVE_DEPLOYMENT_STATUSES],
+  );
+  if (active.rowCount) {
+    throw new ApiError(
+      409,
+      "deployment_in_progress",
+      "This Service already has a Deployment in progress.",
+    );
+  }
+
+  const deployment = await input.client.query<DeploymentRow>(
+    `INSERT INTO "deployment"
+       ("id", "serviceId", "status", "commitSha", "imageRef", "createdBy", "startedAt")
+     VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6)
+     RETURNING ${DEPLOYMENT_COLUMNS}`,
+    [
+      input.serviceId,
+      input.status,
+      input.commitSha,
+      input.imageRef,
+      input.userId,
+      // A Deployment that skips the Build is already doing runtime work, so its
+      // clock starts now. A Build sets `startedAt` when the worker claims it.
+      input.status === "deploying" ? new Date() : null,
+    ],
+  );
+
+  await input.client.query(
+    `INSERT INTO "job" ("id", "type", "payload", "status")
+     VALUES (gen_random_uuid()::text, $1, $2::jsonb, 'queued')`,
+    [
+      input.jobType,
+      JSON.stringify({ deploymentId: deployment.rows[0].id, serviceId: input.serviceId }),
+    ],
+  );
+
+  await input.client.query('UPDATE "service" SET "status" = \'deploying\' WHERE "id" = $1', [
+    input.serviceId,
+  ]);
+
+  return {
+    deployment: deployment.rows[0],
+    service: { id: current.id, name: current.name },
+  };
+}
+
+/**
  * Creates a Deployment in `queued` and a Build Job in one transaction, so a
- * Deployment can never exist without the Job that will process it. The Service
- * row is locked to make the "one active Deployment" rule hold under concurrency.
+ * Deployment can never exist without the Job that will process it.
  *
  * `commitSha` pins the Build to an exact commit, which is what a redeploy uses so
  * it rebuilds the same code as the Deployment it replaces. An empty value means
@@ -142,80 +230,29 @@ export async function triggerDeployment(input: {
   // sits queued with no worker able to build it.
   await requireHealthyNode();
 
+  // A redeploy records the pinned commit immediately, so the history shows the
+  // commit being rebuilt while the Build is still queued. The Build then
+  // replaces it with the resolved full SHA once it has checked it out.
+  const pinnedCommit = input.commitSha?.trim() ? input.commitSha.trim() : null;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    const service = await client.query<{
-      id: string;
-      name: string;
-      status: string;
-      repoUrl: string;
-    }>(
-      `SELECT s."id", s."name", s."status", s."repoUrl"
-       FROM "service" s JOIN "project" p ON p."id" = s."projectId"
-       WHERE p."organizationId" = $1 AND s."id" = $2
-       FOR UPDATE OF s`,
-      [input.organizationId, input.serviceId],
-    );
-
-    const current = service.rows[0];
-    if (!current) {
-      throw new ApiError(404, "service_not_found", "Service not found.");
-    }
-    if (current.status === "suspended") {
-      throw new ApiError(
-        409,
-        "service_suspended",
-        "This Service is suspended and cannot be deployed.",
-      );
-    }
-
-    const active = await client.query<{ id: string }>(
-      `SELECT "id" FROM "deployment"
-       WHERE "serviceId" = $1 AND "status" = ANY($2::text[])
-       LIMIT 1`,
-      [input.serviceId, ACTIVE_DEPLOYMENT_STATUSES],
-    );
-    if (active.rowCount) {
-      throw new ApiError(
-        409,
-        "deployment_in_progress",
-        "This Service already has a Deployment in progress.",
-      );
-    }
-
-    // A redeploy records the pinned commit immediately, so the history shows the
-    // commit being rebuilt while the Build is still queued. The Build then
-    // replaces it with the resolved full SHA once it has checked it out.
-    const pinnedCommit = input.commitSha?.trim() ? input.commitSha.trim() : null;
-
-    const deployment = await client.query<DeploymentRow>(
-      `INSERT INTO "deployment" ("id", "serviceId", "status", "commitSha", "createdBy")
-       VALUES (gen_random_uuid()::text, $1, 'queued', $2, $3)
-       RETURNING ${DEPLOYMENT_COLUMNS}`,
-      [input.serviceId, pinnedCommit, input.userId],
-    );
-
-    await client.query(
-      `INSERT INTO "job" ("id", "type", "payload", "status")
-       VALUES (gen_random_uuid()::text, $1, $2::jsonb, 'queued')`,
-      [
-        BUILD_JOB_TYPE,
-        JSON.stringify({ deploymentId: deployment.rows[0].id, serviceId: input.serviceId }),
-      ],
-    );
-
-    await client.query('UPDATE "service" SET "status" = \'deploying\' WHERE "id" = $1', [
-      input.serviceId,
-    ]);
+    const started = await startDeployment({
+      client,
+      organizationId: input.organizationId,
+      serviceId: input.serviceId,
+      status: "queued",
+      commitSha: pinnedCommit,
+      imageRef: null,
+      userId: input.userId,
+      jobType: BUILD_JOB_TYPE,
+    });
 
     await client.query("COMMIT");
 
-    return {
-      deployment: deployment.rows[0],
-      service: { id: current.id, name: current.name },
-    };
+    return started;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -853,6 +890,58 @@ export async function redeployDeployment(input: {
     userId: input.userId,
     commitSha: previous.commitSha,
   });
+}
+
+/**
+ * Rolls a Service back to an image an earlier Deployment already built, without
+ * rebuilding anything. The image reference is read from the stored Deployment,
+ * so a rollback can never be pointed at different code than the one recorded.
+ *
+ * The Node Agent keeps only the newest images of a Service (three), so an image
+ * that has already been pruned fails the Deployment with a message that says so
+ * instead of starting a container. The previous version keeps serving in that
+ * case, exactly like a failed Build.
+ */
+export async function rollbackDeployment(input: {
+  organizationId: string;
+  deploymentId: string;
+  userId: string;
+}): Promise<{ deployment: DeploymentSummary; service: { id: string; name: string } }> {
+  await requireHealthyNode();
+
+  const source = await getDeployment(input.organizationId, input.deploymentId);
+  if (!source.imageRef) {
+    throw new ApiError(
+      409,
+      "deployment_has_no_image",
+      "This Deployment has no image to roll back to. Redeploy it to build one.",
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const started = await startDeployment({
+      client,
+      organizationId: input.organizationId,
+      serviceId: source.serviceId,
+      status: "deploying",
+      commitSha: source.commitSha,
+      imageRef: source.imageRef,
+      userId: input.userId,
+      jobType: ROLLBACK_JOB_TYPE,
+    });
+
+    await client.query("COMMIT");
+
+    return started;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /**

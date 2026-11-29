@@ -161,8 +161,8 @@ func TestStartBuildClonesAndBuildsWithBuildKit(t *testing.T) {
 
 	executor := manager.executor.(*fakeExecutor)
 	commands := executor.recorded()
-	if len(commands) != 3 {
-		t.Fatalf("expected clone, rev-parse, and build, got %v", commands)
+	if len(commands) != 4 {
+		t.Fatalf("expected clone, rev-parse, image lookup, and build, got %v", commands)
 	}
 	if !strings.HasPrefix(commands[0], "git clone --depth 1 --single-branch --branch main") {
 		t.Fatalf("expected a shallow single-branch clone, got %q", commands[0])
@@ -170,8 +170,11 @@ func TestStartBuildClonesAndBuildsWithBuildKit(t *testing.T) {
 	if !strings.HasPrefix(commands[1], "git rev-parse HEAD") {
 		t.Fatalf("expected the commit to be read, got %q", commands[1])
 	}
-	if !strings.HasPrefix(commands[2], "docker build --progress=plain") {
-		t.Fatalf("expected a BuildKit build, got %q", commands[2])
+	if !strings.HasPrefix(commands[2], "docker images") {
+		t.Fatalf("expected the previous image to be looked up, got %q", commands[2])
+	}
+	if !strings.HasPrefix(commands[3], "docker build --progress=plain") {
+		t.Fatalf("expected a BuildKit build, got %q", commands[3])
 	}
 
 	events, done, err := manager.EventsSince("deployment-1", 0)
@@ -200,6 +203,36 @@ func TestStartBuildClonesAndBuildsWithBuildKit(t *testing.T) {
 	}
 }
 
+func TestStartBuildReusesThePreviousImageAsCache(t *testing.T) {
+	executor := &fakeExecutor{
+		output: func(_ context.Context, options exec.Options) (string, error) {
+			if options.Name == "docker" && len(options.Args) > 0 && options.Args[0] == "images" {
+				return "stealth/service:deployment-0\n", nil
+			}
+			return "deadbeef\n", nil
+		},
+	}
+	manager := NewManager(t.TempDir(), executor)
+
+	if _, err := manager.Start(context.Background(), newRequest()); err != nil {
+		t.Fatalf("start build: %v", err)
+	}
+	waitForStatus(t, manager, "deployment-1", StatusSucceeded)
+
+	var buildCommand string
+	for _, command := range executor.recorded() {
+		if strings.HasPrefix(command, "docker build ") {
+			buildCommand = command
+		}
+	}
+	if !strings.Contains(buildCommand, "--cache-from stealth/service:deployment-0") {
+		t.Fatalf("expected the previous image as cache, got %q", buildCommand)
+	}
+	if !strings.Contains(buildCommand, "BUILDKIT_INLINE_CACHE=1") {
+		t.Fatalf("expected the next build to write inline cache, got %q", buildCommand)
+	}
+}
+
 func TestStartBuildIsIdempotentForTheSameDeployment(t *testing.T) {
 	executor := &fakeExecutor{}
 	manager := NewManager(t.TempDir(), executor)
@@ -213,7 +246,7 @@ func TestStartBuildIsIdempotentForTheSameDeployment(t *testing.T) {
 		t.Fatalf("start build again: %v", err)
 	}
 
-	if commands := executor.recorded(); len(commands) != 3 {
+	if commands := executor.recorded(); len(commands) != 4 {
 		t.Fatalf("expected the second request to reuse the build, got %v", commands)
 	}
 }

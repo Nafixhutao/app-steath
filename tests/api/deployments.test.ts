@@ -187,6 +187,23 @@ async function handleAgentRequest(
     return;
   }
 
+  // POST /v1/deployments
+  if (request.method === "POST" && url.pathname === "/v1/deployments") {
+    const deploymentId = String(body?.deploymentId);
+
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        deploymentId,
+        serviceId: String(body?.serviceId ?? ""),
+        status: "running",
+        containerId: `container-${deploymentId}`,
+        hostname: String(body?.hostname ?? ""),
+      }),
+    );
+    return;
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/health") {
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ status: "ok" }));
@@ -395,6 +412,17 @@ async function redeployRequest(cookie: string, deploymentId: string): Promise<Re
   const { POST } = await import("@/app/api/deployments/[deploymentId]/redeploy/route");
   return POST(
     new Request(`${BASE_URL}/api/deployments/${deploymentId}/redeploy`, {
+      method: "POST",
+      headers: { cookie, origin: BASE_URL },
+    }),
+    { params: Promise.resolve({ deploymentId }) },
+  );
+}
+
+async function rollbackRequest(cookie: string, deploymentId: string): Promise<Response> {
+  const { POST } = await import("@/app/api/deployments/[deploymentId]/rollback/route");
+  return POST(
+    new Request(`${BASE_URL}/api/deployments/${deploymentId}/rollback`, {
       method: "POST",
       headers: { cookie, origin: BASE_URL },
     }),
@@ -807,6 +835,86 @@ describe("Deployment Build pipeline", () => {
     const list = await deploymentRequest(owner.cookie, service.id);
     const history = ((await list.json()) as { data: DeploymentBody[] }).data;
     expect(history.map((entry) => entry.id)).toEqual([redeployed.id, first.id]);
+  });
+
+  it("rolls back to a stored image without building", async () => {
+    agent.reset();
+    await sendHeartbeat();
+
+    const owner = await signUp(uniqueName("deproll") + "@example.test", uniqueName("deproll"));
+    const project = await createProject(owner.cookie, "Rollback");
+    const service = await createService(owner.cookie, project.id, "Rollback App");
+
+    const created = await deploymentRequest(owner.cookie, service.id, { method: "POST" });
+    const first = ((await created.json()) as { data: DeploymentBody }).data;
+    await runJobFor(first.id);
+
+    const { completeJob, markDeploymentRunning, runDeployment } =
+      await import("@/lib/platform/deployments");
+    await markDeploymentRunning(first.id);
+
+    const stored = (
+      await queryRows<{ imageRef: string }>('SELECT "imageRef" FROM "deployment" WHERE "id" = $1', [
+        first.id,
+      ])
+    )[0];
+    expect(stored.imageRef).toBeTruthy();
+
+    // From here on the agent must see a deploy, never a build.
+    agent.requests.length = 0;
+
+    const response = await rollbackRequest(owner.cookie, first.id);
+    expect(response.status).toBe(201);
+    const rolledBack = ((await response.json()) as { data: DeploymentBody }).data;
+
+    expect(rolledBack.id).not.toBe(first.id);
+    expect(rolledBack.status).toBe("deploying");
+    expect(rolledBack.imageRef).toBe(stored.imageRef);
+    expect(rolledBack.commitSha).toBe("a".repeat(40));
+
+    // The queued Job is a rollback, so the worker starts the stored image
+    // instead of asking for another Build.
+    const jobs = await queryRows<{ id: string; type: string; status: string }>(
+      `SELECT "id", "type", "status" FROM "job" WHERE "payload"->>'deploymentId' = $1`,
+      [rolledBack.id],
+    );
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ type: "rollback", status: "queued" });
+
+    const deployed = await runDeployment(rolledBack.id);
+    expect(deployed.status).toBe("running");
+    await completeJob(jobs[0].id, "succeeded");
+
+    const deployRequest = agent.requests.find(
+      (entry) => entry.method === "POST" && entry.path === "/v1/deployments",
+    );
+    expect(deployRequest?.body).toMatchObject({
+      deploymentId: rolledBack.id,
+      serviceId: service.id,
+      imageRef: stored.imageRef,
+    });
+    expect(
+      agent.requests.some((entry) => entry.method === "POST" && entry.path === "/v1/builds"),
+    ).toBe(false);
+  });
+
+  it("refuses a rollback to a Deployment that never produced an image", async () => {
+    agent.reset();
+    await sendHeartbeat();
+
+    const owner = await signUp(uniqueName("depnoimg") + "@example.test", uniqueName("depnoimg"));
+    const project = await createProject(owner.cookie, "No Image");
+    const service = await createService(owner.cookie, project.id, "No Image App");
+
+    const created = await deploymentRequest(owner.cookie, service.id, { method: "POST" });
+    const deployment = ((await created.json()) as { data: DeploymentBody }).data;
+
+    // Cancel while it is still queued, so it keeps no imageRef.
+    await cancelRequest(owner.cookie, deployment.id);
+
+    const response = await rollbackRequest(owner.cookie, deployment.id);
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as FailureBody).error.code).toBe("deployment_has_no_image");
   });
 
   it("cancels a queued Deployment and leaves nothing to build", async () => {

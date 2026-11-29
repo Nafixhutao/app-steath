@@ -95,6 +95,11 @@ type fakeContainer struct {
 	Labels   map[string]string
 	Networks map[string]string
 	Logs     []string
+	// RestartPolicy, RestartCount, and Restarting mirror what Docker reports, so
+	// the supervisor tests can put a container into a crash loop.
+	RestartPolicy string
+	RestartCount  int
+	Restarting    bool
 	// PublishedPorts mirrors the host ports Docker would publish for the
 	// container, which is how the proxy allocator avoids a port collision.
 	PublishedPorts []int
@@ -139,12 +144,13 @@ func (f *fakeDocker) CreateContainer(_ context.Context, spec ContainerSpec) (str
 
 	f.nextID++
 	container := &fakeContainer{
-		ID:       fmt.Sprintf("container-%d", f.nextID),
-		Name:     spec.Name,
-		State:    "running",
-		Image:    spec.Image,
-		Labels:   spec.Labels,
-		Networks: map[string]string{spec.Network: spec.NetworkAlias},
+		ID:            fmt.Sprintf("container-%d", f.nextID),
+		Name:          spec.Name,
+		State:         "running",
+		Image:         spec.Image,
+		Labels:        spec.Labels,
+		Networks:      map[string]string{spec.Network: spec.NetworkAlias},
+		RestartPolicy: "no",
 	}
 	if spec.PublishedPort > 0 {
 		container.PublishedPorts = []int{spec.PublishedPort}
@@ -176,6 +182,9 @@ func (f *fakeDocker) InspectContainer(_ context.Context, name string) (Container
 		Image:          container.Image,
 		Labels:         container.Labels,
 		Networks:       networks,
+		RestartCount:   container.RestartCount,
+		Restarting:     container.Restarting,
+		RestartPolicy:  container.RestartPolicy,
 		PublishedPorts: append([]int(nil), container.PublishedPorts...),
 	}, nil
 }
@@ -200,6 +209,9 @@ func (f *fakeDocker) ListContainers(_ context.Context, labels map[string]string)
 			Image:          container.Image,
 			Labels:         container.Labels,
 			Networks:       networks,
+			RestartCount:   container.RestartCount,
+			Restarting:     container.Restarting,
+			RestartPolicy:  container.RestartPolicy,
 			PublishedPorts: append([]int(nil), container.PublishedPorts...),
 		})
 	}
@@ -260,6 +272,20 @@ func (f *fakeDocker) RestartContainer(_ context.Context, containerID string) err
 		return fmt.Errorf("no such container: %s", containerID)
 	}
 	container.State = "running"
+	container.Restarting = false
+
+	return nil
+}
+
+func (f *fakeDocker) SetRestartPolicy(_ context.Context, containerID, policy string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	container, ok := f.find(containerID)
+	if !ok {
+		return fmt.Errorf("no such container: %s", containerID)
+	}
+	container.RestartPolicy = policy
 
 	return nil
 }
@@ -819,6 +845,63 @@ func TestDeployRunsContainerWithLimitsAndHardening(t *testing.T) {
 	if route.Upstream != spec.Labels[LabelAlias]+":3000" {
 		t.Fatalf("expected the route to dial the container alias, got %q", route.Upstream)
 	}
+
+	// Health has passed, so the promoted container must survive a crash without
+	// waiting for the agent to reconcile.
+	info, err := docker.InspectContainer(context.Background(), serviceContainerName("service-1"))
+	if err != nil {
+		t.Fatalf("inspect promoted container: %v", err)
+	}
+	if info.RestartPolicy != supervisedRestartPolicy {
+		t.Fatalf("expected %q supervision, got %q", supervisedRestartPolicy, info.RestartPolicy)
+	}
+}
+
+func TestStopClearsRestartSupervision(t *testing.T) {
+	docker := newFakeDocker()
+	manager := testManager(t, docker, newFakeRouter())
+
+	if _, err := manager.Deploy(context.Background(), sampleRequest()); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if _, err := manager.Stop(context.Background(), "service-1"); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+
+	info, err := docker.InspectContainer(context.Background(), serviceContainerName("service-1"))
+	if err != nil {
+		t.Fatalf("inspect stopped container: %v", err)
+	}
+	if info.RestartPolicy != unsupervisedRestartPolicy {
+		t.Fatalf("expected a stop marker, got %q", info.RestartPolicy)
+	}
+	if info.Running() {
+		t.Fatal("expected the container to be stopped")
+	}
+}
+
+func TestStateReportsACrashLoop(t *testing.T) {
+	docker := newFakeDocker()
+	docker.containers["container-1"] = &fakeContainer{
+		ID:            "container-1",
+		Name:          serviceContainerName("service-1"),
+		State:         "restarting",
+		Restarting:    true,
+		RestartCount:  4,
+		RestartPolicy: supervisedRestartPolicy,
+		Labels:        map[string]string{LabelDeploymentID: "deployment-1"},
+	}
+
+	state, err := testManager(t, docker, newFakeRouter()).State(context.Background(), "service-1")
+	if err != nil {
+		t.Fatalf("state: %v", err)
+	}
+	if state.Status != "restarting" {
+		t.Fatalf("expected restarting, got %q", state.Status)
+	}
+	if state.RestartCount != 4 {
+		t.Fatalf("expected the restart count to be reported, got %d", state.RestartCount)
+	}
 }
 
 func TestDeployReplacesTheOldContainerAfterHealthPasses(t *testing.T) {
@@ -1164,6 +1247,44 @@ func TestReconcileRestoresRoutesAndDropsStaleOnes(t *testing.T) {
 
 	if _, ok := router.route("gone-abc.127.0.0.1.nip.io"); ok {
 		t.Fatal("expected the stale route to be removed")
+	}
+}
+
+func TestReconcileRestartsASupervisedService(t *testing.T) {
+	docker := newFakeDocker()
+	router := newFakeRouter()
+
+	// A supervised Service that is down should have been restarted by Docker. If
+	// the agent starts first, it must bring the container back and keep its route
+	// instead of treating it as a stopped Service.
+	docker.containers["container-1"] = &fakeContainer{
+		ID:            "container-1",
+		Name:          serviceContainerName("service-1"),
+		State:         "exited",
+		RestartPolicy: supervisedRestartPolicy,
+		Labels: map[string]string{
+			LabelType:         ResourceTypeService,
+			LabelServiceID:    "service-1",
+			LabelProjectID:    "project-1",
+			LabelDeploymentID: "deployment-1",
+			LabelHostname:     "web-abc123.127.0.0.1.nip.io",
+			LabelPort:         "3000",
+			LabelAlias:        "svc-service-1-deployment-1",
+		},
+		Networks: map[string]string{"stealth-project-project-1": "svc-service-1-deployment-1"},
+	}
+
+	manager := testManager(t, docker, router)
+	if err := manager.Reconcile(context.Background()); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+
+	container, _ := docker.find("container-1")
+	if container.State != "running" {
+		t.Fatal("expected the supervised container to be started again")
+	}
+	if _, ok := router.route("web-abc123.127.0.0.1.nip.io"); !ok {
+		t.Fatal("expected the supervised Service to keep its route")
 	}
 }
 

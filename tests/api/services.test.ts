@@ -17,6 +17,7 @@ beforeAll(async () => {
   await prepareTestDatabase();
   process.env.BETTER_AUTH_URL = BASE_URL;
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
+  process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
   ({ auth } = await import("@/lib/auth"));
 });
@@ -586,6 +587,58 @@ describe("Service configuration", () => {
       [service.id],
     );
     expect(Number(rows[0].count)).toBe(0);
+  });
+
+  it("returns a read-only manifest without Environment Variable values", async () => {
+    const owner = await signUp(
+      uniqueName("svcmanifest") + "@example.test",
+      uniqueName("svcmanifest"),
+    );
+    const project = await createProject(owner.cookie, "Manifest");
+    const service = await createService(owner.cookie, project.id, {
+      name: "Manifest App",
+      healthPath: "/health",
+    });
+
+    const { POST } = await import("@/app/api/services/[serviceId]/environment-variables/route");
+    const created = await POST(
+      new Request(`${BASE_URL}/api/services/${service.id}/environment-variables`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, origin: BASE_URL, "content-type": "application/json" },
+        body: JSON.stringify({ key: "SECRET_TOKEN", value: "manifest-secret-value" }),
+      }),
+      { params: Promise.resolve({ serviceId: service.id }) },
+    );
+    expect(created.status).toBe(201);
+
+    // A Deployment that reached `running` at revision 0, so the manifest can
+    // report that the live container predates the Environment change.
+    await queryRows(
+      `INSERT INTO "deployment" ("id", "serviceId", "status", "envRevision", "finishedAt")
+       VALUES ($1, $2, 'running', 0, now())`,
+      [`manifest-live-${RUN_ID}`, service.id],
+    );
+
+    const { GET } = await import("@/app/api/services/[serviceId]/manifest/route");
+    const response = await GET(
+      new Request(`${BASE_URL}/api/services/${service.id}/manifest`, {
+        headers: { cookie: owner.cookie, origin: BASE_URL },
+      }),
+      { params: Promise.resolve({ serviceId: service.id }) },
+    );
+    expect(response.status).toBe(200);
+
+    const manifest = ((await response.json()) as { data: Record<string, unknown> }).data;
+    expect(manifest.version).toBe(1);
+    expect(manifest.service).toMatchObject({
+      name: "Manifest App",
+      slug: "manifest-app",
+      healthPath: "/health",
+    });
+    expect(manifest.environment).toEqual(["SECRET_TOKEN"]);
+    expect(manifest.liveRevision).toBe(0);
+    expect(manifest.drift).toBe(true);
+    expect(JSON.stringify(manifest)).not.toContain("manifest-secret-value");
   });
 
   it("requires authentication", async () => {

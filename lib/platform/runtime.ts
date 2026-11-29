@@ -6,10 +6,12 @@ import { requireService } from "./ownership.ts";
 
 export type ServiceRuntimeState = {
   serviceId: string;
-  status: "running" | "stopped" | "absent";
+  status: "running" | "restarting" | "stopped" | "absent";
   containerId: string | null;
   deploymentId: string | null;
   hostname: string | null;
+  /** Docker's automatic restarts; a climbing number means a crash loop. */
+  restartCount: number;
 };
 
 function toRuntimeState(state: AgentServiceState): ServiceRuntimeState {
@@ -19,6 +21,7 @@ function toRuntimeState(state: AgentServiceState): ServiceRuntimeState {
     containerId: state.containerId ?? null,
     deploymentId: state.deploymentId ?? null,
     hostname: state.hostname ?? null,
+    restartCount: state.restartCount ?? 0,
   };
 }
 

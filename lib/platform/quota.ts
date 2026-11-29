@@ -72,8 +72,11 @@ export async function assertQuota(client: Queryable, scope: QuotaCheckScope): Pr
   }
 
   if (scope.type === "service") {
+    // Preview environments are Service rows but not Service slots: they are
+    // created from an existing Service and must not consume the Quota the user
+    // needs for a real one.
     const perProject = await client.query<{ count: string }>(
-      'SELECT count(*) FROM "service" WHERE "projectId" = $1',
+      'SELECT count(*) FROM "service" WHERE "projectId" = $1 AND "previewOfServiceId" IS NULL',
       [scope.projectId],
     );
     const projectUsage = Number(perProject.rows[0]?.count ?? 0);
@@ -84,7 +87,7 @@ export async function assertQuota(client: Queryable, scope: QuotaCheckScope): Pr
     const perOrg = await client.query<{ count: string }>(
       `SELECT count(*) FROM "service" s
        JOIN "project" p ON p."id" = s."projectId"
-       WHERE p."organizationId" = $1`,
+       WHERE p."organizationId" = $1 AND s."previewOfServiceId" IS NULL`,
       [scope.organizationId],
     );
     const orgUsage = Number(perOrg.rows[0]?.count ?? 0);

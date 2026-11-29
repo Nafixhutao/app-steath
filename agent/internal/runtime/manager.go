@@ -21,6 +21,16 @@ import (
 // HealthCheckTimeout is the spec limit for a candidate to become healthy.
 const HealthCheckTimeout = 60 * time.Second
 
+// supervisedRestartPolicy is what a promoted Service container gets. Docker then
+// restarts it with its own backoff after a crash and after a host reboot. A
+// deliberate `docker stop` still wins, so Stop keeps meaning stopped.
+const supervisedRestartPolicy = "unless-stopped"
+
+// unsupervisedRestartPolicy marks a deliberate stop. The policy is the agent's
+// durable "this Service is supposed to be down" bit: it survives an agent
+// restart without needing the Control Plane to answer first.
+const unsupervisedRestartPolicy = "no"
+
 // deployTimeout bounds the whole Deploy so a hung Docker call cannot hold the
 // worker forever.
 const deployTimeout = 5 * time.Minute
@@ -86,6 +96,9 @@ type ServiceState struct {
 	ContainerID  string
 	DeploymentID string
 	Hostname     string
+	// RestartCount is Docker's count of automatic restarts, so the dashboard can
+	// say that a Service is crash-looping instead of just "running".
+	RestartCount int
 }
 
 // Manager owns the Service containers on this node.
@@ -336,6 +349,12 @@ func (m *Manager) deploy(ctx context.Context, request DeployRequest) DeployResul
 
 	candidateID, err := m.docker.CreateContainer(ctx, spec)
 	if err != nil {
+		// A rollback names an image that was built earlier. The cleanup keeps only
+		// the newest images of a Service, so an old rollback target can be gone.
+		// Say that plainly instead of surfacing Docker's "No such image".
+		if strings.Contains(err.Error(), "No such image") {
+			return failedResult(request, "The image for this Deployment is no longer on the node. Only the newest images of a Service are kept, so deploy again to rebuild it.")
+		}
 		return failedResult(request, fmt.Sprintf("Could not start the container: %v", err))
 	}
 
@@ -344,6 +363,14 @@ func (m *Manager) deploy(ctx context.Context, request DeployRequest) DeployResul
 	if err := m.waitHealthy(ctx, candidateID, request); err != nil {
 		_ = m.docker.RemoveContainer(ctx, candidateID, true)
 		return failedResult(request, err.Error())
+	}
+
+	// The candidate is healthy, so a crash from here on should be restarted by
+	// Docker without waiting for the agent to reconcile. A failure to change the
+	// policy must not fail a Deployment that already works; the reconcile loop
+	// retries the update.
+	if err := m.docker.SetRestartPolicy(ctx, candidateID, supervisedRestartPolicy); err != nil {
+		log.Printf("deploy: could not enable restart supervision for %s: %v", request.ServiceID, err)
 	}
 
 	// Health passed. Take the stable name away from the old container first so
@@ -598,6 +625,13 @@ func (m *Manager) Stop(ctx context.Context, serviceID string) (ServiceState, err
 		return ServiceState{}, ErrUnknownService
 	}
 
+	// Clear the supervision marker before stopping so a host reboot cannot bring
+	// a Service back that the user asked to keep down. Failing to clear it must
+	// not stop the stop itself; the next Start repairs the policy either way.
+	if err := m.docker.SetRestartPolicy(ctx, info.ID, unsupervisedRestartPolicy); err != nil {
+		log.Printf("stop %s: could not clear restart supervision: %v", serviceID, err)
+	}
+
 	if err := m.docker.StopContainer(ctx, info.ID); err != nil {
 		return ServiceState{}, err
 	}
@@ -658,6 +692,9 @@ func (m *Manager) Suspend(ctx context.Context, serviceID string) (ServiceState, 
 		return ServiceState{}, routeErr
 	}
 	if info.Running() {
+		if err := m.docker.SetRestartPolicy(ctx, info.ID, unsupervisedRestartPolicy); err != nil {
+			log.Printf("suspend %s: could not clear restart supervision: %v", serviceID, err)
+		}
 		if err := m.docker.StopContainer(ctx, info.ID); err != nil {
 			return ServiceState{}, err
 		}
@@ -678,6 +715,11 @@ func (m *Manager) Unsuspend(ctx context.Context, serviceID string, restore bool)
 		}
 	}
 	if restore {
+		// Restoring a suspended Service is the moment it becomes live again, so
+		// crash supervision is armed together with the route.
+		if err := m.docker.SetRestartPolicy(ctx, info.ID, supervisedRestartPolicy); err != nil {
+			log.Printf("unsuspend %s: could not enable restart supervision: %v", serviceID, err)
+		}
 		if err := m.restoreServiceRoutes(ctx, serviceID, info); err != nil {
 			return err
 		}
@@ -768,6 +810,12 @@ func (m *Manager) Start(ctx context.Context, serviceID string) (ServiceState, er
 		return ServiceState{}, err
 	}
 
+	// Starting a Service arms crash supervision again, including for containers
+	// that were created before supervision existed.
+	if err := m.docker.SetRestartPolicy(ctx, info.ID, supervisedRestartPolicy); err != nil {
+		log.Printf("start %s: could not enable restart supervision: %v", serviceID, err)
+	}
+
 	if err := m.restoreRoute(ctx, info); err != nil {
 		return ServiceState{}, err
 	}
@@ -788,6 +836,12 @@ func (m *Manager) Restart(ctx context.Context, serviceID string) (ServiceState, 
 
 	if err := m.docker.RestartContainer(ctx, info.ID); err != nil {
 		return ServiceState{}, err
+	}
+
+	// A restart also counts as "this Service should be up", so re-arm supervision
+	// in case the container was still carrying a stop marker.
+	if err := m.docker.SetRestartPolicy(ctx, info.ID, supervisedRestartPolicy); err != nil {
+		log.Printf("restart %s: could not enable restart supervision: %v", serviceID, err)
 	}
 
 	// Re-programming the route is cheap and covers a Caddy that was reloaded
@@ -858,7 +912,13 @@ func (m *Manager) state(ctx context.Context, serviceID string) (ServiceState, er
 	}
 
 	status := "stopped"
-	if info.Running() {
+	switch {
+	case info.Restarting || info.State == "restarting":
+		// Docker is waiting out the backoff before the next attempt. The route is
+		// still valid, so the Service is not "stopped" and users should see the
+		// crash loop rather than a clean stop.
+		status = "restarting"
+	case info.Running():
 		status = "running"
 	}
 
@@ -868,6 +928,7 @@ func (m *Manager) state(ctx context.Context, serviceID string) (ServiceState, er
 		ContainerID:  info.ID,
 		DeploymentID: info.Labels[LabelDeploymentID],
 		Hostname:     info.Labels[LabelHostname],
+		RestartCount: info.RestartCount,
 	}, nil
 }
 
@@ -885,6 +946,15 @@ func (m *Manager) Logs(
 	}
 
 	return m.docker.Logs(ctx, info.ID, tail, follow, onLine)
+}
+
+// supervised reports whether a container is one the agent wants running. The
+// Docker restart policy is the durable desired state: `no` is written before a
+// deliberate stop or suspension, and `unless-stopped` is written when a Service
+// becomes live. Anything else (an unset policy on a Database sidecar) is not a
+// supervised Service.
+func supervised(container ContainerInfo) bool {
+	return container.RestartPolicy != "" && container.RestartPolicy != unsupervisedRestartPolicy
 }
 
 // Reconcile rebuilds the node's view after an agent restart. Containers carry
@@ -907,6 +977,27 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	phpMyAdmin, err := m.docker.ListContainers(ctx, map[string]string{LabelType: ResourceTypeDatabasePhpMyAdmin})
 	if err != nil {
 		return err
+	}
+
+	// A supervised Service that is down was supposed to be running. Docker
+	// normally restarts it on its own; this catches the cases where it did not,
+	// such as an agent that started before the daemon finished booting. A
+	// container in `restarting` is already being retried and is left alone.
+	for index := range containers {
+		container := &containers[index]
+		if container.Running() || !supervised(*container) || container.State == "restarting" {
+			continue
+		}
+		if strings.HasSuffix(container.Name, candidateSuffix) {
+			continue
+		}
+		if err := m.docker.StartContainer(ctx, container.ID); err != nil {
+			log.Printf("reconcile: could not restart %s: %v", container.Labels[LabelServiceID], err)
+			continue
+		}
+		if info, err := m.docker.InspectContainer(ctx, container.ID); err == nil {
+			*container = info
+		}
 	}
 
 	// A route whose container is gone must be removed, otherwise Caddy answers
@@ -956,13 +1047,22 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	}
 
 	for _, container := range containers {
-		// A stopped Service keeps its container but must not serve traffic.
-		if !container.Running() {
+		// A stopped Service keeps its container but must not serve traffic. A
+		// supervised one is different: it is coming back, so its route stays.
+		if !container.Running() && !supervised(container) {
 			continue
 		}
 		// A leftover candidate has no route and must not be resurrected.
 		if strings.HasSuffix(container.Name, candidateSuffix) {
 			continue
+		}
+
+		// A running container that still carries the stop marker was created
+		// before supervision existed. Adopt it so a later crash is restarted.
+		if container.Running() && container.RestartPolicy == unsupervisedRestartPolicy {
+			if err := m.docker.SetRestartPolicy(ctx, container.ID, supervisedRestartPolicy); err != nil {
+				log.Printf("reconcile: could not enable restart supervision for %s: %v", container.Labels[LabelServiceID], err)
+			}
 		}
 
 		serviceID := container.Labels[LabelServiceID]

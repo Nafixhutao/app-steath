@@ -236,6 +236,13 @@ type UsageBody = {
     databases: { used: number };
   };
   totals: { cpu: number; memoryMb: number; volumeMb: number; databaseMb: number };
+  projection: {
+    windowDays: number;
+    serviceGrowthPerWeek: number;
+    projectGrowthPerWeek: number;
+    weeksToServiceLimit: number | null;
+    weeksToProjectLimit: number | null;
+  };
   projects: Array<{
     id: string;
     name: string;
@@ -403,6 +410,12 @@ describe("Organization usage and Quota", () => {
       volumeMb: 100,
       databaseMb: 200,
     });
+
+    // Both Services were created inside the projection window, so the pace is
+    // non-zero and the Service quota has an arrival estimate.
+    expect(usage.projection.windowDays).toBe(30);
+    expect(usage.projection.serviceGrowthPerWeek).toBeGreaterThan(0);
+    expect(usage.projection.weeksToServiceLimit).not.toBeNull();
 
     expect(usage.projects).toEqual([
       {

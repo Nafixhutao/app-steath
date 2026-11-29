@@ -93,7 +93,8 @@ function summarize(row: ProjectRow): ProjectSummary {
 }
 
 const PROJECT_SELECT = `SELECT p."id", p."name", p."slug", p."createdAt", p."updatedAt",
-  (SELECT count(*) FROM "service" s WHERE s."projectId" = p."id") AS "serviceCount",
+  (SELECT count(*) FROM "service" s
+   WHERE s."projectId" = p."id" AND s."previewOfServiceId" IS NULL) AS "serviceCount",
   (SELECT count(*) FROM "database" d WHERE d."projectId" = p."id") AS "databaseCount",
   (SELECT d."engine" FROM "database" d WHERE d."projectId" = p."id" LIMIT 1) AS "databaseEngine"
   FROM "project" p`;
@@ -201,7 +202,8 @@ export async function updateProject(input: {
     `UPDATE "project" SET "name" = $1, "slug" = $2
      WHERE "organizationId" = $3 AND "id" = $4
      RETURNING "id", "name", "slug",
-       (SELECT count(*) FROM "service" s WHERE s."projectId" = "project"."id") AS "serviceCount",
+       (SELECT count(*) FROM "service" s
+        WHERE s."projectId" = "project"."id" AND s."previewOfServiceId" IS NULL) AS "serviceCount",
        (SELECT count(*) FROM "database" d WHERE d."projectId" = "project"."id") AS "databaseCount",
        "createdAt", "updatedAt"`,
     [name, slug, input.organizationId, input.projectId],
