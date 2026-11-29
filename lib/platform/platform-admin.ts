@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { OrganizationAccessError } from "./organization";
+import { isPlatformAdminEmail } from "./platform-admin-emails";
 
 /**
  * Platform Admin access. A Platform Admin is defined by an email address in the
@@ -8,26 +9,12 @@ import { OrganizationAccessError } from "./organization";
  * The list is comma separated and compared case-insensitively.
  */
 
+export { isPlatformAdminEmail, platformAdminEmails } from "./platform-admin-emails";
+
 export type PlatformAdminContext = {
   userId: string;
   email: string;
 };
-
-/** The configured admin emails, normalized for comparison. */
-export function platformAdminEmails(): string[] {
-  return (process.env.PLATFORM_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((email) => email.trim().toLowerCase())
-    .filter((email) => email !== "");
-}
-
-export function isPlatformAdminEmail(email: string | null | undefined): boolean {
-  if (!email) {
-    return false;
-  }
-
-  return platformAdminEmails().includes(email.trim().toLowerCase());
-}
 
 /**
  * Resolves the signed-in user and requires that they are a Platform Admin.

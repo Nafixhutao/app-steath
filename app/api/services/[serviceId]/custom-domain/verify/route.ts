@@ -1,7 +1,5 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { verifyServiceCustomDomain } from "@/lib/platform/custom-domains";
-import { getService } from "@/lib/platform/services";
 
 /**
  * Checks the TXT record and DNS resolution, then routes the hostname when they
@@ -12,29 +10,15 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/custom-domain/verify">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
-    const service = await getService(actor.organizationId, serviceId);
-    const domain = await verifyServiceCustomDomain({
-      organizationId: actor.organizationId,
-      serviceId,
-    });
 
-    await recordAudit(
-      domain.status === "active" ? "custom_domain.verified" : "custom_domain.verification_failed",
-      actor.organizationId,
-      actor.userId,
-      undefined,
-      {
-        projectId: service.projectId,
+    return apiData(
+      await verifyServiceCustomDomain({
+        organizationId: actor.organizationId,
         serviceId,
-        domainId: domain.id,
-        hostname: domain.hostname,
-        status: domain.status,
-        ...(domain.lastError ? { error: domain.lastError } : {}),
-      },
+        actorUserId: actor.userId,
+      }),
     );
-
-    return apiData(domain);
   });
 }

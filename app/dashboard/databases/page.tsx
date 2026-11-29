@@ -26,11 +26,11 @@ import { useResource } from "@/lib/resource";
 import { useToast } from "@/components/toast-context";
 import {
   databaseEngineLabel,
-  databaseStatusLabel,
   listOrganizationDatabases,
   type DatabaseStatus,
   type OrganizationDatabaseSummary,
 } from "@/lib/databases-client";
+import { DATABASE_STATUS, statusToneClass } from "@/lib/status";
 
 export const dbBannerClass = [
   "db-banner [@media(max-width:640px)]:flex-col flex flex-wrap items-center justify-between gap-[16px]",
@@ -106,18 +106,11 @@ export const dbFeatureItemClass = [
 
 const STATUS_FILTERS: Array<{ value: DatabaseStatus | "all"; label: string }> = [
   { value: "all", label: "Semua" },
-  { value: "running", label: "Berjalan" },
-  { value: "provisioning", label: "Menyiapkan" },
-  { value: "stopped", label: "Berhenti" },
-  { value: "failed", label: "Gagal" },
+  { value: "running", label: DATABASE_STATUS.running.label },
+  { value: "provisioning", label: DATABASE_STATUS.provisioning.label },
+  { value: "stopped", label: DATABASE_STATUS.stopped.label },
+  { value: "failed", label: DATABASE_STATUS.failed.label },
 ];
-
-const STATUS_TONE: Record<DatabaseStatus, string> = {
-  running: "text-accent",
-  provisioning: "text-[var(--color-warning)]",
-  stopped: "text-ink-muted",
-  failed: "text-[var(--color-danger)]",
-};
 
 /** Disk fills turn amber at 80% and red at 95%, matching the warning banner. */
 function diskPercent(database: OrganizationDatabaseSummary): number | null {
@@ -415,7 +408,7 @@ export default function DatabasesPage() {
                 >
                   {filter.value !== "all" && (
                     <span
-                      className={`w-[6px] h-[6px] rounded-[50%] shrink-0 bg-current ${STATUS_TONE[filter.value as DatabaseStatus]}`}
+                      className={`w-[6px] h-[6px] rounded-[50%] shrink-0 bg-current ${statusToneClass[DATABASE_STATUS[filter.value as DatabaseStatus].tone]}`}
                       aria-hidden="true"
                     />
                   )}
@@ -642,13 +635,13 @@ export default function DatabasesPage() {
 
                     <td>
                       <span
-                        className={`inline-flex items-center gap-[6px] text-[12px] font-medium whitespace-nowrap ${STATUS_TONE[database.status]}`}
+                        className={`inline-flex items-center gap-[6px] text-[12px] font-medium whitespace-nowrap ${statusToneClass[DATABASE_STATUS[database.status].tone]}`}
                       >
                         <span
                           className="w-[6px] h-[6px] rounded-[50%] shrink-0 bg-current"
                           aria-hidden="true"
                         />
-                        <span>{databaseStatusLabel(database.status)}</span>
+                        <span>{DATABASE_STATUS[database.status].label}</span>
                       </span>
                     </td>
 

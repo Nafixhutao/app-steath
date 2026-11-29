@@ -1,5 +1,4 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { rollbackDeployment } from "@/lib/platform/deployments";
 
 /**
@@ -12,19 +11,13 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/deployments/[deploymentId]/rollback">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { deploymentId } = await context.params;
 
     const rolledBack = await rollbackDeployment({
       organizationId: actor.organizationId,
       deploymentId,
       userId: actor.userId,
-    });
-
-    await recordAudit("deployment.rollback", actor.organizationId, actor.userId, undefined, {
-      serviceId: rolledBack.service.id,
-      deploymentId: rolledBack.deployment.id,
-      rolledBackFrom: deploymentId,
     });
 
     return apiData(rolledBack.deployment, 201);

@@ -24,10 +24,10 @@ import {
   rotateProjectDatabaseCredentials,
   startPhpMyAdminSession,
   type DatabaseEngine,
-  type DatabaseStatus,
   type DatabaseSummary,
 } from "@/lib/databases-client";
 import { getError, useResource } from "@/lib/resource";
+import { DATABASE_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { CredentialRow, PasswordRow } from "./database-credentials";
@@ -43,20 +43,6 @@ export const squareIconButtonClass = [
   "w-[32px] h-[32px] rounded-control-sm border border-[var(--color-border)] text-ink-muted cursor-pointer",
   "[transition:background-color_120ms,color_120ms,border-color_120ms] hover:text-ink [&:hover:not(:disabled)]:border-[#3e443e]",
 ].join(" ");
-
-const DATABASE_STATUS_LABELS: Record<DatabaseStatus, string> = {
-  provisioning: "Menyiapkan",
-  running: "Berjalan",
-  stopped: "Berhenti",
-  failed: "Gagal",
-};
-
-function databaseStatusTone(status: DatabaseStatus): string {
-  if (status === "running") return "text-accent";
-  if (status === "failed") return "text-[var(--color-danger)]";
-  if (status === "stopped") return "text-ink-muted";
-  return "text-[var(--color-warning)]";
-}
 
 const fieldLabelClass = "mb-[6px] block text-[12.5px]! text-ink-muted!";
 const inputClass = [
@@ -474,10 +460,10 @@ export function DatabasePanel({
 
               <div className="flex flex-wrap items-center gap-[14px]">
                 <span
-                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${databaseStatusTone(database.status)}`}
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[DATABASE_STATUS[database.status].tone]}`}
                 >
                   <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
-                  {DATABASE_STATUS_LABELS[database.status] ?? database.status}
+                  {DATABASE_STATUS[database.status].label}
                 </span>
                 <span
                   className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${

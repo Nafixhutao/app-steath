@@ -7,10 +7,10 @@ import {
   createPreview,
   deleteService,
   listPreviews,
-  serviceStatusLabel,
   type PreviewEnvironment,
 } from "@/lib/services-client";
 import { getError, useResource } from "@/lib/resource";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { SupabaseModal } from "@/components/supabase-modal";
 import { recordsTableClass } from "@/components/records-table";
@@ -41,10 +41,7 @@ const DEFAULT_TTL_HOURS = 24;
 const MAX_TTL_HOURS = 24 * 7;
 
 function statusTone(status: PreviewEnvironment["status"]): string {
-  if (status === "running") return "text-accent";
-  if (status === "failed") return "text-[var(--color-danger)]";
-  if (status === "deploying" || status === "suspended") return "text-[var(--color-warning)]";
-  return "text-ink-muted";
+  return statusToneClass[SERVICE_STATUS[status].tone];
 }
 
 /**
@@ -255,7 +252,7 @@ export function PreviewsPanel({
                           className="h-[6px] w-[6px] rounded-full bg-current"
                           aria-hidden="true"
                         />
-                        {serviceStatusLabel(preview.status)}
+                        {SERVICE_STATUS[preview.status].label}
                       </span>
                     </td>
                     <td data-label="Kedaluwarsa">{formatDateTime(preview.previewExpiresAt)}</td>

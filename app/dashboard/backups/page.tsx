@@ -17,9 +17,11 @@ import {
   Server,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { getError, useResource } from "@/lib/resource";
 import { getBackups, type BackupSummary } from "@/lib/backups-client";
 import { getRestores, requestRestore } from "@/lib/restores-client";
+import { BACKUP_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
@@ -53,31 +55,11 @@ function isActive(status: string): boolean {
   return status === "pending" || status === "running";
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    pending: "Menunggu",
-    running: "Berjalan",
-    completed: "Selesai",
-    failed: "Gagal",
-  };
-
-  return labels[status] ?? status;
-}
-
 function targetTypeLabel(targetType: BackupSummary["targetType"]): string {
   if (targetType === "database") return "Database";
   if (targetType === "volume") return "Volume";
 
   return "Platform";
-}
-
-/** running/ready = accent, in-progress = warning, failed = danger, others muted. */
-function statusTone(status: string): string {
-  if (status === "completed") return "text-accent";
-  if (status === "failed") return "text-[var(--color-danger)]";
-  if (status === "pending" || status === "running") return "text-[var(--color-warning)]";
-
-  return "text-ink-muted";
 }
 
 type RestoreTarget = Pick<BackupSummary, "id" | "targetType" | "targetName" | "projectName">;
@@ -96,12 +78,7 @@ export default function BackupsPage() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canRestore =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage: canRestore } = capabilities(activeMember?.role);
 
   const board = useResource(
     useCallback(async () => {
@@ -463,15 +440,13 @@ export default function BackupsPage() {
 
                     <td>
                       <span
-                        className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusTone(
-                          backup.status,
-                        )}`}
+                        className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[BACKUP_STATUS[backup.status].tone]}`}
                       >
                         <span
                           className="w-[6px] h-[6px] rounded-[50%] bg-current"
                           aria-hidden="true"
                         />
-                        <span>{statusLabel(backup.status)}</span>
+                        <span>{BACKUP_STATUS[backup.status].label}</span>
                       </span>
                       {backup.errorMessage ? (
                         <p className="text-[11px] text-[var(--color-danger)] mt-[4px] mb-0 max-w-xs">
@@ -553,15 +528,13 @@ export default function BackupsPage() {
                       </td>
                       <td>
                         <span
-                          className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusTone(
-                            restore.status,
-                          )}`}
+                          className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[BACKUP_STATUS[restore.status].tone]}`}
                         >
                           <span
                             className="w-[6px] h-[6px] rounded-[50%] bg-current"
                             aria-hidden="true"
                           />
-                          <span>{statusLabel(restore.status)}</span>
+                          <span>{BACKUP_STATUS[restore.status].label}</span>
                         </span>
                         {restore.errorMessage ? (
                           <p className="text-[11px] text-[var(--color-danger)] mt-[4px] mb-0 max-w-xs">

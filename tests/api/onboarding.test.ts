@@ -32,7 +32,10 @@ type SignUpResult = {
   organizationId: string;
 };
 
-async function signUp(email: string, username: string): Promise<SignUpResult> {
+async function signUpUser(
+  email: string,
+  username: string,
+): Promise<{ cookie: string; userId: string }> {
   const response = await auth.handler(
     new Request(`${BASE_URL}/api/auth/sign-up/email`, {
       method: "POST",
@@ -48,13 +51,18 @@ async function signUp(email: string, username: string): Promise<SignUpResult> {
     .map((value) => value.split(";")[0])
     .join("; ");
   const body = (await response.json()) as { user: { id: string } };
-  const session = await getSession(cookie);
+
+  return { cookie, userId: body.user.id };
+}
+
+async function signUp(email: string, username: string): Promise<SignUpResult> {
+  const user = await signUpUser(email, username);
+  const session = await getSession(user.cookie);
 
   expect(session.session.activeOrganizationId).toBeTruthy();
 
   return {
-    cookie,
-    userId: body.user.id,
+    ...user,
     organizationId: session.session.activeOrganizationId as string,
   };
 }
@@ -121,6 +129,36 @@ describe("Organization-first onboarding", () => {
     await expect(org.json()).resolves.toMatchObject({
       name: expect.stringContaining(username),
     });
+  });
+
+  it("gives a Platform Admin no personal Organization and lands them in /admin", async () => {
+    const username = uniqueName("platformadmin");
+    const email = `${username}@example.test`;
+    process.env.PLATFORM_ADMIN_EMAILS = email;
+
+    try {
+      const signup = await signUpUser(email, username);
+      const session = await getSession(signup.cookie);
+
+      expect(session.session.activeOrganizationId ?? null).toBeNull();
+
+      const memberships = await countRows('SELECT count(*) FROM "member" WHERE "userId" = $1', [
+        signup.userId,
+      ]);
+      const flagged = await countRows(
+        'SELECT count(*) FROM "user" WHERE "id" = $1 AND "platformAdmin"',
+        [signup.userId],
+      );
+      expect(memberships).toBe(0);
+      expect(flagged).toBe(1);
+
+      const { identityOf, landingPath } = await import("@/lib/identity");
+      const identity = identityOf({ id: signup.userId, email });
+      expect(identity.kind).toBe("platformAdmin");
+      expect(landingPath(identity, "/dashboard")).toBe("/admin");
+    } finally {
+      process.env.PLATFORM_ADMIN_EMAILS = "";
+    }
   });
 
   it("lets a User create another Organization and switch the active one", async () => {

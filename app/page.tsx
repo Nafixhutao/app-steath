@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/return-to";
+import { identityOf, landingPath } from "@/lib/identity";
 
 type HomeSearchParams = { returnTo?: string | string[] };
 
@@ -16,8 +17,7 @@ async function RootGate({ searchParams }: { searchParams: Promise<HomeSearchPara
   const returnTo = safeReturnTo(params.returnTo);
   const session = await auth.api.getSession({ headers: await headers() });
 
-  if (session) redirect(returnTo ?? "/dashboard");
-  redirect(returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login");
+  redirect(landingPath(identityOf(session?.user), returnTo));
   return null;
 }
 

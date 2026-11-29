@@ -8,6 +8,8 @@ import { assertQuota, QUOTAS, QuotaExceededError } from "./quota.ts";
 import { decryptSecret, encryptSecret } from "./secrets.ts";
 import { requireProject } from "./ownership.ts";
 import { bumpProjectRevisions, projectNeedsRedeploy } from "./revisions.ts";
+import { recordAudit } from "./audit.ts";
+import { PHPMYADMIN_SSO_TTL_SECONDS, issuePhpMyAdminToken } from "./phpmyadmin-sso.ts";
 
 /**
  * A Project's one Database. The Control Plane owns the row with the credentials
@@ -631,6 +633,7 @@ export async function listOrganizationDatabases(
 export async function createProjectDatabase(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
   engine?: unknown;
   storageLimitMb?: unknown;
 }): Promise<DatabaseSummary> {
@@ -638,8 +641,6 @@ export async function createProjectDatabase(input: {
   const version = DATABASE_ENGINES[engine];
   const storageLimitMb = normalizeStorageLimitMb(input.storageLimitMb);
   const project = await requireProject(input.organizationId, input.projectId);
-
-  await assertQuota(pool, { type: "database", projectId: input.projectId });
 
   const password = randomBytes(32).toString("hex");
   const encryptedPassword = encryptSecret(password);
@@ -651,7 +652,11 @@ export async function createProjectDatabase(input: {
     // Serialize role allocation with the insert below. The cheap SELECT in
     // uniqueReadableRole is otherwise a check-then-act race between two
     // concurrent Database creations, which could give two tenants one user.
+    // It also serializes the Quota count, so two requests cannot both read a
+    // free slot and then both insert.
     await client.query("SELECT pg_advisory_xact_lock(hashtext('database_username_alloc'))");
+
+    await assertQuota(client, { type: "database", projectId: input.projectId });
 
     // The id is generated here rather than by the database, because the schema
     // the Agent creates is derived from it.
@@ -734,6 +739,14 @@ export async function createProjectDatabase(input: {
     phpMyAdminReady: engine === "mysql",
   };
 
+  await recordAudit("database.created", input.organizationId, input.actorUserId, undefined, {
+    projectId: input.projectId,
+    databaseId: row.id,
+    engine: row.engine,
+    version: row.version,
+    storageLimitMb: row.storageLimitMb,
+  });
+
   return toSummary(row, measurement, true);
 }
 
@@ -766,6 +779,7 @@ async function provisionDatabase(
 export async function deleteProjectDatabase(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
   confirmation: unknown;
 }): Promise<{ id: string; projectId: string; engine: string; version: string }> {
   const project = await requireProject(input.organizationId, input.projectId);
@@ -796,6 +810,13 @@ export async function deleteProjectDatabase(input: {
   ]);
   await bumpProjectRevisions(input.projectId);
 
+  await recordAudit("database.deleted", input.organizationId, input.actorUserId, undefined, {
+    projectId: input.projectId,
+    databaseId: row.id,
+    engine: row.engine,
+    version: row.version,
+  });
+
   return {
     id: row.id,
     projectId: input.projectId,
@@ -812,6 +833,7 @@ export async function deleteProjectDatabase(input: {
 export async function rotateProjectDatabaseCredentials(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
 }): Promise<DatabaseSummary> {
   await requireProject(input.organizationId, input.projectId);
 
@@ -837,6 +859,18 @@ export async function rotateProjectDatabaseCredentials(input: {
   row.encryptedPassword = encryptedPassword;
   await bumpProjectRevisions(input.projectId);
 
+  // The AuditEvent records that a rotation happened, never the new value.
+  await recordAudit(
+    "database.credentials_rotated",
+    input.organizationId,
+    input.actorUserId,
+    undefined,
+    {
+      projectId: input.projectId,
+      databaseId: row.id,
+    },
+  );
+
   const measurement = await measureDatabase(row);
 
   return toSummary(row, measurement, true, await loadProxyRow(row.id));
@@ -845,11 +879,12 @@ export async function rotateProjectDatabaseCredentials(input: {
 /**
  * Returns the Database password for the dashboard's reveal button. It is the
  * same value the private connection string carries, so it is an owner/admin-only
- * read; the route records an AuditEvent and never logs the value.
+ * read; the module records an AuditEvent and never logs the value.
  */
 export async function revealProjectDatabasePassword(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
 }): Promise<{ password: string }> {
   await requireProject(input.organizationId, input.projectId);
 
@@ -858,7 +893,65 @@ export async function revealProjectDatabasePassword(input: {
     throw new ApiError(404, "database_not_found", "This Project has no Database.");
   }
 
+  await recordAudit(
+    "database.password_revealed",
+    input.organizationId,
+    input.actorUserId,
+    undefined,
+    {
+      projectId: input.projectId,
+    },
+  );
+
   return { password: decryptPassword(row) };
+}
+
+/**
+ * Mints the one-time phpMyAdmin sign-in link for a MySQL Database and records
+ * the access. The link points at the phpMyAdmin hostname's bridge, never at the
+ * API, because phpMyAdmin's `__Secure-` session cookie only returns to the origin
+ * that set it.
+ */
+export async function beginPhpMyAdminSession(input: {
+  organizationId: string;
+  projectId: string;
+  actorUserId: string;
+}): Promise<{ url: string; expiresInSeconds: number }> {
+  const current = await getProjectDatabase({
+    organizationId: input.organizationId,
+    projectId: input.projectId,
+    includeConnectionString: false,
+  });
+
+  if (!current.database) {
+    throw new ApiError(404, "database_not_found", "This Project has no Database.");
+  }
+  if (!current.database.phpMyAdmin.enabled) {
+    throw new ApiError(
+      409,
+      "phpmyadmin_unsupported",
+      "phpMyAdmin is only available for a MySQL Database.",
+    );
+  }
+
+  const token = issuePhpMyAdminToken(current.database.id);
+  const hostname = current.database.phpMyAdmin.hostname ?? sharedPhpMyAdminHostname();
+
+  await recordAudit(
+    "database.phpmyadmin_signed_in",
+    input.organizationId,
+    input.actorUserId,
+    undefined,
+    {
+      projectId: input.projectId,
+      databaseId: current.database.id,
+    },
+  );
+
+  return {
+    url: `https://${hostname}/_sso?token=${encodeURIComponent(token)}`,
+    expiresInSeconds: PHPMYADMIN_SSO_TTL_SECONDS,
+  };
 }
 
 /**
@@ -905,6 +998,7 @@ export async function enableProjectDatabaseProxy(input: {
 export async function disableProjectDatabaseProxy(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
 }): Promise<{ databaseId: string; proxy: DatabaseProxySummary; changed: boolean }> {
   await requireProject(input.organizationId, input.projectId);
 
@@ -920,10 +1014,24 @@ export async function disableProjectDatabaseProxy(input: {
 
   await pool.query('DELETE FROM "database_proxy" WHERE "databaseId" = $1', [row.id]);
 
+  const changed = existing !== null;
+  if (changed) {
+    await recordAudit(
+      "database.proxy_disabled",
+      input.organizationId,
+      input.actorUserId,
+      undefined,
+      {
+        projectId: input.projectId,
+        databaseId: row.id,
+      },
+    );
+  }
+
   return {
     databaseId: row.id,
     proxy: { enabled: false, port: null, allowlist: [], connectionString: null },
-    changed: existing !== null,
+    changed,
   };
 }
 

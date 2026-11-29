@@ -9,7 +9,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/manifest">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { serviceId } = await context.params;
 
     return apiData(await loadServiceManifest(actor.organizationId, serviceId));

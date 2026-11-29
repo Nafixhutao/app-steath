@@ -1,5 +1,4 @@
 import { apiData, readJson, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { createProjectStorageBucket, getProjectStorageBuckets } from "@/lib/platform/storage";
 
 /**
@@ -10,7 +9,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/storage">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { projectId } = await context.params;
     return apiData(
       await getProjectStorageBuckets({ organizationId: actor.organizationId, projectId }),
@@ -26,23 +25,16 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/storage">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const input = await readJson<{ name?: unknown; public?: unknown; quotaMb?: unknown }>(request);
     const { projectId } = await context.params;
     const created = await createProjectStorageBucket({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
       name: input.name,
       public: input.public,
       quotaMb: input.quotaMb,
-    });
-
-    await recordAudit("storage.bucket_created", actor.organizationId, actor.userId, undefined, {
-      projectId,
-      bucketId: created.id,
-      name: created.name,
-      public: created.public,
-      quotaMb: created.quotaMb,
     });
 
     return apiData(created, 201);

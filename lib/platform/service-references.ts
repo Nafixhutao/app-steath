@@ -1,4 +1,4 @@
-import { pool } from "./db.ts";
+import { pool, type Queryable } from "./db.ts";
 import { ApiError } from "./api-error.ts";
 import { decryptSecret } from "./secrets.ts";
 
@@ -41,11 +41,14 @@ export function parseServiceReferences(value: string): ServiceReference[] {
  * reference may point at a Service that is itself a reference. One query keeps
  * the snapshot consistent with the revision the Deployment records.
  */
-async function loadProjectServices(serviceId: string): Promise<{
+async function loadProjectServices(
+  serviceId: string,
+  client: Queryable = pool,
+): Promise<{
   services: Map<string, ProjectService>;
   root: ProjectService;
 }> {
-  const result = await pool.query<{
+  const result = await client.query<{
     id: string;
     slug: string;
     platformHostname: string;
@@ -221,18 +224,16 @@ export async function loadDeploymentEnvironment(
  * ambiguous slug. A missing key is left to the Deployment: the target Service may
  * legitimately gain the variable later.
  */
-export async function validateServiceReferences(serviceId: string, value: string): Promise<void> {
-  const references = parseServiceReferences(value);
-  if (references.length === 0) {
-    return;
-  }
-
-  const { services, root } = await loadProjectServices(serviceId);
-  for (const reference of references) {
-    if (!findBySlug(services, reference.slug, root)) {
+function validateReferences(
+  services: Map<string, ProjectService>,
+  owner: ProjectService,
+  value: string,
+): void {
+  for (const reference of parseServiceReferences(value)) {
+    if (!findBySlug(services, reference.slug, owner)) {
       throw referenceError(
         "environment_reference_missing",
-        root,
+        owner,
         reference.slug,
         reference.key,
         "this Project has no Service with that slug.",
@@ -241,52 +242,51 @@ export async function validateServiceReferences(serviceId: string, value: string
   }
 }
 
-/**
- * Recomputes which Services one Service references, replacing the previous rows.
- * Dependent revisions are bumped separately by `bumpDependentRevisions`, which is
- * what makes the dashboard say a container is running stale values.
- */
-export async function refreshServiceReferences(serviceId: string): Promise<void> {
-  const { services, root } = await loadProjectServices(serviceId);
-  const targets = new Set<string>();
+export type ReferenceChange =
+  { type: "set"; key: string; value: string } | { type: "remove"; key: string };
 
+/**
+ * Writes a Service's Environment Variable dependency rows after one change, all
+ * on the caller's transaction. The snapshot is read once, the change is applied
+ * in memory, and the rows are replaced from that single view -- so a value and
+ * the dependencies it implies never come from different reads.
+ */
+export async function applyServiceReferences(input: {
+  client: Queryable;
+  serviceId: string;
+  change: ReferenceChange;
+}): Promise<void> {
+  const { services, root } = await loadProjectServices(input.serviceId, input.client);
+
+  if (input.change.type === "set") {
+    validateReferences(services, root, input.change.value);
+    root.variables.set(input.change.key, input.change.value);
+  } else {
+    root.variables.delete(input.change.key);
+  }
+
+  const targets = new Set<string>();
   for (const value of root.variables.values()) {
     for (const reference of parseServiceReferences(value)) {
-      // The value was validated before it was written; a Service that vanished
-      // in between simply stops being a dependency.
       const target = [...services.values()].find((service) => service.slug === reference.slug);
-      if (target && target.id !== serviceId) {
+      if (target && target.id !== input.serviceId) {
         targets.add(target.id);
       }
     }
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query('DELETE FROM "service_env_dependency" WHERE "serviceId" = $1', [serviceId]);
-    for (const targetId of targets) {
-      await client.query(
-        `INSERT INTO "service_env_dependency" ("serviceId", "dependsOnServiceId")
-         VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [serviceId, targetId],
-      );
-    }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
+  await input.client.query('DELETE FROM "service_env_dependency" WHERE "serviceId" = $1', [
+    input.serviceId,
+  ]);
+  for (const targetId of targets) {
+    await input.client.query(
+      `INSERT INTO "service_env_dependency" ("serviceId", "dependsOnServiceId")
+       VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [input.serviceId, targetId],
+    );
   }
-}
 
-/**
- * Bumps the revision of every Service that (directly or transitively) references
- * this one, so a target's changed variable is visible as "needs redeploy".
- */
-export async function bumpDependentRevisions(serviceId: string): Promise<void> {
-  await pool.query(
+  await input.client.query(
     `WITH RECURSIVE "dependents" ("serviceId") AS (
        SELECT "serviceId" FROM "service_env_dependency" WHERE "dependsOnServiceId" = $1
        UNION
@@ -296,6 +296,6 @@ export async function bumpDependentRevisions(serviceId: string): Promise<void> {
      )
      UPDATE "service" SET "envRevision" = "envRevision" + 1
      WHERE "id" IN (SELECT "serviceId" FROM "dependents")`,
-    [serviceId],
+    [input.serviceId],
   );
 }

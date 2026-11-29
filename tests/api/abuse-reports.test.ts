@@ -51,11 +51,13 @@ beforeAll(async () => {
     return { userId: user.user.id, cookie };
   };
   const suffix = ip.replace(/[^a-z0-9]/gi, "");
+  // The allowlist must be set before sign-up: that is the seam that decides
+  // the User is not a tenant, so no personal Organization is created.
+  process.env.PLATFORM_ADMIN_EMAILS = `abuseadmin${suffix}@example.test`;
   const admin = await signUp(`abuseadmin${suffix}@example.test`, `abuseadmin${suffix}`);
   adminId = admin.userId;
   createdUserIds.push(admin.userId);
   adminCookie = admin.cookie;
-  process.env.PLATFORM_ADMIN_EMAILS = `abuseadmin${suffix}@example.test`;
 });
 
 afterAll(async () => {

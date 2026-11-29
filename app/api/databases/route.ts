@@ -1,5 +1,6 @@
 import { apiData, withOrg } from "@/lib/platform/api";
 import { listOrganizationDatabases } from "@/lib/platform/databases";
+import { capabilities } from "@/lib/capabilities";
 
 export async function GET(request: Request) {
   // Read the headers before the handler. Touching them tells Next this route
@@ -7,7 +8,9 @@ export async function GET(request: Request) {
   // bailout signal would be swallowed and turned into a 500 response.
   const headers = request.headers;
 
-  return withOrg({ headers } as Request, ["owner", "admin", "member"], async (actor) => {
-    return apiData(await listOrganizationDatabases(actor.organizationId, actor.role !== "member"));
+  return withOrg({ headers } as Request, "use", async (actor) => {
+    return apiData(
+      await listOrganizationDatabases(actor.organizationId, capabilities(actor.role).canManage),
+    );
   });
 }

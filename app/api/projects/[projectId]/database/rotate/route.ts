@@ -1,5 +1,4 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { rotateProjectDatabaseCredentials } from "@/lib/platform/databases";
 
 /**
@@ -10,20 +9,13 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/database/rotate">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { projectId } = await context.params;
     const rotated = await rotateProjectDatabaseCredentials({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
     });
-
-    await recordAudit(
-      "database.credentials_rotated",
-      actor.organizationId,
-      actor.userId,
-      undefined,
-      { projectId, databaseId: rotated.id },
-    );
 
     return apiData(rotated);
   });

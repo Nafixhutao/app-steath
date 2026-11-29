@@ -6,7 +6,7 @@ import { listNodes } from "@/lib/platform/nodes";
  * node is platform-wide and its health explains why Deployments are blocked.
  */
 export async function GET(request: Request) {
-  return withOrg(request, ["owner", "admin", "member"], async () => {
+  return withOrg(request, "use", async () => {
     return apiData(await listNodes());
   });
 }

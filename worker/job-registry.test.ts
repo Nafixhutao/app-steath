@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runJobWithHandler } from "./job-registry";
-import type { JobRow } from "../lib/platform/deployments";
+import type { JobRow } from "../lib/platform/jobs";
 
 function job(type: string, payload: Record<string, unknown> = {}): JobRow {
   return {

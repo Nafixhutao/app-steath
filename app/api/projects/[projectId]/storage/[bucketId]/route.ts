@@ -1,5 +1,4 @@
 import { apiData, readJson, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { deleteProjectStorageBucket } from "@/lib/platform/storage";
 
 /**
@@ -10,20 +9,15 @@ export async function DELETE(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/storage/[bucketId]">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const input = await readJson<{ confirmation?: unknown }>(request);
     const { projectId, bucketId } = await context.params;
     const deleted = await deleteProjectStorageBucket({
       organizationId: actor.organizationId,
       projectId,
       bucketId,
+      actorUserId: actor.userId,
       confirmation: input.confirmation,
-    });
-
-    await recordAudit("storage.bucket_deleted", actor.organizationId, actor.userId, undefined, {
-      projectId,
-      bucketId,
-      name: deleted.name,
     });
 
     return apiData({ id: deleted.id });

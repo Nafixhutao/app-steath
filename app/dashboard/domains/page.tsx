@@ -22,6 +22,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { useResource, getError } from "@/lib/resource";
 import {
   listOrganizationCustomDomains,
@@ -30,7 +31,13 @@ import {
   deleteServiceCustomDomain,
   type OrganizationCustomDomainSummary,
 } from "@/lib/custom-domains-client";
-import { listOrganizationServices, serviceStatusLabel } from "@/lib/services-client";
+import { listOrganizationServices } from "@/lib/services-client";
+import {
+  CERTIFICATE_STATUS,
+  CUSTOM_DOMAIN_STATUS,
+  SERVICE_STATUS,
+  statusToneClass,
+} from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -58,27 +65,12 @@ export const dnsRecordTagClass = [
   "bg-[var(--color-surface-raised)] px-[6px] font-mono text-[10.5px] leading-none text-ink-muted",
 ].join(" ");
 
-/** Protocol statuses keep their literal value; only the dot carries the tone. */
-function statusTone(status: string): string {
-  if (status === "active" || status === "running" || status === "issued") return "text-accent";
-  if (status === "failed") return "text-[var(--color-danger)]";
-  if (status === "pending" || status === "deploying" || status === "suspended") {
-    return "text-[var(--color-warning)]";
-  }
-  return "text-ink-muted";
-}
-
 export default function DomainsPage() {
   const { toast } = useToast();
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage } = capabilities(activeMember?.role);
 
   const [activeTab, setActiveTab] = useState<"custom" | "platform" | "guide">("custom");
   const [search, setSearch] = useState("");
@@ -479,7 +471,6 @@ export default function DomainsPage() {
                   {filteredDomains.map((dom) => {
                     const isVerifying = verifyingId === dom.id;
                     const isActive = dom.status === "active";
-                    const isCertIssued = dom.certificateStatus === "issued";
 
                     return (
                       <tr key={dom.id}>
@@ -539,13 +530,13 @@ export default function DomainsPage() {
 
                         <td>
                           <span
-                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusTone(dom.status)}`}
+                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[CUSTOM_DOMAIN_STATUS[dom.status].tone]}`}
                           >
                             <span
                               className="h-[6px] w-[6px] rounded-full bg-current"
                               aria-hidden="true"
                             />
-                            <span>{dom.status}</span>
+                            <span>{CUSTOM_DOMAIN_STATUS[dom.status].label}</span>
                           </span>
                           {dom.lastError ? (
                             <p
@@ -559,18 +550,14 @@ export default function DomainsPage() {
 
                         <td>
                           <span
-                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusTone(dom.certificateStatus)}`}
+                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[CERTIFICATE_STATUS[dom.certificateStatus].tone]}`}
                           >
                             <span
                               className="h-[6px] w-[6px] rounded-full bg-current"
                               aria-hidden="true"
                             />
                             <span>
-                              {isCertIssued
-                                ? "TLS terbit"
-                                : dom.certificateStatus === "failed"
-                                  ? "TLS gagal"
-                                  : "TLS menunggu"}
+                              {`TLS ${CERTIFICATE_STATUS[dom.certificateStatus].label.toLowerCase()}`}
                             </span>
                           </span>
                         </td>
@@ -742,13 +729,13 @@ export default function DomainsPage() {
 
                       <td>
                         <span
-                          className={`inline-flex items-center gap-[6px] text-[12px] ${statusTone(srv.status)}`}
+                          className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[SERVICE_STATUS[srv.status].tone]}`}
                         >
                           <span
                             className="h-[6px] w-[6px] rounded-full bg-current"
                             aria-hidden="true"
                           />
-                          <span>{serviceStatusLabel(srv.status)}</span>
+                          <span>{SERVICE_STATUS[srv.status].label}</span>
                         </span>
                       </td>
 

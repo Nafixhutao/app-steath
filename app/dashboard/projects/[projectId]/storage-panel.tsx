@@ -20,11 +20,11 @@ import {
   deleteProjectStorageBucket,
   getProjectStorage,
   revealProjectStorageBucketSecret,
-  type StorageBucketStatus,
   type StorageBucketSummary,
 } from "@/lib/storage-client";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { getError, useResource } from "@/lib/resource";
+import { BUCKET_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
@@ -39,12 +39,6 @@ import {
   secondaryButtonClass,
   serviceDeleteButtonClass,
 } from "@/components/ui-classes";
-
-const STATUS_LABELS: Record<StorageBucketStatus, string> = {
-  provisioning: "Menyiapkan",
-  ready: "Siap",
-  failed: "Gagal",
-};
 
 /** S3 bucket names: 3–63 characters, lowercase alphanumeric and dashes only. */
 const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -247,7 +241,6 @@ function BucketCard({
   busy: boolean;
   onDelete: (bucket: StorageBucketSummary) => void;
 }) {
-  const ready = bucket.status === "ready" && bucket.healthy;
   const url = bucketUrl(bucket);
   const publicUrl = `${url}/your-object-key`;
   const sdkExample = `import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -297,10 +290,10 @@ ${bucket.public ? `// Bucket publik mengizinkan baca anonim:\n// ${publicUrl}\n`
             {bucket.public ? "Publik" : "Privat"}
           </span>
           <span
-            className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${ready ? "text-accent" : "text-[var(--color-warning)]"}`}
+            className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[BUCKET_STATUS[bucket.status].tone]}`}
           >
             <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
-            {STATUS_LABELS[bucket.status]}
+            {BUCKET_STATUS[bucket.status].label}
           </span>
           {bucket.healthy ? null : (
             <span className="inline-flex items-center gap-[6px] text-[11.5px] font-medium text-[var(--color-danger)]">

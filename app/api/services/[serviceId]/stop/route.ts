@@ -9,7 +9,7 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/stop">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
     const state = await requestServiceLifecycle({
       organizationId: actor.organizationId,

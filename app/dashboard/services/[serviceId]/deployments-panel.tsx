@@ -5,7 +5,6 @@ import { RotateCw, ScrollText, Undo2, X } from "lucide-react";
 import {
   cancelDeployment,
   deploymentDuration,
-  deploymentStatusLabel,
   getBuildLog,
   isDeploymentActive,
   isDeploymentCancellable,
@@ -18,6 +17,7 @@ import {
   type DeploymentSummary,
   type NodeSummary,
 } from "@/lib/services-client";
+import { DEPLOYMENT_STATUS, statusToneClass } from "@/lib/status";
 import { getError, useResource } from "@/lib/resource";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
@@ -268,14 +268,8 @@ export function DeploymentsPanel({
               const open = expandedId === deployment.id;
               const logId = `deployment-log-${deployment.id}`;
               const redeployBlocked = acting || isDeploymentActive(latest?.status ?? "running");
-              const statusTone =
-                deployment.status === "running"
-                  ? "text-accent"
-                  : deployment.status === "failed"
-                    ? "text-[var(--color-danger)]"
-                    : ["queued", "building", "deploying"].includes(deployment.status)
-                      ? "text-[var(--color-warning)]"
-                      : "text-ink-muted";
+              const presentation = DEPLOYMENT_STATUS[deployment.status];
+              const statusTone = statusToneClass[presentation.tone];
 
               return (
                 <li className="deployment-item" key={deployment.id}>
@@ -289,7 +283,7 @@ export function DeploymentsPanel({
                         className="deployment-dot h-[6px] w-[6px] rounded-full bg-current"
                         aria-hidden="true"
                       />
-                      {deploymentStatusLabel(deployment.status)}
+                      {presentation.label}
                     </span>
                     <code
                       className="text-[12px] text-ink-console [font-family:var(--font-console-mono)]"

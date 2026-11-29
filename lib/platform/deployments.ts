@@ -6,21 +6,23 @@ import { loadDeploymentDatabaseUrl } from "./databases.ts";
 import { loadDeploymentEnvironment } from "./environment-variables.ts";
 import { nodeAgent } from "./node-agent.ts";
 import { requireHealthyNode } from "./nodes.ts";
-import { QUOTAS } from "./quota-limits.ts";
+import { appendBuildLog } from "./deployment-logs.ts";
+import {
+  claimJob,
+  completeJob,
+  enqueueJob,
+  failJob as failJobInQueue,
+  recoverStaleJobs as requeueStaleJobs,
+  type JobRow,
+} from "./jobs.ts";
 import { enqueueScanJob } from "./scans.ts";
 import { loadDeploymentVolume } from "./volumes.ts";
 import { requireService } from "./ownership.ts";
+import { recordAudit } from "./audit.ts";
 
 export const BUILD_JOB_TYPE = "build";
 export const ROLLBACK_JOB_TYPE = "rollback";
-export const MAX_BUILD_ATTEMPTS = 3;
-
-/**
- * How long Build and runtime logs are kept. The spec fixes this at seven days:
- * long enough to investigate a fresh problem, short enough that the disk does
- * not fill up.
- */
-export const LOG_RETENTION_DAYS = QUOTAS.logRetentionDays;
+export { MAX_JOB_ATTEMPTS as MAX_BUILD_ATTEMPTS } from "./jobs.ts";
 
 export type DeploymentStatus =
   "queued" | "building" | "deploying" | "running" | "failed" | "cancelled";
@@ -66,18 +68,6 @@ const DEPLOYMENT_FIELDS = [
 
 const DEPLOYMENT_COLUMNS = DEPLOYMENT_FIELDS.map((field) => `"${field}"`).join(", ");
 const PREFIXED_DEPLOYMENT_COLUMNS = DEPLOYMENT_FIELDS.map((field) => `d."${field}"`).join(", ");
-
-export type JobRow = {
-  id: string;
-  type: string;
-  payload: {
-    deploymentId?: string;
-    serviceId?: string;
-    backupId?: string;
-    restoreId?: string;
-  };
-  attempts: number;
-};
 
 /** Statuses that keep a Service busy and block a second Deployment. */
 export const ACTIVE_DEPLOYMENT_STATUSES: DeploymentStatus[] = ["queued", "building", "deploying"];
@@ -190,13 +180,12 @@ async function startDeployment(input: {
     ],
   );
 
-  await input.client.query(
-    `INSERT INTO "job" ("id", "type", "payload", "status")
-     VALUES (gen_random_uuid()::text, $1, $2::jsonb, 'queued')`,
-    [
-      input.jobType,
-      JSON.stringify({ deploymentId: deployment.rows[0].id, serviceId: input.serviceId }),
-    ],
+  await enqueueJob(
+    {
+      type: input.jobType,
+      payload: { deploymentId: deployment.rows[0].id, serviceId: input.serviceId },
+    },
+    input.client,
   );
 
   await input.client.query('UPDATE "service" SET "status" = \'deploying\' WHERE "id" = $1', [
@@ -225,6 +214,8 @@ export async function triggerDeployment(input: {
   serviceId: string;
   userId: string | null;
   commitSha?: string | null;
+  /** Set when this Deployment was created from an earlier one. */
+  redeployedFrom?: string;
 }): Promise<{ deployment: DeploymentSummary; service: { id: string; name: string } }> {
   // Block new Deployments while no Node Agent is heartbeating, so the Job never
   // sits queued with no worker able to build it.
@@ -252,6 +243,12 @@ export async function triggerDeployment(input: {
 
     await client.query("COMMIT");
 
+    await recordAudit("deployment.triggered", input.organizationId, input.userId, undefined, {
+      serviceId: started.service.id,
+      deploymentId: started.deployment.id,
+      ...(input.redeployedFrom ? { redeployedFrom: input.redeployedFrom } : {}),
+    });
+
     return started;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -261,140 +258,46 @@ export async function triggerDeployment(input: {
   }
 }
 
-/**
- * Claims the next queued Job of one of the given types. `FOR UPDATE SKIP
- * LOCKED` plus the single-worker design gives the spec's Build concurrency of
- * one per node: the second worker finds nothing claimable instead of waiting on
- * a row lock. Backup Jobs share the same queue, so the worker asks for both.
- */
+/** Builds a Deployment Job with the default type when the caller has none. */
 export async function claimBuildJob(types: string[] = [BUILD_JOB_TYPE]): Promise<JobRow | null> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
-    const job = await client.query<JobRow>(
-      `SELECT "id", "type", "payload", "attempts" FROM "job"
-       WHERE "status" = 'queued' AND "type" = ANY($1::text[]) AND "runAt" <= now()
-       ORDER BY "createdAt"
-       FOR UPDATE SKIP LOCKED
-       LIMIT 1`,
-      [types],
-    );
-
-    const row = job.rows[0];
-    if (!row) {
-      await client.query("COMMIT");
-      return null;
-    }
-
-    await client.query(
-      `UPDATE "job" SET "status" = 'running', "lockedAt" = now(), "attempts" = "attempts" + 1
-       WHERE "id" = $1`,
-      [row.id],
-    );
-
-    await client.query("COMMIT");
-    return { ...row, attempts: row.attempts + 1 };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  return claimJob(types);
 }
 
-/**
- * Marks a Job finished. `succeeded` means the work completed; `failed` is a
- * terminal failure that must not be retried. Transient errors use `failJob`,
- * which re-queues the Job with backoff instead.
- */
-export async function completeJob(
-  jobId: string,
-  outcome: "succeeded" | "failed" | "cancelled" = "succeeded",
-): Promise<void> {
-  await pool.query('UPDATE "job" SET "status" = $2, "lockedAt" = NULL WHERE "id" = $1', [
-    jobId,
-    outcome,
-  ]);
-}
-
-/**
- * Puts back the Jobs a worker was holding when it died. This runs at worker
- * start, and there is only ever one worker, so every `running` Job belongs to a
- * process that no longer exists: nothing would ever release it, and its
- * Deployment would stay `building` or `deploying` forever.
- *
- * A Job that already spent its retry budget is failed instead of re-queued, so a
- * Job that keeps killing its worker cannot loop. Its Deployment is closed out the
- * same way an exhausted Job is in `failJob`.
- */
-export async function recoverStaleJobs(): Promise<{ requeued: number; failed: number }> {
-  const stale = await pool.query<{
-    id: string;
-    type: string;
-    attempts: number;
-    deploymentId: string | null;
-  }>(
-    `SELECT "id", "type", "attempts", "payload"->>'deploymentId' AS "deploymentId"
-     FROM "job" WHERE "status" = 'running'`,
-  );
-
-  let requeued = 0;
-  let failed = 0;
-
-  for (const job of stale.rows) {
-    if (job.attempts >= MAX_BUILD_ATTEMPTS) {
-      await completeJob(job.id, "failed");
-      if (job.type === BUILD_JOB_TYPE && job.deploymentId) {
-        await markDeploymentFailed(
-          job.deploymentId,
-          "The worker stopped before this attempt finished, and it was the last retry.",
-        );
-      }
-      failed += 1;
-      continue;
-    }
-
-    // `runAt` stays in the past, so the Job is claimable on the next poll.
-    await pool.query('UPDATE "job" SET "status" = \'queued\', "lockedAt" = NULL WHERE "id" = $1', [
-      job.id,
-    ]);
-    requeued += 1;
-  }
-
-  return { requeued, failed };
-}
+export { completeJob };
 
 /**
  * Re-queues a Job that failed for a transient reason, or marks it failed once it
- * ran out of attempts. A `runAt` in the future backs the retry off.
- *
- * A Build Job that exhausts its attempts is the only thing that can end the
- * Deployment's life, so the Deployment is marked `failed` here. Without that the
- * row would stay `building` or `deploying` forever, because no other pass moves a
- * Deployment: the dashboard would show an attempt that never finishes and the
- * Service would stay stuck at `deploying`.
+ * ran out of attempts. A Build Job that exhausts its attempts is the only thing
+ * that can end the Deployment's life, so the Deployment is marked `failed` here.
+ * Without that the row would stay `building` or `deploying` forever, because no
+ * other pass moves a Deployment.
  */
 export async function failJob(jobId: string, error: string): Promise<void> {
-  const result = await pool.query<{
-    status: string;
-    type: string;
-    deploymentId: string | null;
-  }>(
-    `UPDATE "job"
-     SET "status" = CASE WHEN "attempts" >= $2 THEN 'failed' ELSE 'queued' END,
-         "lastError" = $3,
-         "runAt" = now() + make_interval(secs => "attempts" * 5),
-         "lockedAt" = NULL
-     WHERE "id" = $1
-     RETURNING "status", "type", "payload"->>'deploymentId' AS "deploymentId"`,
-    [jobId, MAX_BUILD_ATTEMPTS, error],
-  );
+  const job = await failJobInQueue(jobId, error);
 
-  const job = result.rows[0];
-  if (job?.status === "failed" && job.type === BUILD_JOB_TYPE && job.deploymentId) {
-    await markDeploymentFailed(job.deploymentId, error);
+  if (job?.status === "failed" && job.type === BUILD_JOB_TYPE && job.payload.deploymentId) {
+    await markDeploymentFailed(job.payload.deploymentId, error);
   }
+}
+
+/**
+ * Puts back the Jobs a worker was holding when it died and closes out the
+ * Deployments whose Job used its last attempt. The generic re-queue lives in
+ * the Job queue; the Deployment-specific consequence stays here.
+ */
+export async function recoverStaleJobs(): Promise<{ requeued: number; failed: number }> {
+  const recovered = await requeueStaleJobs();
+
+  for (const job of recovered.exhausted) {
+    if (job.type === BUILD_JOB_TYPE && job.payload.deploymentId) {
+      await markDeploymentFailed(
+        job.payload.deploymentId,
+        "The worker stopped before this attempt finished, and it was the last retry.",
+      );
+    }
+  }
+
+  return { requeued: recovered.requeued, failed: recovered.failed };
 }
 
 /** Marks the Deployment `building` and records when the attempt started. */
@@ -546,40 +449,38 @@ export async function runDeployment(
     envRevision,
   ]);
 
-  const started = await nodeAgent
-    .startDeployment({
-      deploymentId: deployment.deploymentId,
-      serviceId: deployment.serviceId,
-      projectId: deployment.projectId,
-      organizationId: deployment.organizationId,
-      hostname: deployment.platformHostname,
-      imageRef: deployment.imageRef,
-      containerPort: deployment.containerPort,
-      cpuLimit: Number(deployment.cpuLimit),
-      memoryLimitMb: deployment.memoryLimitMb,
-      ...(environment.length > 0 ? { environmentVariables: environment } : {}),
-      ...(volume ? { volume } : {}),
-      ...(deployment.healthPath ? { healthPath: deployment.healthPath } : {}),
-    })
-    // An unreachable node is a failed Deployment, not a thrown error: the row is
-    // already `deploying`, and leaving it there would show a Service as deploying
-    // forever with no way for the user to cancel out of it. `nodeAgent` logged the
-    // cause already, so this line only adds which Deployment it was.
-    .catch(() => {
-      console.error(`deploy ${deploymentId}: the Node Agent could not be reached`);
-      return null;
-    });
+  const started = await nodeAgent.startDeployment({
+    deploymentId: deployment.deploymentId,
+    serviceId: deployment.serviceId,
+    projectId: deployment.projectId,
+    organizationId: deployment.organizationId,
+    hostname: deployment.platformHostname,
+    imageRef: deployment.imageRef,
+    containerPort: deployment.containerPort,
+    cpuLimit: Number(deployment.cpuLimit),
+    memoryLimitMb: deployment.memoryLimitMb,
+    ...(environment.length > 0 ? { environmentVariables: environment } : {}),
+    ...(volume ? { volume } : {}),
+    ...(deployment.healthPath ? { healthPath: deployment.healthPath } : {}),
+  });
 
-  if (!started || !started.response.ok || !started.data) {
-    const message = started
-      ? `The Node Agent rejected the Deployment (${started.response.status}).`
-      : "The Node Agent could not be reached, so the Deployment was not started.";
+  // An unreachable node is a failed Deployment, not a thrown error: the row is
+  // already `deploying`, and leaving it there would show a Service as deploying
+  // forever with no way for the user to cancel out of it.
+  if (started.type === "unreachable") {
+    const message = "The Node Agent could not be reached, so the Deployment was not started.";
     await markDeploymentFailed(deploymentId, message);
     return { status: "failed", message };
   }
 
-  if (started.data.status !== "running") {
-    const message = started.data.error ?? "The container did not become healthy.";
+  if (started.type === "refused") {
+    const message = `The Node Agent rejected the Deployment (${started.status}).`;
+    await markDeploymentFailed(deploymentId, message);
+    return { status: "failed", message };
+  }
+
+  if (started.value.status !== "running") {
+    const message = started.value.error ?? "The container did not become healthy.";
     await markDeploymentFailed(deploymentId, message);
     return { status: "failed", message };
   }
@@ -612,31 +513,6 @@ export async function markDeploymentRunning(deploymentId: string): Promise<void>
 }
 
 export { markServiceRunning, markServiceStopped, setServiceStatus } from "./services.ts";
-
-/**
- * Appends Build log lines. The sequence continues from the highest stored value
- * so a resumed stream never collides with an earlier line.
- */
-export async function appendBuildLog(deploymentId: string, messages: string[]): Promise<void> {
-  if (messages.length === 0) return;
-
-  await pool.query(
-    `INSERT INTO "build_log" ("deploymentId", "sequence", "message")
-     SELECT $1, start."sequence" + row_number() OVER (ORDER BY line."ordinality"), line."message"
-     FROM (SELECT COALESCE(max("sequence"), 0) AS "sequence" FROM "build_log" WHERE "deploymentId" = $1) AS start,
-          unnest($2::text[]) WITH ORDINALITY AS line("message", "ordinality")`,
-    [deploymentId, messages],
-  );
-}
-
-export async function listBuildLog(deploymentId: string): Promise<string[]> {
-  const result = await pool.query<{ message: string }>(
-    'SELECT "message" FROM "build_log" WHERE "deploymentId" = $1 ORDER BY "sequence"',
-    [deploymentId],
-  );
-
-  return result.rows.map((row) => row.message);
-}
 
 /**
  * Runs one claimed Build Job end to end: tells the Node Agent to build, streams
@@ -686,8 +562,14 @@ export async function runBuildJob(job: JobRow) {
     ...(deployment.commitSha ? { commitSha: deployment.commitSha } : {}),
   });
 
-  if (!started.response.ok || !started.data) {
-    const message = `The Node Agent rejected the Build (${started.response.status}).`;
+  if (started.type === "unreachable") {
+    const message = "The Node Agent could not be reached, so the Build was not started.";
+    await markDeploymentFailed(deploymentId, message);
+    return { status: "failed" as const, message };
+  }
+
+  if (started.type === "refused") {
+    const message = `The Node Agent rejected the Build (${started.status}).`;
     await markDeploymentFailed(deploymentId, message);
     return { status: "failed" as const, message };
   }
@@ -705,13 +587,16 @@ export async function runBuildJob(job: JobRow) {
 
   const finished = await nodeAgent.readBuild(deploymentId);
 
-  if (!finished.response.ok || !finished.data) {
-    const message = `The Node Agent did not report a Build result (${finished.response.status}).`;
+  if (finished.type !== "accepted") {
+    const message =
+      finished.type === "refused"
+        ? `The Node Agent did not report a Build result (${finished.status}).`
+        : "The Node Agent could not be reached to report the Build result.";
     await markDeploymentFailed(deploymentId, message);
     return { status: "failed" as const, message };
   }
 
-  const build = finished.data;
+  const build = finished.value;
 
   // A Build that the user cancelled is not a failure: the Deployment row is
   // already `cancelled`, so it must not be rewritten with an error message.
@@ -769,6 +654,7 @@ export const CANCELLABLE_DEPLOYMENT_STATUSES: DeploymentStatus[] = ["queued", "b
 export async function cancelDeployment(input: {
   organizationId: string;
   deploymentId: string;
+  userId: string;
 }): Promise<{ deployment: DeploymentSummary; aborted: AgentDeploymentAbort | null }> {
   const found = await pool.query<{
     id: string;
@@ -807,22 +693,18 @@ export async function cancelDeployment(input: {
   // turn a cancel the user asked for into an error. Cleanup on the node's next
   // start removes whatever the aborted attempt left behind.
   let aborted: AgentDeploymentAbort | null = null;
-  try {
-    const abort = await nodeAgent.cancelBuild({
-      deploymentId: input.deploymentId,
-      serviceId: current.serviceId,
-      imageRef,
-    });
+  const abort = await nodeAgent.cancelBuild({
+    deploymentId: input.deploymentId,
+    serviceId: current.serviceId,
+    imageRef,
+  });
 
-    if (abort.response.ok) {
-      aborted = abort.data ?? null;
-    } else {
-      console.error(
-        `cancel ${input.deploymentId}: the Node Agent did not confirm (${abort.response.status})`,
-      );
-    }
-  } catch (error) {
-    console.error(`cancel ${input.deploymentId}: the Node Agent could not be reached`, error);
+  if (abort.type === "accepted") {
+    aborted = abort.value;
+  } else if (abort.type === "refused") {
+    console.error(`cancel ${input.deploymentId}: the Node Agent did not confirm (${abort.status})`);
+  } else {
+    console.error(`cancel ${input.deploymentId}: the Node Agent could not be reached`);
   }
 
   await markDeploymentCancelled(input.deploymentId);
@@ -832,7 +714,16 @@ export async function cancelDeployment(input: {
     [input.deploymentId],
   );
 
-  return { deployment: deployment.rows[0], aborted };
+  const cancelled = { deployment: deployment.rows[0], aborted };
+  await recordAudit("deployment.cancelled", input.organizationId, input.userId, undefined, {
+    serviceId: cancelled.deployment.serviceId,
+    deploymentId: input.deploymentId,
+    buildCancelled: aborted?.buildCancelled ?? null,
+    containersRemoved: aborted?.containersRemoved ?? null,
+    imageRemoved: aborted?.imageRemoved ?? null,
+  });
+
+  return cancelled;
 }
 
 /**
@@ -889,6 +780,7 @@ export async function redeployDeployment(input: {
     serviceId: previous.serviceId,
     userId: input.userId,
     commitSha: previous.commitSha,
+    redeployedFrom: input.deploymentId,
   });
 }
 
@@ -935,6 +827,12 @@ export async function rollbackDeployment(input: {
 
     await client.query("COMMIT");
 
+    await recordAudit("deployment.rollback", input.organizationId, input.userId, undefined, {
+      serviceId: started.service.id,
+      deploymentId: started.deployment.id,
+      rolledBackFrom: input.deploymentId,
+    });
+
     return started;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -942,25 +840,4 @@ export async function rollbackDeployment(input: {
   } finally {
     client.release();
   }
-}
-
-/**
- * Deletes Build log lines older than the retention window. Runtime logs are not
- * copied into the database: the Node Agent reads them straight from the container
- * and never returns a line older than the same window, so retention holds for both
- * kinds of log without a second store to prune.
- *
- * It returns how many lines it deleted so the caller can log a real number
- * instead of assuming the cleanup worked.
- */
-export async function pruneLogs(): Promise<{ lines: number }> {
-  const lines = await pool.query(
-    `DELETE FROM "build_log" bl
-     USING "deployment" d
-     WHERE bl."deploymentId" = d."id"
-       AND bl."createdAt" < now() - make_interval(days => $1)`,
-    [LOG_RETENTION_DAYS],
-  );
-
-  return { lines: lines.rowCount ?? 0 };
 }

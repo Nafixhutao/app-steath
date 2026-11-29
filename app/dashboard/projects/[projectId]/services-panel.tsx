@@ -18,9 +18,9 @@ import {
   createService,
   deleteService,
   listServices,
-  serviceStatusLabel,
   type ServiceSummary,
 } from "@/lib/services-client";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { getError, useResource } from "@/lib/resource";
 import { useToast } from "@/components/toast-context";
@@ -207,7 +207,6 @@ export function ServicesPanel({
       ) : (
         <div className="grid grid-cols-1 gap-[12px]">
           {services.map((service) => {
-            const isLive = service.status === "running";
             return (
               <article
                 key={service.id}
@@ -243,14 +242,14 @@ export function ServicesPanel({
                   <div className="flex items-center gap-[12px]">
                     <span
                       className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
-                        isLive ? "text-accent" : "text-[var(--color-warning)]"
+                        statusToneClass[SERVICE_STATUS[service.status].tone]
                       }`}
                     >
                       <span
                         className="h-[6px] w-[6px] rounded-full bg-current"
                         aria-hidden="true"
                       />
-                      {serviceStatusLabel(service.status)}
+                      {SERVICE_STATUS[service.status].label}
                     </span>
 
                     {canManage && (

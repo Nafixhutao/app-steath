@@ -1229,7 +1229,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("deletes Build logs older than seven days", async () => {
-    const { pruneLogs } = await import("@/lib/platform/deployments");
+    const { pruneLogs } = await import("@/lib/platform/deployment-logs");
 
     // A Deployment old enough for its logs to expire, and one that is not.
     const rows = await queryRows<{ id: string }>(

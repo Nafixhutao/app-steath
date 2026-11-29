@@ -154,7 +154,12 @@ afterAll(async () => {
   }
 });
 
-type SignUpResult = { cookie: string; userId: string; organizationId: string; email: string };
+type SignUpResult = {
+  cookie: string;
+  userId: string;
+  organizationId: string | null;
+  email: string;
+};
 
 async function signUp(email: string, username: string): Promise<SignUpResult> {
   const response = await auth.handler(
@@ -184,7 +189,7 @@ async function signUp(email: string, username: string): Promise<SignUpResult> {
   return {
     cookie,
     userId: body.user.id,
-    organizationId: sessionBody.session.activeOrganizationId,
+    organizationId: sessionBody.session.activeOrganizationId ?? null,
     email,
   };
 }
@@ -205,6 +210,10 @@ async function createFixture(): Promise<Fixture> {
   const ownerEmail = uniqueName("scanowner") + "@example.test";
   const outsiderEmail = uniqueName("scanother") + "@example.test";
   const owner = await signUp(ownerEmail, uniqueName("scanowner"));
+
+  // The outsider is a Platform Admin from the moment they sign up, so the
+  // personal-Organization trigger never creates a tenant for them.
+  process.env.PLATFORM_ADMIN_EMAILS = outsiderEmail;
   const outsider = await signUp(outsiderEmail, uniqueName("scanother"));
 
   const { POST: createProject } = await import("@/app/api/projects/route");

@@ -10,6 +10,7 @@ import {
 } from "@/lib/services-client";
 import { getError, useResource } from "@/lib/resource";
 import { formatDateTime } from "@/lib/format";
+import { CERTIFICATE_STATUS, CUSTOM_DOMAIN_STATUS, statusToneFillClass } from "@/lib/status";
 import { SupabaseModal } from "@/components/supabase-modal";
 import { recordsTableClass } from "@/components/records-table";
 
@@ -36,17 +37,6 @@ const fieldInputClass = [
   "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
 ].join(" ");
 
-function statusLabel(status: CustomDomainSummary["status"]): string {
-  switch (status) {
-    case "active":
-      return "Aktif";
-    case "failed":
-      return "Verifikasi gagal";
-    default:
-      return "Menunggu verifikasi";
-  }
-}
-
 /**
  * The Service's optional Custom Domain. Owners and admins add the hostname,
  * publish the DNS records the panel shows, and verify once DNS propagates. The
@@ -67,12 +57,6 @@ export function CustomDomainPanel({
 
   const domain = useResource(() => getServiceCustomDomain(serviceId), [serviceId]);
   const domainData: CustomDomainSummary | null = domain.data;
-  const domainTone =
-    domainData?.status === "active"
-      ? "bg-accent"
-      : domainData?.status === "failed"
-        ? "bg-[var(--color-danger)]"
-        : "bg-[var(--color-warning)]";
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -212,19 +196,16 @@ export function CustomDomainPanel({
             <div>
               <dt>Status</dt>
               <dd className="inline-flex items-center gap-[6px]">
-                <span className={`h-[6px] w-[6px] rounded-full ${domainTone}`} aria-hidden="true" />
-                {statusLabel(domainData.status)}
+                <span
+                  className={`h-[6px] w-[6px] rounded-full ${statusToneFillClass[CUSTOM_DOMAIN_STATUS[domainData.status].tone]}`}
+                  aria-hidden="true"
+                />
+                {CUSTOM_DOMAIN_STATUS[domainData.status].label}
               </dd>
             </div>
             <div>
               <dt>Sertifikat</dt>
-              <dd>
-                {domainData.certificateStatus === "issued"
-                  ? "Terbit"
-                  : domainData.certificateStatus === "failed"
-                    ? "Belum terbit"
-                    : "Menunggu verifikasi"}
-              </dd>
+              <dd>{CERTIFICATE_STATUS[domainData.certificateStatus].label}</dd>
             </div>
             {domainData.verifiedAt ? (
               <div>

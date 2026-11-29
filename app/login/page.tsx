@@ -6,6 +6,7 @@ import { AuthForm } from "@/components/auth-form";
 import { AuthPageFallback } from "@/components/auth-page-fallback";
 import { auth } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/return-to";
+import { identityOf, landingPath } from "@/lib/identity";
 
 export const metadata: Metadata = {
   title: "Masuk · Stealth Hosting",
@@ -25,7 +26,7 @@ async function LoginGate({ searchParams }: { searchParams: Promise<LoginSearchPa
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (session) {
-    redirect(returnTo ?? "/dashboard");
+    redirect(landingPath(identityOf(session.user), returnTo));
   }
 
   return <AuthForm initialMode="signin" />;

@@ -18,6 +18,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { authClient, useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities, roleLabel } from "@/lib/capabilities";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
@@ -31,15 +32,6 @@ export const settingsInputClass = [
   "rounded-control bg-[var(--color-surface)] text-ink-console text-[13px]! outline-none",
   "[transition:border-color_150ms_ease] focus:[box-shadow:none]!",
 ].join(" ");
-
-function roleLabel(value: string) {
-  return value
-    .split(",")
-    .map((role) => role.trim())
-    .filter(Boolean)
-    .map((role) => role.charAt(0).toUpperCase() + role.slice(1))
-    .join(", ");
-}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -55,8 +47,7 @@ export default function SettingsPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Better Auth stores multiple roles as a comma-separated string.
-  const activeRoles = activeMember?.role.split(",").map((role) => role.trim()) ?? [];
-  const isOwner = activeRoles.includes("owner");
+  const { isOwner } = capabilities(activeMember?.role);
   const organizationName = organization?.name ?? "";
 
   const containerRef = useGsapEntrance([

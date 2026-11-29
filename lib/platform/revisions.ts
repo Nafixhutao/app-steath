@@ -1,4 +1,4 @@
-import { pool } from "./db.ts";
+import { pool, type Queryable } from "./db.ts";
 
 /**
  * True when the Deployment that is actually serving traffic was started before
@@ -57,9 +57,12 @@ export async function projectNeedsRedeploy(projectId: string): Promise<boolean> 
  * compares against the live Deployment. Shared by Volumes and Environment
  * Variables so one redeploy applies every pending change; a Project Database
  * change uses `bumpProjectRevisions` instead.
+ *
+ * Callers that already hold a transaction pass its client, so the revision
+ * moves in the same commit as the change it describes.
  */
-export async function bumpRevision(serviceId: string): Promise<void> {
-  await pool.query('UPDATE "service" SET "envRevision" = "envRevision" + 1 WHERE "id" = $1', [
+export async function bumpRevision(serviceId: string, client: Queryable = pool): Promise<void> {
+  await client.query('UPDATE "service" SET "envRevision" = "envRevision" + 1 WHERE "id" = $1', [
     serviceId,
   ]);
 }

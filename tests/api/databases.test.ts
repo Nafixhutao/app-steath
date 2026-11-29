@@ -953,6 +953,7 @@ describe("Databases", () => {
       createEnvironmentVariable({
         organizationId: owner.organizationId,
         serviceId: service.id,
+        actorUserId: owner.userId,
         key: "DATABASE_URL",
         value: "postgres://evil@elsewhere/app",
       }),

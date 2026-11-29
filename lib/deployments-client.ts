@@ -169,19 +169,6 @@ export function serviceRuntimeLabel(status: ServiceRuntimeState["status"]): stri
   }
 }
 
-const STATUS_LABELS: Record<DeploymentStatus, string> = {
-  queued: "Menunggu",
-  building: "Build",
-  deploying: "Deploy",
-  running: "Berjalan",
-  failed: "Gagal",
-  cancelled: "Dibatalkan",
-};
-
-export function deploymentStatusLabel(status: DeploymentStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
-
 /** Deployment statuses that are still moving, so the UI keeps polling. */
 export function isDeploymentActive(status: DeploymentStatus): boolean {
   return status === "queued" || status === "building" || status === "deploying";

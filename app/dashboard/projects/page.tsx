@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { createProject, listProjects, type ProjectSummary } from "@/lib/projects-client";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { getError, useResource } from "@/lib/resource";
@@ -51,10 +52,7 @@ export default function ProjectsPage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage } = capabilities(activeMember?.role);
   const limit = QUOTAS.projectsPerOrganization;
 
   const [search, setSearch] = useState("");

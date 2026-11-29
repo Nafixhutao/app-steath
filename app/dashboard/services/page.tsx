@@ -17,14 +17,15 @@ import {
   Loader2,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { useResource } from "@/lib/resource";
 import {
   listOrganizationServices,
-  serviceStatusLabel,
   type OrganizationService,
   type ServiceStatus,
 } from "@/lib/services-client";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { listProjects, type ProjectSummary } from "@/lib/projects-client";
 import { useToast } from "@/components/toast-context";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -41,23 +42,12 @@ export const servicesTableClass = [
   "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
 ].join(" ");
 
-function statusTone(status: ServiceStatus): string {
-  if (status === "running") return "text-accent";
-  if (status === "deploying") return "text-[var(--color-warning)]";
-  if (status === "failed") return "text-[var(--color-danger)]";
-  if (status === "suspended") return "text-[var(--color-warning)]";
-  return "text-ink-muted";
-}
-
 export default function ServicesPage() {
   const { toast } = useToast();
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage } = capabilities(activeMember?.role);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -128,16 +118,18 @@ export default function ServicesPage() {
   }
 
   function renderStatus(status: ServiceStatus) {
+    const presentation = SERVICE_STATUS[status];
+
     return (
       <span
-        className={`inline-flex shrink-0 items-center gap-[6px] text-[11.5px] font-medium ${statusTone(status)}`}
+        className={`inline-flex shrink-0 items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[presentation.tone]}`}
       >
         {status === "deploying" ? (
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
         ) : (
           <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
         )}
-        <span>{serviceStatusLabel(status)}</span>
+        <span>{presentation.label}</span>
       </span>
     );
   }

@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   // bailout signal would be swallowed and turned into a 500 response.
   const headers = request.headers;
 
-  return withOrg({ headers } as Request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg({ headers } as Request, "use", async (actor) => {
     return apiData(await listOrganizationServices(actor.organizationId));
   });
 }

@@ -1,5 +1,6 @@
 import { pool } from "./db.ts";
 import { OrganizationAccessError, requireActiveOrganization } from "@/lib/platform/organization";
+import { recordPlatformAudit } from "./audit.ts";
 
 export async function requireOrganizationRole(headers: Headers, allowed: string[]) {
   const organization = await requireActiveOrganization(headers);
@@ -69,6 +70,12 @@ export async function deleteOrganizationWithConfirmation(input: {
     await client.query('DELETE FROM "member" WHERE "organizationId" = $1', [input.organizationId]);
     await client.query('DELETE FROM "organization" WHERE "id" = $1', [input.organizationId]);
     await client.query("COMMIT");
+    // The Organization row is gone, so its audit trail cascades with it. Keep
+    // one platform-scoped record of who deleted it and what it was called.
+    await recordPlatformAudit("platform.organization_deleted", input.actorUserId, {
+      organizationId: input.organizationId,
+      name: organization.rows[0].name,
+    });
     return true;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);

@@ -11,9 +11,11 @@ import {
   type DonutSegment,
 } from "@/components/charts/donut-chart";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { useResource } from "@/lib/resource";
 import { getOrganizationUsage, type ServiceUsageSummary } from "@/lib/usage-client";
 import { formatDateTime } from "@/lib/format";
+import { DATABASE_STATUS, SERVICE_STATUS, presentationOf, statusToneFillClass } from "@/lib/status";
 
 import { secondaryButtonClass } from "@/components/ui-classes";
 
@@ -64,22 +66,6 @@ export const usageSectionHeadClass = [
   "[&_h2]:font-medium [&_h2]:text-ink [&_span]:text-[12px] [&_span]:text-ink-muted",
   "[&_span]:whitespace-nowrap",
 ].join(" ");
-
-const SERVICE_STATUS_LABELS: Record<string, string> = {
-  running: "Berjalan",
-  deploying: "Sedang deploy",
-  stopped: "Berhenti",
-  failed: "Gagal",
-  suspended: "Ditangguhkan",
-  not_deployed: "Belum di-deploy",
-};
-
-const DATABASE_STATUS_LABELS: Record<string, string> = {
-  provisioning: "Menyiapkan",
-  running: "Berjalan",
-  stopped: "Berhenti",
-  failed: "Gagal",
-};
 
 function formatMb(mb: number): string {
   if (mb < 1024) return `${mb} MB`;
@@ -162,12 +148,7 @@ export default function UsagePage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canSeeLimitDetail =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage: canSeeLimitDetail } = capabilities(activeMember?.role);
 
   const usage = useResource(() => getOrganizationUsage(), [organizationId], {
     enabled: Boolean(organizationId),
@@ -589,17 +570,13 @@ export default function UsagePage() {
                             <span className="usage-status-pill inline-flex items-center gap-[6px] text-[12px] text-ink-muted">
                               <span
                                 className={`h-[6px] w-[6px] rounded-[50%] ${
-                                  service.status === "running"
-                                    ? "bg-accent"
-                                    : service.status === "failed"
-                                      ? "bg-[var(--color-danger)]"
-                                      : service.status === "deploying"
-                                        ? "bg-[var(--color-warning)]"
-                                        : "bg-[#5a615a]"
+                                  statusToneFillClass[
+                                    presentationOf(SERVICE_STATUS, service.status).tone
+                                  ]
                                 }`}
                                 aria-hidden="true"
                               />
-                              <span>{SERVICE_STATUS_LABELS[service.status] ?? service.status}</span>
+                              <span>{presentationOf(SERVICE_STATUS, service.status).label}</span>
                             </span>
                           </td>
                         </tr>
@@ -654,11 +631,11 @@ export default function UsagePage() {
                           <span className="usage-status-pill inline-flex items-center gap-[6px] text-[12px]">
                             <span
                               className={`h-[6px] w-[6px] rounded-[50%] ${
-                                database.overQuota || database.status === "failed"
-                                  ? "bg-[var(--color-danger)]"
-                                  : database.status === "running"
-                                    ? "bg-accent"
-                                    : "bg-[#5a615a]"
+                                database.overQuota
+                                  ? statusToneFillClass.negative
+                                  : statusToneFillClass[
+                                      presentationOf(DATABASE_STATUS, database.status).tone
+                                    ]
                               }`}
                               aria-hidden="true"
                             />
@@ -669,7 +646,7 @@ export default function UsagePage() {
                             >
                               {database.overQuota
                                 ? "Melebihi Quota"
-                                : (DATABASE_STATUS_LABELS[database.status] ?? database.status)}
+                                : presentationOf(DATABASE_STATUS, database.status).label}
                             </span>
                           </span>
                         </td>

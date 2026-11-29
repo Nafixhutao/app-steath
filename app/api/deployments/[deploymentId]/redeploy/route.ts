@@ -1,5 +1,4 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { redeployDeployment } from "@/lib/platform/deployments";
 
 /**
@@ -12,19 +11,13 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/deployments/[deploymentId]/redeploy">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { deploymentId } = await context.params;
 
     const redeployed = await redeployDeployment({
       organizationId: actor.organizationId,
       deploymentId,
       userId: actor.userId,
-    });
-
-    await recordAudit("deployment.triggered", actor.organizationId, actor.userId, undefined, {
-      serviceId: redeployed.service.id,
-      deploymentId: redeployed.deployment.id,
-      redeployedFrom: deploymentId,
     });
 
     return apiData(redeployed.deployment, 201);

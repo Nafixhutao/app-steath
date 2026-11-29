@@ -126,19 +126,6 @@ export function setServiceAutoDeploy(
     body: { autoDeploy },
   });
 }
-
-const STATUS_LABELS: Record<ServiceStatus, string> = {
-  not_deployed: "Belum di-deploy",
-  deploying: "Sedang deploy",
-  running: "Berjalan",
-  stopped: "Berhenti",
-  failed: "Gagal",
-  suspended: "Ditangguhkan",
-};
-
-export function serviceStatusLabel(status: ServiceStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
 // Re-export service sub-resource clients to provide a single deep Service client seam
 export * from "./volumes-client";
 export * from "./environment-variables-client";

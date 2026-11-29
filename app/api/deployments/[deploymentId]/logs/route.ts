@@ -1,5 +1,6 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { getDeployment, listBuildLog } from "@/lib/platform/deployments";
+import { getDeployment } from "@/lib/platform/deployments";
+import { listBuildLog } from "@/lib/platform/deployment-logs";
 
 /**
  * Build log for a Deployment. The log is stored in PostgreSQL as it streams in,
@@ -9,7 +10,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/deployments/[deploymentId]/logs">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { deploymentId } = await context.params;
     const deployment = await getDeployment(actor.organizationId, deploymentId);
     const lines = await listBuildLog(deployment.id);

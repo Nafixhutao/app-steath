@@ -1,5 +1,4 @@
 import { withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { revealEnvironmentVariable } from "@/lib/platform/environment-variables";
 
 /**
@@ -12,21 +11,14 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/environment-variables/[variableId]/reveal">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId, variableId } = await context.params;
     const revealed = await revealEnvironmentVariable({
       organizationId: actor.organizationId,
       serviceId,
       variableId,
+      actorUserId: actor.userId,
     });
-
-    await recordAudit(
-      "environment_variable.revealed",
-      actor.organizationId,
-      actor.userId,
-      undefined,
-      { serviceId, variableId: revealed.id, key: revealed.key },
-    );
 
     return new Response(JSON.stringify({ data: revealed }), {
       status: 200,

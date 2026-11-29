@@ -25,6 +25,7 @@ import {
   useListOrganizations,
 } from "@/lib/auth-client";
 import { getError } from "@/lib/resource";
+import { capabilities, roleLabel } from "@/lib/capabilities";
 import { getInitials } from "@/components/identity";
 import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
@@ -65,15 +66,6 @@ type InvitationRow = {
 
 type InviteRole = "member" | "admin";
 
-function roleLabel(value: string) {
-  return value
-    .split(",")
-    .map((role) => role.trim())
-    .filter(Boolean)
-    .map((role) => role.charAt(0).toUpperCase() + role.slice(1))
-    .join(", ");
-}
-
 export default function MembersPage() {
   const router = useRouter();
   const { toast } = useToast();
@@ -102,12 +94,10 @@ export default function MembersPage() {
 
   const organizationId = organization?.id;
   // Better Auth can store more than one role per member as a comma-separated
-  // string, so membership checks must look at the parsed set, not the raw value.
-  const activeRoles = activeMember?.role.split(",").map((role) => role.trim()) ?? [];
-  const canManage = activeRoles.includes("owner") || activeRoles.includes("admin");
+  // string, so membership checks go through the capability module.
+  const { isOwner: isActiveOwner, canManage, canRemoveMembers } = capabilities(activeMember?.role);
   const organizationName =
     organizations?.find((item) => item.id === organizationId)?.name ?? "Organization ini";
-  const canRemoveMembers = activeRoles.includes("owner");
 
   const refreshTicket = useRef(0);
 
@@ -307,7 +297,7 @@ export default function MembersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-[8px]">
-          {!activeRoles.includes("owner") && (
+          {!isActiveOwner && (
             <button
               type="button"
               className={dangerSecondaryButtonClass}
@@ -445,11 +435,7 @@ export default function MembersPage() {
             <tbody>
               {filteredMembers.map((member) => {
                 const isCurrentUser = member.userId === activeMember?.userId;
-                // Member rows can also carry comma-separated roles; an owner is
-                // anyone whose role set includes "owner".
-                const memberRoles = member.role.split(",").map((role) => role.trim());
-                const isOwner = memberRoles.includes("owner");
-                const isAdmin = memberRoles.includes("admin");
+                const { isOwner, isAdmin } = capabilities(member.role);
 
                 return (
                   <tr key={member.id}>
@@ -483,7 +469,7 @@ export default function MembersPage() {
                     </td>
 
                     <td>
-                      {activeRoles.includes("owner") && !isOwner ? (
+                      {isActiveOwner && !isOwner ? (
                         <select
                           aria-label={`Role untuk ${member.user.email}`}
                           value={member.role}
@@ -730,7 +716,7 @@ export default function MembersPage() {
                     <option value="member">
                       Member - dapat melihat resource dan memicu Deployment
                     </option>
-                    {activeRoles.includes("owner") && (
+                    {isActiveOwner && (
                       <option value="admin">
                         Admin - akses penuh untuk mengelola resource dan mengundang Member
                       </option>

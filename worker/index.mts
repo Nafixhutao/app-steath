@@ -5,12 +5,12 @@ import {
   claimBuildJob,
   completeJob,
   failJob,
-  pruneLogs,
   recoverStaleJobs,
   runBuildJob,
   runDeployment,
-  type JobRow,
 } from "../lib/platform/deployments.ts";
+import { pruneLogs } from "../lib/platform/deployment-logs.ts";
+import type { JobRow } from "../lib/platform/jobs.ts";
 import { nodeConfig } from "../lib/platform/nodes.ts";
 import { refreshAllOrganizationsUsage } from "../lib/platform/usage.ts";
 import {
@@ -114,16 +114,17 @@ const JOB_HANDLERS: Record<string, JobHandler> = {
 };
 
 /**
- * The Build handler stays explicit: a Build that failed is terminal (retrying
- * would rebuild the same broken commit forever), a cancelled Deployment leaves
- * its Job row alone, and a produced image is run as the Service container.
+ * A Job whose Deployment was cancelled or removed must not start a container.
+ * Both Deployment handlers ask the same question, so the answer lives here.
  */
-const BUILD_HANDLER: JobHandler = async (job) => {
+async function deployableDeployment(
+  job: JobRow,
+): Promise<{ deploymentId: string } | { done: { status: string; subject: string } }> {
   const deploymentId = job.payload.deploymentId;
   if (!deploymentId) {
     // Missing deploymentId is a static payload problem that won't fix itself on
     // retry, so fail the Job immediately rather than burning the retry budget.
-    return { status: "failed", subject: "unknown-deployment" };
+    return { done: { status: "failed", subject: "unknown-deployment" } };
   }
 
   const current = await pool.query<{ status: string }>(
@@ -131,8 +132,21 @@ const BUILD_HANDLER: JobHandler = async (job) => {
     [deploymentId],
   );
   if (!current.rowCount || current.rows[0].status === "cancelled") {
-    return { status: "cancelled", subject: deploymentId };
+    return { done: { status: "cancelled", subject: deploymentId } };
   }
+
+  return { deploymentId };
+}
+
+/**
+ * The Build handler stays explicit: a Build that failed is terminal (retrying
+ * would rebuild the same broken commit forever), a cancelled Deployment leaves
+ * its Job row alone, and a produced image is run as the Service container.
+ */
+const BUILD_HANDLER: JobHandler = async (job) => {
+  const deployable = await deployableDeployment(job);
+  if ("done" in deployable) return deployable.done;
+  const { deploymentId } = deployable;
 
   try {
     const result = await runBuildJob(job);
@@ -172,18 +186,9 @@ JOB_HANDLERS[BUILD_JOB_TYPE] = BUILD_HANDLER;
  * fails the Deployment while the live version keeps serving.
  */
 const ROLLBACK_HANDLER: JobHandler = async (job) => {
-  const deploymentId = job.payload.deploymentId;
-  if (!deploymentId) {
-    return { status: "failed", subject: "unknown-deployment" };
-  }
-
-  const current = await pool.query<{ status: string }>(
-    'SELECT "status" FROM "deployment" WHERE "id" = $1',
-    [deploymentId],
-  );
-  if (!current.rowCount || current.rows[0].status === "cancelled") {
-    return { status: "cancelled", subject: deploymentId };
-  }
+  const deployable = await deployableDeployment(job);
+  if ("done" in deployable) return deployable.done;
+  const { deploymentId } = deployable;
 
   const deployed = await runDeployment(deploymentId);
   log(

@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/platform/api-error";
+import { APIError } from "better-auth/api";
 import {
   OrganizationAccessError,
   type ActiveOrganizationContext,
@@ -37,6 +38,18 @@ export function apiError(error: unknown): Response {
     );
   }
 
+  if (error instanceof APIError) {
+    return Response.json(
+      {
+        error: {
+          code: "organization_operation_failed",
+          message: error.message || "The Organization operation could not be completed.",
+        },
+      },
+      { status: error.statusCode },
+    );
+  }
+
   console.error("API request failed", error);
   return Response.json(
     { error: { code: "internal_error", message: "The request could not be completed." } },
@@ -68,15 +81,44 @@ export function withErrors(handler: () => Promise<Response>): Promise<Response> 
 type OrgHandler = (actor: ActiveOrganizationContext) => Promise<Response>;
 
 /**
- * Resolves the caller's Organization membership with one of the allowed roles,
+ * What a caller may do inside an Organization. Routes name a capability, not a
+ * role list: `use` is any Member (read, deploy, stream logs), while `manage` is
+ * the owner/admin ability to change configuration. The role vocabulary stays in
+ * Better Auth, and a new role only changes the mapping here.
+ */
+export type OrgCapability = "use" | "manage" | "owner";
+
+const ROLES_FOR_CAPABILITY: Record<OrgCapability, string[]> = {
+  use: ["owner", "admin", "member"],
+  manage: ["owner", "admin"],
+  owner: ["owner"],
+};
+
+/**
+ * Resolves the caller's Organization membership with the requested capability,
  * then hands the actor to the handler. A failure anywhere — authentication,
  * role, handler — is answered by the shared envelope.
  */
-export function withOrg(request: Request, roles: string[], handler: OrgHandler): Promise<Response> {
+export function withOrg(
+  request: Request,
+  capability: OrgCapability,
+  handler: OrgHandler,
+): Promise<Response> {
   return withErrors(async () => {
-    const actor = await requireOrganizationRole(request.headers, roles);
+    const actor = await requireOrgCapability(request.headers, capability);
     return handler(actor);
   });
+}
+
+/**
+ * Resolves the actor for a route that cannot use `withOrg` because it needs its
+ * own response pipeline (for example a stream that outlives the JSON envelope).
+ */
+export function requireOrgCapability(
+  headers: Headers,
+  capability: OrgCapability,
+): Promise<ActiveOrganizationContext> {
+  return requireOrganizationRole(headers, ROLES_FOR_CAPABILITY[capability]);
 }
 
 type AdminHandler = (actor: PlatformAdminContext) => Promise<Response>;

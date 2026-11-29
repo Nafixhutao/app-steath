@@ -4,15 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActiveMember } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { getProject } from "@/lib/projects-client";
 import {
   deleteService,
   getService,
-  serviceStatusLabel,
   setServiceAutoDeploy,
+  type ServiceStatus,
   type ServiceSummary,
 } from "@/lib/services-client";
 import { getError, useResource } from "@/lib/resource";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { DeploymentsPanel } from "./deployments-panel";
 import { EnvironmentPanel } from "./environment-panel";
 import { CustomDomainPanel } from "./custom-domain-panel";
@@ -67,11 +69,8 @@ function repoLabel(repoUrl: string): string {
 
 // Live state is a 6px dot plus text, never a tinted pill. The dot inherits
 // `currentColor`, so one colour per state is enough.
-function statusTone(status: string) {
-  if (status === "running") return "text-accent";
-  if (status === "deploying" || status === "building") return "text-[var(--color-warning)]";
-  if (status === "failed" || status === "suspended") return "text-[var(--color-danger)]";
-  return "text-ink-muted";
+function statusTone(status: ServiceStatus) {
+  return statusToneClass[SERVICE_STATUS[status].tone];
 }
 
 export function ServiceDetail({ serviceId }: { serviceId: string }) {
@@ -84,14 +83,9 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const [autoDeployBusy, setAutoDeployBusy] = useState(false);
   // Delete failures share one slot next to the load error.
   const [actionError, setActionError] = useState("");
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
-  // Members are read-only for resources but may still trigger a Deployment.
-  const canDeploy = Boolean(activeMember?.role);
+  // Better Auth stores multiple roles as a comma-separated string; the
+  // capability module parses it once and names each question.
+  const { canManage, canDeploy } = capabilities(activeMember?.role);
 
   // On narrow screens the tab strip scrolls sideways; keep the selected tab in
   // view without moving the page vertically.
@@ -230,7 +224,7 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
             className={`inline-flex shrink-0 items-center gap-[6px] text-[12px] font-medium is-${service.status} ${statusTone(service.status)}`}
           >
             <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
-            {serviceStatusLabel(service.status)}
+            {SERVICE_STATUS[service.status].label}
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-[8px_14px] text-[13px] text-ink-muted">

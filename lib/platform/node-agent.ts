@@ -35,8 +35,8 @@ import { nodeConfig } from "./nodes.ts";
  * a caller that had to reach past it would be back to speaking HTTP. What is
  * narrow is what a caller must know — an input and a domain value, or a thrown
  * `ApiError` whose sentence is already fit to show the user. The one exception is
- * the Deployment operations, which return the node's envelope because their
- * caller records the status number on a row instead of answering a request.
+ * the Deployment operations, which return an `AgentAcceptance` because their
+ * caller records the refusal on a row instead of answering a request.
  */
 
 /** What the user should be told when an operation cannot reach the node. */
@@ -52,6 +52,30 @@ type AgentResult<T> = {
   data?: T;
   response: { ok: boolean; status: number };
 };
+
+/**
+ * How the node answered an operation whose caller is the Deployment state
+ * machine. `refused` carries the status because the Deployment row records it;
+ * `unreachable` is kept apart because there is no status to record and the
+ * caller's next step differs.
+ */
+export type AgentAcceptance<T> =
+  { type: "accepted"; value: T } | { type: "refused"; status: number } | { type: "unreachable" };
+
+/** What the node reports when it accepts a Deployment. */
+export type AgentDeploymentStart = {
+  deploymentId: string;
+  serviceId: string;
+  status: string;
+  error?: string;
+};
+
+/** How long the node gets to answer before the request is abandoned. */
+const REQUEST_TIMEOUT_MS = 60_000;
+/** A Deployment waits for the container to become healthy before answering. */
+const DEPLOY_TIMEOUT_MS = 5 * 60_000;
+/** Dumps, scans, and restores move gigabytes; they need a deadline, not a short one. */
+const TRANSFER_TIMEOUT_MS = 30 * 60_000;
 
 /** The generated client, named once so the signatures below stay readable. */
 type Client = ReturnType<typeof createAgentClient>;
@@ -435,37 +459,32 @@ export const nodeAgent = {
   // -------------------------------------------------------------- Deployments
 
   /**
-   * The four Deployment operations answer with the node's envelope instead of
-   * throwing a refusal, because their caller is the Deployment state machine: a
+   * The four Deployment operations answer with `AgentAcceptance` rather than a
+   * thrown refusal, because their caller is the Deployment state machine: a
    * refusal becomes a recorded failure on the Deployment row, not a 502 for a user
    * who is no longer watching. It needs the status number for that message, so the
-   * envelope is the honest return shape here rather than a throw to unwrap. A node
-   * that does not answer at all still throws, because there is no status to record.
+   * acceptance carries it instead of a raw envelope.
    */
-  startDeployment(
-    body: AgentDeployRequest,
-  ): Promise<
-    AgentResult<{ deploymentId: string; serviceId: string; status: string; error?: string }>
-  > {
-    return guard(
+  startDeployment(body: AgentDeployRequest): Promise<AgentAcceptance<AgentDeploymentStart>> {
+    return accept(
       { code: "deployment_start_failed", message: "The Node Agent did not accept the Deployment" },
-      () => attempt((client) => client.POST("/v1/deployments", { body })),
+      (client) => client.POST("/v1/deployments", { body }),
+      { timeoutMs: DEPLOY_TIMEOUT_MS },
     );
   },
 
-  startBuild(body: AgentBuildRequest): Promise<AgentResult<AgentBuild>> {
-    return guard(
+  startBuild(body: AgentBuildRequest): Promise<AgentAcceptance<AgentBuild>> {
+    return accept(
       { code: "build_start_failed", message: "The Node Agent did not accept the Build" },
-      () => attempt((client) => client.POST("/v1/builds", { body })),
+      (client) => client.POST("/v1/builds", { body }),
     );
   },
 
   /** Reads a finished Build. A missing answer is a failure the caller records. */
-  readBuild(buildId: string): Promise<AgentResult<AgentBuild>> {
-    return guard(
+  readBuild(buildId: string): Promise<AgentAcceptance<AgentBuild>> {
+    return accept(
       { code: "build_read_failed", message: "The Node Agent did not report the Build" },
-      () =>
-        attempt((client) => client.GET("/v1/builds/{buildId}", { params: { path: { buildId } } })),
+      (client) => client.GET("/v1/builds/{buildId}", { params: { path: { buildId } } }),
     );
   },
 
@@ -474,16 +493,14 @@ export const nodeAgent = {
     deploymentId: string;
     serviceId: string;
     imageRef: string;
-  }): Promise<AgentResult<AgentDeploymentAbort>> {
-    return guard(
+  }): Promise<AgentAcceptance<AgentDeploymentAbort>> {
+    return accept(
       { code: "build_cancel_failed", message: "The Node Agent did not confirm the cancellation" },
-      () =>
-        attempt((client) =>
-          client.POST("/v1/deployments/{deploymentId}/cancel", {
-            params: { path: { deploymentId: input.deploymentId } },
-            body: { serviceId: input.serviceId, imageRef: input.imageRef },
-          }),
-        ),
+      (client) =>
+        client.POST("/v1/deployments/{deploymentId}/cancel", {
+          params: { path: { deploymentId: input.deploymentId } },
+          body: { serviceId: input.serviceId, imageRef: input.imageRef },
+        }),
     );
   },
 
@@ -510,8 +527,10 @@ export const nodeAgent = {
 
   /** Asks the node to dump the Backup target and stage the artifact. */
   createBackup(body: AgentBackupRequest): Promise<void> {
-    return run({ code: "backup_failed", message: "The Node Agent rejected the Backup" }, (client) =>
-      client.POST("/v1/backups", { body }),
+    return run(
+      { code: "backup_failed", message: "The Node Agent rejected the Backup" },
+      (client) => client.POST("/v1/backups", { body }),
+      { timeoutMs: TRANSFER_TIMEOUT_MS },
     );
   },
 
@@ -532,6 +551,7 @@ export const nodeAgent = {
         `${baseUrl}/v1/backups/${encodeURIComponent(backupId)}/content`,
         {
           headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
         },
       );
 
@@ -583,6 +603,7 @@ export const nodeAgent = {
             },
             // Copy into a plain Uint8Array so fetch accepts the bytes as a body.
             body: new Uint8Array(input.bytes),
+            signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
           },
         );
 
@@ -628,6 +649,7 @@ export const nodeAgent = {
     return call(
       { code: "scan_failed", message: "The Node Agent could not scan the image" },
       (client) => client.POST("/v1/scans", { body: input }),
+      { timeoutMs: TRANSFER_TIMEOUT_MS },
     );
   },
 };
@@ -640,23 +662,50 @@ export const nodeAgent = {
  */
 const clients = new Map<string, Client>();
 
-function agentClient(baseUrl?: string): Client {
+type RequestOptions = { baseUrl?: string; timeoutMs?: number };
+
+function agentClient(options: RequestOptions = {}): Client {
   const config = nodeConfig();
-  const resolved = baseUrl ?? config.baseUrl;
-  const key = `${resolved}\u0000${config.token}`;
+  const resolved = options.baseUrl ?? config.baseUrl;
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const key = `${resolved}\u0000${config.token}\u0000${timeoutMs}`;
 
   let client = clients.get(key);
   if (!client) {
-    client = createAgentClient(resolved, config.token);
+    client = createAgentClient(resolved, config.token, deadlineFetch(timeoutMs));
     clients.set(key, client);
   }
 
   return client;
 }
 
+/**
+ * Bounds how long the node may take to answer. The timer covers the wait for
+ * response headers only: a Build log stream keeps flowing after the response
+ * starts, so a Build that runs for minutes is not cut off mid-stream.
+ */
+function deadlineFetch(timeoutMs: number): typeof globalThis.fetch {
+  return async (input, init) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = init?.signal
+      ? AbortSignal.any([init.signal, controller.signal])
+      : controller.signal;
+
+    try {
+      return await fetch(input, { ...init, signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 /** One request, before any status interpretation. */
-function attempt<T>(operation: (client: Client) => Promise<AgentResult<T>>, baseUrl?: string) {
-  return operation(agentClient(baseUrl));
+function attempt<T>(
+  operation: (client: Client) => Promise<AgentResult<T>>,
+  options: RequestOptions = {},
+) {
+  return operation(agentClient(options));
 }
 
 /**
@@ -668,9 +717,13 @@ function attempt<T>(operation: (client: Client) => Promise<AgentResult<T>>, base
 async function call<T>(
   failure: AgentFailure,
   operation: (client: Client) => Promise<AgentResult<T>>,
-  options: { explain?: (status: number) => ApiError | null; baseUrl?: string } = {},
+  options: {
+    explain?: (status: number) => ApiError | null;
+    baseUrl?: string;
+    timeoutMs?: number;
+  } = {},
 ): Promise<T> {
-  const result = await guard(failure, () => attempt(operation, options.baseUrl));
+  const result = await guard(failure, () => attempt(operation, options));
 
   if (!result.response.ok) {
     const explained = options.explain?.(result.response.status);
@@ -712,9 +765,13 @@ async function missingAsNull<T>(
 async function run(
   failure: AgentFailure,
   operation: (client: Client) => Promise<AgentResult<unknown>>,
-  options: { allowMissing?: boolean; explain?: (status: number) => ApiError | null } = {},
+  options: {
+    allowMissing?: boolean;
+    explain?: (status: number) => ApiError | null;
+    timeoutMs?: number;
+  } = {},
 ): Promise<void> {
-  const result = await guard(failure, () => attempt(operation));
+  const result = await guard(failure, () => attempt(operation, options));
 
   if (result.response.ok) return;
 
@@ -728,6 +785,31 @@ async function run(
   }
 
   throw refused(failure, status);
+}
+
+/**
+ * The Deployment state machine's variant of `call`: a refusal and an unreachable
+ * node are outcomes it records, not exceptions it unwraps. Only the sentence is
+ * logged; the caller decides what goes on the Deployment row.
+ */
+async function accept<T>(
+  failure: AgentFailure,
+  operation: (client: Client) => Promise<AgentResult<T>>,
+  options: RequestOptions = {},
+): Promise<AgentAcceptance<T>> {
+  try {
+    const result = await attempt(operation, options);
+
+    if (!result.response.ok || result.data === undefined || result.data === null) {
+      console.error(`${failure.message} (${result.response.status}).`);
+      return { type: "refused", status: result.response.status };
+    }
+
+    return { type: "accepted", value: result.data };
+  } catch (error) {
+    console.error(`${failure.message}. The node did not answer.`, error);
+    return { type: "unreachable" };
+  }
 }
 
 /**

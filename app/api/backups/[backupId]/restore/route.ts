@@ -11,7 +11,7 @@ export async function POST(
   request: Request,
   context: RouteContext<"/api/backups/[backupId]/restore">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { backupId } = await context.params;
 
     const body = (await request.json().catch(() => ({}))) as {

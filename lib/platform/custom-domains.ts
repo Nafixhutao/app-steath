@@ -6,6 +6,7 @@ import { ApiError } from "./api-error.ts";
 import { nodeAgent } from "./node-agent.ts";
 import { getPlatformDomain } from "./platform-domain.ts";
 import { requireService } from "./ownership.ts";
+import { recordAudit } from "./audit.ts";
 
 /**
  * A Custom Domain is the one optional hostname a Service may serve next to its
@@ -228,6 +229,7 @@ export async function getServiceCustomDomain(
 export async function addServiceCustomDomain(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
   hostname: unknown;
 }): Promise<CustomDomainSummary> {
   const service = await requireService(input.organizationId, input.serviceId);
@@ -250,7 +252,15 @@ export async function addServiceCustomDomain(input: {
       [service.id, hostname, randomBytes(16).toString("hex")],
     );
 
-    return toSummary(result.rows[0]);
+    const domain = toSummary(result.rows[0]);
+    await recordAudit("custom_domain.created", input.organizationId, input.actorUserId, undefined, {
+      projectId: service.projectId,
+      serviceId: service.id,
+      domainId: domain.id,
+      hostname: domain.hostname,
+    });
+
+    return domain;
   } catch (error) {
     if ((error as { code?: string }).code === "23505") {
       const constraint = (error as { constraint?: string }).constraint;
@@ -280,6 +290,7 @@ export async function addServiceCustomDomain(input: {
 export async function verifyServiceCustomDomain(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
   resolver?: DnsResolver;
 }): Promise<CustomDomainSummary> {
   const service = await requireService(input.organizationId, input.serviceId);
@@ -291,12 +302,17 @@ export async function verifyServiceCustomDomain(input: {
   const resolver = input.resolver ?? activeResolver;
   const failure = await checkDns(row, resolver);
   if (failure) {
-    return persistVerification(row, {
-      status: "failed",
-      certificateStatus: "failed",
-      lastError: failure,
-      verifiedAt: null,
-    });
+    return auditVerification(
+      await persistVerification(row, {
+        status: "failed",
+        certificateStatus: "failed",
+        lastError: failure,
+        verifiedAt: null,
+      }),
+      service.projectId,
+      input.actorUserId,
+      input.organizationId,
+    );
   }
 
   const routed = await nodeAgent.routeHostname({ serviceId: service.id, hostname: row.hostname });
@@ -310,20 +326,59 @@ export async function verifyServiceCustomDomain(input: {
     );
   }
   if (routed === "failed") {
-    return persistVerification(row, {
-      status: "failed",
-      certificateStatus: "failed",
-      lastError: "The Node Agent could not route the hostname. Try again when the node is healthy.",
-      verifiedAt: null,
-    });
+    return auditVerification(
+      await persistVerification(row, {
+        status: "failed",
+        certificateStatus: "failed",
+        lastError:
+          "The Node Agent could not route the hostname. Try again when the node is healthy.",
+        verifiedAt: null,
+      }),
+      service.projectId,
+      input.actorUserId,
+      input.organizationId,
+    );
   }
 
-  return persistVerification(row, {
-    status: "active",
-    certificateStatus: "issued",
-    lastError: null,
-    verifiedAt: new Date(),
-  });
+  return auditVerification(
+    await persistVerification(row, {
+      status: "active",
+      certificateStatus: "issued",
+      lastError: null,
+      verifiedAt: new Date(),
+    }),
+    service.projectId,
+    input.actorUserId,
+    input.organizationId,
+  );
+}
+
+/**
+ * One event per verification attempt: the outcome lives in the action name, so
+ * a failed check is visible without reading details.
+ */
+async function auditVerification(
+  domain: CustomDomainSummary,
+  projectId: string,
+  actorUserId: string,
+  organizationId: string,
+): Promise<CustomDomainSummary> {
+  await recordAudit(
+    domain.status === "active" ? "custom_domain.verified" : "custom_domain.verification_failed",
+    organizationId,
+    actorUserId,
+    undefined,
+    {
+      projectId,
+      serviceId: domain.serviceId,
+      domainId: domain.id,
+      hostname: domain.hostname,
+      status: domain.status,
+      ...(domain.lastError ? { error: domain.lastError } : {}),
+    },
+  );
+
+  return domain;
 }
 
 async function checkDns(row: CustomDomainRow, resolver: DnsResolver): Promise<string | null> {
@@ -382,6 +437,7 @@ async function persistVerification(
 export async function deleteServiceCustomDomain(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
 }): Promise<{ id: string; serviceId: string; hostname: string }> {
   const service = await requireService(input.organizationId, input.serviceId);
   const row = await loadDomain(service.id);
@@ -396,6 +452,13 @@ export async function deleteServiceCustomDomain(input: {
   await nodeAgent.removeHostnameRoute({ serviceId: service.id, hostname: row.hostname });
 
   await pool.query('DELETE FROM "custom_domain" WHERE "id" = $1', [row.id]);
+
+  await recordAudit("custom_domain.deleted", input.organizationId, input.actorUserId, undefined, {
+    projectId: service.projectId,
+    serviceId: service.id,
+    domainId: row.id,
+    hostname: row.hostname,
+  });
 
   return { id: row.id, serviceId: service.id, hostname: row.hostname };
 }

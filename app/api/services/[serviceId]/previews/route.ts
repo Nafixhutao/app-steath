@@ -1,8 +1,5 @@
-import { pool } from "@/lib/platform/db";
 import { apiData, readJson, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
-import { triggerDeployment } from "@/lib/platform/deployments";
-import { createPreview, listPreviews } from "@/lib/platform/previews";
+import { launchPreview, listPreviews } from "@/lib/platform/previews";
 
 /**
  * Preview environments of one Service. A Preview is a Service row with its own
@@ -13,16 +10,15 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/previews">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { serviceId } = await context.params;
     return apiData(await listPreviews(actor.organizationId, serviceId));
   });
 }
 
 /**
- * Creates a Preview and starts its first Deployment. If the Deployment cannot
- * be queued (no healthy Node Agent) the Preview row is removed again, so a
- * failed create never leaves a hostname pointing at nothing.
+ * Creates a Preview and starts its first Deployment, so the route only parses
+ * the request and the module owns the rollback and the AuditEvent.
  */
 export async function POST(
   request: Request,
@@ -30,36 +26,16 @@ export async function POST(
 ) {
   const input = await readJson<{ branch?: unknown; ttlHours?: unknown }>(request);
 
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
-    const preview = await createPreview({
+    const launched = await launchPreview({
       organizationId: actor.organizationId,
       serviceId,
+      actorUserId: actor.userId,
       branch: input.branch,
       ttlHours: input.ttlHours,
     });
 
-    let deployment;
-    try {
-      const triggered = await triggerDeployment({
-        organizationId: actor.organizationId,
-        serviceId: preview.id,
-        userId: actor.userId,
-      });
-      deployment = triggered.deployment;
-    } catch (error) {
-      await pool.query('DELETE FROM "service" WHERE "id" = $1', [preview.id]);
-      throw error;
-    }
-
-    await recordAudit("preview.created", actor.organizationId, actor.userId, undefined, {
-      projectId: preview.projectId,
-      serviceId,
-      previewId: preview.id,
-      branch: preview.branch,
-      deploymentId: deployment.id,
-    });
-
-    return apiData({ preview, deployment }, 201);
+    return apiData(launched, 201);
   });
 }

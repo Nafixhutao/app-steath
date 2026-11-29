@@ -6,7 +6,7 @@ import { listRestores } from "@/lib/platform/restores";
  * member can see whether a Restore is still running.
  */
 export async function GET(request: Request) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     return apiData(await listRestores(actor.organizationId));
   });
 }

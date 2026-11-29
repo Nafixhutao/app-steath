@@ -141,21 +141,10 @@ export function disableProjectDatabaseProxy(projectId: string): Promise<Database
   );
 }
 
-const STATUS_LABELS: Record<DatabaseStatus, string> = {
-  provisioning: "Menyiapkan",
-  running: "Berjalan",
-  stopped: "Berhenti",
-  failed: "Gagal",
-};
-
 const ENGINE_LABELS: Record<DatabaseEngine, string> = {
   postgres: "PostgreSQL",
   mysql: "MySQL",
 };
-
-export function databaseStatusLabel(status: DatabaseStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
 
 /** The engine name the dashboard shows, e.g. `MySQL 8`. */
 export function databaseEngineLabel(engine: DatabaseEngine, version: string): string {

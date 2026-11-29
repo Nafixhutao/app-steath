@@ -7,7 +7,7 @@ import { getOrganizationUsage, refreshOrganizationUsage } from "@/lib/platform/u
  * five-minute refresh promise; the worker owns the timer.
  */
 export async function GET(request: Request) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     await refreshOrganizationUsage(actor.organizationId);
 
     return apiData(await getOrganizationUsage(actor.organizationId));

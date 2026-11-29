@@ -1,7 +1,5 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 import { createServiceVolume, deleteServiceVolume, getServiceVolume } from "@/lib/platform/volumes";
 
 /**
@@ -12,7 +10,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/volume">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { serviceId } = await context.params;
     return apiData(await getServiceVolume(actor.organizationId, serviceId));
   });
@@ -33,27 +31,18 @@ export async function POST(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
     const created = await createServiceVolume({
       organizationId: actor.organizationId,
       serviceId,
+      actorUserId: actor.userId,
       mountPath: input.mountPath,
       sizeMb: input.sizeMb,
     });
 
-    await recordAudit("volume.created", actor.organizationId, actor.userId, undefined, {
-      serviceId,
-      volumeId: created.id,
-      mountPath: created.mountPath,
-      sizeMb: created.sizeMb,
-    });
-
     return apiData(created, 201);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }
 
 /**
@@ -65,17 +54,12 @@ export async function DELETE(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/volume">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
     const deleted = await deleteServiceVolume({
       organizationId: actor.organizationId,
       serviceId,
-    });
-
-    await recordAudit("volume.deleted", actor.organizationId, actor.userId, undefined, {
-      serviceId,
-      volumeId: deleted.id,
-      dockerVolumeName: deleted.dockerVolumeName,
+      actorUserId: actor.userId,
     });
 
     return apiData({ id: deleted.id });

@@ -1,5 +1,4 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { revealProjectStorageBucketSecret } from "@/lib/platform/storage";
 
 /**
@@ -10,17 +9,13 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/storage/[bucketId]/secret">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { projectId, bucketId } = await context.params;
     const secret = await revealProjectStorageBucketSecret({
       organizationId: actor.organizationId,
       projectId,
       bucketId,
-    });
-
-    await recordAudit("storage.secret_revealed", actor.organizationId, actor.userId, undefined, {
-      projectId,
-      bucketId,
+      actorUserId: actor.userId,
     });
 
     return apiData(secret);

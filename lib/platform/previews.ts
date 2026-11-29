@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { recordAudit } from "./audit.ts";
 import { pool } from "./db.ts";
+import { type DeploymentSummary, triggerDeployment } from "./deployments.ts";
 import { ApiError } from "./api-error.ts";
-import { buildPlatformHostname } from "./platform-domain.ts";
-import { getService, normalizeBranch, type ServiceSummary } from "./services.ts";
+import { getService, insertServiceRow, normalizeBranch, type ServiceSummary } from "./services.ts";
 import { requireService } from "./ownership.ts";
 import { stopService } from "./runtime.ts";
 import { MAX_SLUG_LENGTH, slugify } from "../slug.ts";
@@ -17,7 +17,6 @@ import { MAX_SLUG_LENGTH, slugify } from "../slug.ts";
 
 const DEFAULT_TTL_HOURS = 24;
 const MAX_TTL_HOURS = 24 * 7;
-const HOSTNAME_ATTEMPTS = 5;
 const MAX_NAME_LENGTH = 80;
 
 function normalizeTtl(value: unknown): number {
@@ -35,10 +34,6 @@ function normalizeTtl(value: unknown): number {
   }
 
   return hours;
-}
-
-function randomShortId(): string {
-  return randomBytes(4).toString("hex");
 }
 
 /**
@@ -72,45 +67,20 @@ export async function createPreview(input: {
   try {
     await client.query("BEGIN");
 
-    let previewId: string | null = null;
-    for (let attempt = 0; attempt < HOSTNAME_ATTEMPTS && !previewId; attempt += 1) {
-      try {
-        const inserted = await client.query<{ id: string }>(
-          `INSERT INTO "service" ("id", "projectId", "name", "slug", "repoUrl", "branch",
-             "dockerfilePath", "containerPort", "healthPath", "platformHostname",
-             "autoDeploy", "previewOfServiceId", "previewExpiresAt")
-           VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $11)
-           RETURNING "id"`,
-          [
-            parent.projectId,
-            name,
-            slug,
-            parent.repoUrl,
-            branch,
-            parent.dockerfilePath,
-            parent.containerPort,
-            parent.healthPath,
-            buildPlatformHostname(slug, randomShortId()),
-            parent.id,
-            expiresAt,
-          ],
-        );
-        previewId = inserted.rows[0].id;
-      } catch (error) {
-        if ((error as { constraint?: string }).constraint === "service_platform_hostname_key") {
-          continue;
-        }
-        throw error;
-      }
-    }
-
-    if (!previewId) {
-      throw new ApiError(
-        500,
-        "hostname_generation_failed",
-        "A Platform Subdomain could not be generated for this Preview.",
-      );
-    }
+    const inserted = await insertServiceRow(client, {
+      projectId: parent.projectId,
+      name,
+      slug,
+      repoUrl: parent.repoUrl,
+      branch,
+      dockerfilePath: parent.dockerfilePath,
+      containerPort: parent.containerPort,
+      healthPath: parent.healthPath,
+      autoDeploy: true,
+      previewOfServiceId: parent.id,
+      previewExpiresAt: expiresAt,
+      subject: "Preview",
+    });
 
     // The sealed ciphertext is copied as-is: the Preview runs in the same
     // Organization, and decrypting here would only spread plaintext further.
@@ -118,18 +88,56 @@ export async function createPreview(input: {
       `INSERT INTO "environment_variable" ("id", "serviceId", "key", "valueCiphertext")
        SELECT gen_random_uuid()::text, $1, "key", "valueCiphertext"
        FROM "environment_variable" WHERE "serviceId" = $2`,
-      [previewId, parent.id],
+      [inserted.id, parent.id],
     );
 
     await client.query("COMMIT");
 
-    return getService(input.organizationId, previewId);
+    return getService(input.organizationId, inserted.id);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
     client.release();
   }
+}
+
+/**
+ * Creates a Preview and starts its first Deployment. A Deployment that cannot
+ * be queued (no healthy Node Agent) takes the Preview row down with it, so a
+ * failed create never leaves a hostname pointing at nothing.
+ */
+export async function launchPreview(input: {
+  organizationId: string;
+  serviceId: string;
+  actorUserId: string;
+  branch?: unknown;
+  ttlHours?: unknown;
+}): Promise<{ preview: ServiceSummary; deployment: DeploymentSummary }> {
+  const preview = await createPreview(input);
+
+  let deployment: DeploymentSummary;
+  try {
+    const triggered = await triggerDeployment({
+      organizationId: input.organizationId,
+      serviceId: preview.id,
+      userId: input.actorUserId,
+    });
+    deployment = triggered.deployment;
+  } catch (error) {
+    await pool.query('DELETE FROM "service" WHERE "id" = $1', [preview.id]);
+    throw error;
+  }
+
+  await recordAudit("preview.created", input.organizationId, input.actorUserId, undefined, {
+    projectId: preview.projectId,
+    serviceId: input.serviceId,
+    previewId: preview.id,
+    branch: preview.branch,
+    deploymentId: deployment.id,
+  });
+
+  return { preview, deployment };
 }
 
 /** Lists the Preview environments of one Service, newest last. */
