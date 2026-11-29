@@ -940,10 +940,15 @@ export interface components {
         ServiceState: {
             serviceId: string;
             /** @enum {string} */
-            status: "running" | "stopped" | "failed" | "absent";
+            status: "running" | "stopped" | "restarting" | "failed" | "absent";
             containerId?: string;
             deploymentId?: string;
             hostname?: string;
+            /**
+             * @description How many times Docker restarted the container after it exited. A count
+             *     that keeps climbing between reads means the Service is crash-looping.
+             */
+            restartCount?: number;
         };
         ServiceHostnameState: {
             serviceId: string;

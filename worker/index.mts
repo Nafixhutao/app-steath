@@ -1,15 +1,16 @@
 import { pool } from "../lib/platform/db.ts";
 import {
   BUILD_JOB_TYPE,
+  ROLLBACK_JOB_TYPE,
   claimBuildJob,
   completeJob,
   failJob,
-  pruneLogs,
   recoverStaleJobs,
   runBuildJob,
   runDeployment,
-  type JobRow,
 } from "../lib/platform/deployments.ts";
+import { pruneLogs } from "../lib/platform/deployment-logs.ts";
+import type { JobRow } from "../lib/platform/jobs.ts";
 import { nodeConfig } from "../lib/platform/nodes.ts";
 import { refreshAllOrganizationsUsage } from "../lib/platform/usage.ts";
 import {
@@ -26,7 +27,9 @@ import {
   recordAdminRedisMetrics,
 } from "../lib/platform/admin-metrics.ts";
 import { RESTORE_JOB_TYPE, recoverStaleRestores, runRestoreJob } from "../lib/platform/restores.ts";
+import { pollAutoDeploy } from "../lib/platform/auto-deploy.ts";
 import { processOutboxBatch } from "../lib/platform/mailer.ts";
+import { expirePreviews } from "../lib/platform/previews.ts";
 import { SCAN_JOB_TYPE, runScanJob } from "../lib/platform/scans.ts";
 import {
   createDailyTask,
@@ -66,15 +69,35 @@ const USAGE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000;
  */
 const HOST_METRICS_INTERVAL_MS = 60 * 1_000;
 
-/**
- * How often queued email is delivered. A short interval keeps password-reset
+/** How often queued email is delivered. A short interval keeps password-reset
  * messages prompt; the outbox claim uses SKIP LOCKED, so another worker can
  * safely run the same pass.
  */
 const EMAIL_OUTBOX_INTERVAL_MS = 30 * 1_000;
 
+/**
+ * How often the branch head of every auto-deploy Service is polled. A push is
+ * not a webhook here — public repositories grant no access — so a Deployment
+ * starts at most one interval after the commit lands.
+ */
+const AUTO_DEPLOY_INTERVAL_MS = 60 * 1_000;
+
+/**
+ * How often expired Preview environments are stopped. Five minutes bounds how
+ * long a Preview can outlive its lifetime, and stopping is idempotent, so a
+ * slower worker only delays the stop.
+ */
+const PREVIEW_EXPIRY_INTERVAL_MS = 5 * 60 * 1_000;
+
 /** The worker's log line helper, mirroring workerLogger but multi-arg. */
 const log = (message: string, extra?: string) => console.log(`[worker] ${message}`, extra ?? "");
+
+/**
+ * True while an auto-deploy pass is still running. The pass shells out per
+ * Service, so it is started without awaiting; this flag keeps a slow pass from
+ * stacking up behind the interval.
+ */
+let autoDeployInFlight = false;
 
 /** Wraps a domain runner into the registry shape with its log subject. */
 function handler(
@@ -91,16 +114,17 @@ const JOB_HANDLERS: Record<string, JobHandler> = {
 };
 
 /**
- * The Build handler stays explicit: a Build that failed is terminal (retrying
- * would rebuild the same broken commit forever), a cancelled Deployment leaves
- * its Job row alone, and a produced image is run as the Service container.
+ * A Job whose Deployment was cancelled or removed must not start a container.
+ * Both Deployment handlers ask the same question, so the answer lives here.
  */
-const BUILD_HANDLER: JobHandler = async (job) => {
+async function deployableDeployment(
+  job: JobRow,
+): Promise<{ deploymentId: string } | { done: { status: string; subject: string } }> {
   const deploymentId = job.payload.deploymentId;
   if (!deploymentId) {
     // Missing deploymentId is a static payload problem that won't fix itself on
     // retry, so fail the Job immediately rather than burning the retry budget.
-    return { status: "failed", subject: "unknown-deployment" };
+    return { done: { status: "failed", subject: "unknown-deployment" } };
   }
 
   const current = await pool.query<{ status: string }>(
@@ -108,8 +132,21 @@ const BUILD_HANDLER: JobHandler = async (job) => {
     [deploymentId],
   );
   if (!current.rowCount || current.rows[0].status === "cancelled") {
-    return { status: "cancelled", subject: deploymentId };
+    return { done: { status: "cancelled", subject: deploymentId } };
   }
+
+  return { deploymentId };
+}
+
+/**
+ * The Build handler stays explicit: a Build that failed is terminal (retrying
+ * would rebuild the same broken commit forever), a cancelled Deployment leaves
+ * its Job row alone, and a produced image is run as the Service container.
+ */
+const BUILD_HANDLER: JobHandler = async (job) => {
+  const deployable = await deployableDeployment(job);
+  if ("done" in deployable) return deployable.done;
+  const { deploymentId } = deployable;
 
   try {
     const result = await runBuildJob(job);
@@ -142,6 +179,28 @@ const BUILD_HANDLER: JobHandler = async (job) => {
 JOB_HANDLERS[BUILD_JOB_TYPE] = BUILD_HANDLER;
 
 /**
+ * Runs a Deployment whose image already exists, which is what a rollback
+ * creates. Nothing is built, so there is no Build log to follow: the Node Agent
+ * starts the stored image and the Deployment becomes `running` only once the
+ * container answers the same health check a normal deploy uses. A pruned image
+ * fails the Deployment while the live version keeps serving.
+ */
+const ROLLBACK_HANDLER: JobHandler = async (job) => {
+  const deployable = await deployableDeployment(job);
+  if ("done" in deployable) return deployable.done;
+  const { deploymentId } = deployable;
+
+  const deployed = await runDeployment(deploymentId);
+  log(
+    `rollback ${deploymentId} ${deployed.status}`,
+    deployed.message ? `- ${deployed.message}` : "",
+  );
+  return { status: deployed.status, subject: deploymentId };
+};
+
+JOB_HANDLERS[ROLLBACK_JOB_TYPE] = ROLLBACK_HANDLER;
+
+/**
  * Every background pass with its cadence. The loop body stays a flat list;
  * interval bookkeeping, immediate-first-run, and error logging live in the
  * task implementations.
@@ -157,12 +216,40 @@ function backgroundTasks(): ScheduledTask[] {
       }
     }),
 
+    // The auto-deploy pass shells out once per Service, so it runs detached
+    // from the loop: a repository on a slow host must not delay claiming a
+    // Build. Overlap is skipped rather than queued, since the next pass would
+    // see the same commits anyway.
+    createIntervalTask("auto deploy poll", AUTO_DEPLOY_INTERVAL_MS, async () => {
+      if (autoDeployInFlight) return;
+      autoDeployInFlight = true;
+      void pollAutoDeploy({ log: workerLogger.log })
+        .then((counts) => {
+          if (counts.triggered > 0 || counts.failed > 0) {
+            log(
+              `auto deploy: ${counts.checked} checked, ${counts.triggered} triggered, ${counts.failed} failed`,
+            );
+          }
+        })
+        .catch((error) => workerLogger.error("auto deploy poll failed", error))
+        .finally(() => {
+          autoDeployInFlight = false;
+        });
+    }),
+
     createIntervalTask("usage snapshots", USAGE_REFRESH_INTERVAL_MS, async () => {
       const refreshed = await refreshAllOrganizationsUsage();
       if (refreshed.snapshots > 0) {
         workerLogger.log(
           `stored ${refreshed.snapshots} usage snapshots for ${refreshed.organizations} Organizations`,
         );
+      }
+    }),
+
+    createIntervalTask("preview expiry", PREVIEW_EXPIRY_INTERVAL_MS, async () => {
+      const stopped = await expirePreviews();
+      if (stopped > 0) {
+        workerLogger.log(`stopped ${stopped} expired Preview environment(s)`);
       }
     }),
 
@@ -232,7 +319,13 @@ async function loop(): Promise<void> {
     let job: JobRow | null = null;
 
     try {
-      job = await claimBuildJob([BUILD_JOB_TYPE, BACKUP_JOB_TYPE, RESTORE_JOB_TYPE, SCAN_JOB_TYPE]);
+      job = await claimBuildJob([
+        BUILD_JOB_TYPE,
+        ROLLBACK_JOB_TYPE,
+        BACKUP_JOB_TYPE,
+        RESTORE_JOB_TYPE,
+        SCAN_JOB_TYPE,
+      ]);
     } catch (error) {
       workerLogger.error("could not claim a job", error);
       await sleep(POLL_INTERVAL_MS);

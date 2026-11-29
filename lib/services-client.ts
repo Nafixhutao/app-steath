@@ -18,11 +18,64 @@ export type ServiceSummary = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  /** True when a push to `branch` starts a Deployment by itself. */
+  autoDeploy: boolean;
   /** True when Environment Variable changes are not live yet. */
   needsRedeploy: boolean;
+  /** Set when this Service is a Preview environment of another Service. */
+  previewOfServiceId: string | null;
+  /** When the Preview is stopped automatically; null for a normal Service. */
+  previewExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
+
+/** A read-only snapshot of the configuration; Environment Values are not included. */
+export type ServiceManifest = {
+  version: 1;
+  service: {
+    name: string;
+    slug: string;
+    repoUrl: string;
+    branch: string;
+    dockerfilePath: string;
+    containerPort: number;
+    healthPath: string | null;
+    cpuLimit: number;
+    memoryLimitMb: number;
+    autoDeploy: boolean;
+  };
+  volume: { mountPath: string; sizeMb: number } | null;
+  environment: string[];
+  revision: number;
+  liveRevision: number | null;
+  drift: boolean;
+};
+
+export function getServiceManifest(serviceId: string): Promise<ServiceManifest> {
+  return request<ServiceManifest>(`/api/services/${encodeURIComponent(serviceId)}/manifest`);
+}
+
+export type PreviewEnvironment = ServiceSummary;
+
+export type CreatedPreview = {
+  preview: PreviewEnvironment;
+  deployment: { id: string; status: string };
+};
+
+export function listPreviews(serviceId: string): Promise<PreviewEnvironment[]> {
+  return request<PreviewEnvironment[]>(`/api/services/${encodeURIComponent(serviceId)}/previews`);
+}
+
+export function createPreview(
+  serviceId: string,
+  input: { branch?: string; ttlHours?: number },
+): Promise<CreatedPreview> {
+  return request<CreatedPreview>(`/api/services/${encodeURIComponent(serviceId)}/previews`, {
+    method: "POST",
+    body: input,
+  });
+}
 
 export type CreateServiceInput = {
   name: string;
@@ -64,17 +117,14 @@ export function deleteService(serviceId: string, confirmation: string): Promise<
   });
 }
 
-const STATUS_LABELS: Record<ServiceStatus, string> = {
-  not_deployed: "Not deployed",
-  deploying: "Deploying",
-  running: "Running",
-  stopped: "Stopped",
-  failed: "Failed",
-  suspended: "Suspended",
-};
-
-export function serviceStatusLabel(status: ServiceStatus): string {
-  return STATUS_LABELS[status] ?? status;
+export function setServiceAutoDeploy(
+  serviceId: string,
+  autoDeploy: boolean,
+): Promise<ServiceSummary> {
+  return request<ServiceSummary>(`/api/services/${encodeURIComponent(serviceId)}`, {
+    method: "PATCH",
+    body: { autoDeploy },
+  });
 }
 // Re-export service sub-resource clients to provide a single deep Service client seam
 export * from "./volumes-client";

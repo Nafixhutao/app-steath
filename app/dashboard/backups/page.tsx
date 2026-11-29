@@ -17,21 +17,29 @@ import {
   Server,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
-import { getError, useResource } from "@/lib/resource";
+import { capabilities } from "@/lib/capabilities";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { getBackups, type BackupSummary } from "@/lib/backups-client";
 import { getRestores, requestRestore } from "@/lib/restores-client";
+import { BACKUP_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
-import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
 
-import { compactSecondaryButtonClass, dangerButtonClass, filterSelectClass, modalCloseClass, secondaryButtonClass } from "@/components/ui-classes";
+import {
+  compactSecondaryButtonClass,
+  dangerButtonClass,
+  filterSelectClass,
+  modalCloseClass,
+  secondaryButtonClass,
+} from "@/components/ui-classes";
 
 export const backupsTableClass = [
-  "backups-table w-full text-left [&_th]:px-[18px] [&_th]:py-[12px] [&_th]:text-[11px]",
-  "[&_th]:font-medium [&_th]:uppercase [&_th]:tracking-[0.05em] [&_th]:text-[#878492]",
-  "[&_th]:border-b [&_th]:border-[var(--color-surface-raised)] [&_th]:bg-[#131217]",
-  "[&_td]:px-[18px] [&_td]:py-[14px] [&_td]:border-b [&_td]:border-[#1f1d25] [&_td]:text-[13px]",
-  "[&_td]:align-middle [&_tr:hover>td]:bg-[rgba(255,255,255,0.015)]",
+  "backups-table w-full text-left [&_th]:px-[14px] [&_th]:py-[10px] [&_th]:text-[12px]",
+  "[&_th]:font-normal [&_th]:text-ink-muted",
+  "[&_th]:border-b [&_th]:border-[var(--color-border)] [&_th]:bg-[var(--color-surface)]",
+  "[&_td]:px-[14px] [&_td]:py-[11px] [&_td]:border-b [&_td]:border-[var(--color-border)]",
+  "[&_td]:text-[13px] [&_td]:align-middle [&_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
   "[&_tr:last-child>td]:border-b-0",
 ].join(" ");
 
@@ -47,28 +55,30 @@ function isActive(status: string): boolean {
   return status === "pending" || status === "running";
 }
 
+function targetTypeLabel(targetType: BackupSummary["targetType"]): string {
+  if (targetType === "database") return "Database";
+  if (targetType === "volume") return "Volume";
+
+  return "Platform";
+}
+
 type RestoreTarget = Pick<BackupSummary, "id" | "targetType" | "targetName" | "projectName">;
 
 export default function BackupsPage() {
-  const { toast } = useToast();
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
 
   const [target, setTarget] = useState<RestoreTarget | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
+  const action = useAction();
+  const submitting = action.busy;
+  const submitError = action.error;
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canRestore =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage: canRestore } = capabilities(activeMember?.role);
 
   const board = useResource(
     useCallback(async () => {
@@ -120,50 +130,51 @@ export default function BackupsPage() {
   function beginRestore(backup: BackupSummary) {
     setTarget(backup);
     setConfirmation("");
-    setSubmitError("");
+    action.clearError();
   }
 
   function cancelRestore() {
     setTarget(null);
     setConfirmation("");
-    setSubmitError("");
+    action.clearError();
   }
 
   async function submitRestore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!target) return;
 
-    setSubmitting(true);
-    setSubmitError("");
-    try {
-      await requestRestore(target.id, confirmation);
-      toast.success(
-        "Restore queued",
-        `Restore of ${target.targetName} scheduled. Services will restart automatically after completion.`,
-      );
-      setTarget(null);
-      setConfirmation("");
-      await board.refresh();
-    } catch (cause) {
-      setSubmitError(getError(cause));
-    } finally {
-      setSubmitting(false);
-    }
+    await action.run(() => requestRestore(target.id, confirmation), {
+      key: "restore",
+      success: {
+        title: "Pemulihan dijadwalkan",
+        description: `Pemulihan ${target.targetName} dijadwalkan. Service akan menyala lagi otomatis setelah selesai.`,
+      },
+      refresh: board.refresh,
+      onSuccess: () => {
+        setTarget(null);
+        setConfirmation("");
+      },
+    });
   }
 
   return (
     <div className="pt-[28px] pb-[64px] px-[36px] max-w-[1200px] mx-auto w-full">
       {/* Header */}
-      <header className="flex items-center justify-between flex-wrap gap-[16px] mb-[24px]">
-        <div className="flex items-center gap-3">
-          <div className="w-[40px] h-[40px] rounded-panel bg-[rgba(62,207,142,0.1)] border border-[rgba(62,207,142,0.25)] flex items-center justify-center shrink-0" aria-hidden="true">
-            <Archive className="w-5 h-5 text-emerald-400" />
+      <header className="flex items-center justify-between flex-wrap gap-[16px] mb-[20px]">
+        <div className="flex items-center gap-[12px]">
+          <div
+            className="w-[40px] h-[40px] rounded-control bg-[var(--color-surface-raised)] border border-[var(--color-border)] flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Archive className="w-5 h-5 text-ink-muted" strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="text-[22px]! font-semibold! text-ink tracking-[-0.015em]! m-0">Backups & Restores</h1>
-            <p className="text-[13px] text-[#878492] mt-[4px] leading-[1.4]">
-              Automated daily disaster recovery snapshots for{" "}
-              {organization?.name ?? "your organization"}.
+            <h1 className="text-[24px]! font-semibold! text-ink tracking-[-0.015em]! m-0">
+              Backup dan pemulihan
+            </h1>
+            <p className="text-[13px] text-ink-muted mt-[4px] leading-[1.4]">
+              Backup harian otomatis dan riwayat pemulihan untuk{" "}
+              {organization?.name ?? "Organization ini"}.
             </p>
           </div>
         </div>
@@ -173,86 +184,107 @@ export default function BackupsPage() {
           className={secondaryButtonClass}
           onClick={() => void board.refresh()}
           disabled={loading}
-          title="Refresh backup records"
+          title="Muat ulang data Backup"
         >
-          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
+          <RefreshCw
+            className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`}
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <span>Muat ulang</span>
         </button>
       </header>
 
       {/* Global Alerts */}
       {error || submitError ? (
-        <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error my-4" role="alert">
+        <div
+          className="dashboard-alert py-[10px] px-[12px] border border-[#8f3d48] rounded-card text-[13px] is-error my-4"
+          role="alert"
+        >
           {error || submitError}
         </div>
       ) : null}
 
       {/* Local Storage Warning */}
       {list?.storageProvider === "local" && (
-        <div className="flex items-start gap-[12px] py-[12px] px-[16px] rounded-card bg-[rgba(245,158,11,0.08)] border border-[rgba(245,158,11,0.25)] mb-[20px]" role="status">
-          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-          <div className="text-xs text-amber-200">
-            <strong>Local Storage Notice:</strong> S3 credentials are not configured, so backup
-            archives are stored on this node only. They will not survive catastrophic VPS disk
-            failure. Configure S3 environment variables to persist backups off-site.
+        <div
+          className="flex items-start gap-[10px] py-[12px] px-[14px] rounded-card border border-[rgba(217,164,65,0.28)] bg-[rgba(217,164,65,0.06)] mb-[20px]"
+          role="status"
+        >
+          <AlertTriangle
+            className="w-4 h-4 text-[var(--color-warning)] flex-shrink-0 mt-[1px]"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <div className="text-[12.5px] leading-[1.55] text-ink-console">
+            <strong className="font-medium">Penyimpanan lokal:</strong> kredensial S3 belum
+            dikonfigurasi, jadi arsip Backup hanya tersimpan di server ini. Arsip tidak akan
+            bertahan bila disk VPS rusak total. Konfigurasikan Environment Variable S3 agar Backup
+            tersimpan di luar server.
           </div>
         </div>
       )}
 
       {/* Overview Cards */}
       <section
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
-        aria-label="Backup metrics"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[12px] mb-[24px]"
+        aria-label="Ringkasan Backup"
       >
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card py-[16px] px-[18px] flex flex-col gap-[6px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Total Backups</span>
-            <Archive className="w-4 h-4 text-emerald-400" />
+            <span className="text-[12px] font-medium text-ink-muted">Total Backup</span>
+            <Archive className="w-4 h-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
           </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2]">{backupsList.length}</span>
-          <span className="text-[11px] text-zinc-500">Retained for 7 days</span>
+          <span className="text-[22px] font-medium text-ink tabular-nums leading-[1.2]">
+            {backupsList.length}
+          </span>
+          <span className="text-[11.5px] text-ink-muted">Disimpan 7 hari</span>
         </div>
 
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card py-[16px] px-[18px] flex flex-col gap-[6px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Storage Backend</span>
+            <span className="text-[12px] font-medium text-ink-muted">Lokasi penyimpanan</span>
             {list?.storageProvider === "s3" ? (
-              <Cloud className="w-4 h-4 text-cyan-400" />
+              <Cloud className="w-4 h-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <Server className="w-4 h-4 text-zinc-500" />
+              <Server className="w-4 h-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
             )}
           </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2] text-sm font-mono mt-1">
-            {list?.storageProvider === "s3" ? "S3 Object Storage" : "Local Node Storage"}
+          <span className="text-[14px] font-medium text-ink leading-[1.3]">
+            {list?.storageProvider === "s3" ? "S3 Object Storage" : "Penyimpanan server lokal"}
           </span>
-          <span className="text-[11px] text-zinc-500">
+          <span className="text-[11.5px] text-ink-muted">
             {list?.storageProvider === "s3"
-              ? "Offsite redundancy active"
-              : "Host directory storage"}
+              ? "Redundansi di lokasi lain aktif"
+              : "Direktori server"}
           </span>
         </div>
 
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card py-[16px] px-[18px] flex flex-col gap-[6px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Backup Schedule</span>
-            <Clock className="w-4 h-4 text-zinc-400" />
+            <span className="text-[12px] font-medium text-ink-muted">Jadwal Backup</span>
+            <Clock className="w-4 h-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
           </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2] text-sm font-mono mt-1">Daily at 02:00 UTC</span>
-          <span className="text-[11px] text-zinc-500">Automated cron worker</span>
+          <span className="text-[13.5px] font-medium text-ink font-mono leading-[1.3]">
+            Harian pukul 02:00 UTC
+          </span>
+          <span className="text-[11.5px] text-ink-muted">Proses cron otomatis</span>
         </div>
 
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card py-[16px] px-[18px] flex flex-col gap-[6px]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Restores in Flight</span>
+            <span className="text-[12px] font-medium text-ink-muted">Pemulihan berjalan</span>
             <RotateCcw
-              className={`w-4 h-4 ${restoring ? "text-amber-400 animate-spin" : "text-zinc-500"}`}
+              className={`w-4 h-4 ${restoring ? "text-[var(--color-warning)] animate-spin" : "text-ink-muted"}`}
+              strokeWidth={1.5}
+              aria-hidden="true"
             />
           </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2]">
+          <span className="text-[22px] font-medium text-ink tabular-nums leading-[1.2]">
             {restores?.restores.filter((r) => isActive(r.status)).length ?? 0}
           </span>
-          <span className="text-[11px] text-zinc-500">
-            {restoring ? "Restoration in progress" : "No active restores"}
+          <span className="text-[11.5px] text-ink-muted">
+            {restoring ? "Pemulihan sedang berjalan" : "Tidak ada pemulihan aktif"}
           </span>
         </div>
       </section>
@@ -260,65 +292,71 @@ export default function BackupsPage() {
       {/* Toolbar */}
       <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[16px]">
         <div className="relative w-full max-w-[340px]">
-          <Search className="absolute left-[12px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-[#706d7e] pointer-events-none" aria-hidden="true" />
+          <Search
+            className="absolute left-[12px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-ink-muted pointer-events-none"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
           <input
             type="search"
-            placeholder="Search backups by target or project..."
+            placeholder="Cari Backup berdasarkan target atau Project…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="backups-search-input bg-surface w-full h-[36px] py-0 pr-[32px] pl-[36px] rounded-control border border-surface-raised text-ink-console text-[13px]! outline-none [transition:border-color_150ms_ease] focus:border-[var(--color-accent)]"
+            className="backups-search-input bg-[var(--color-surface)] w-full h-[36px] py-0 pr-[32px] pl-[36px] rounded-control border border-[var(--color-border)] text-ink-console text-[13px]! outline-none [transition:border-color_150ms_ease] focus:border-[var(--color-accent)]"
           />
           {search ? (
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="absolute right-[10px] top-1/2 -translate-y-1/2 text-[#706d7e] bg-transparent border-0 cursor-pointer p-[2px] flex items-center justify-center hover:text-ink-console"
-              aria-label="Clear search"
+              className="absolute right-[10px] top-1/2 -translate-y-1/2 text-ink-muted bg-transparent border-0 cursor-pointer p-[2px] flex items-center justify-center hover:text-ink-console"
+              aria-label="Hapus pencarian"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-[10px]">
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className={filterSelectClass}
-            aria-label="Filter by target type"
+            aria-label="Filter berdasarkan jenis target"
           >
-            <option value="all">All Targets</option>
-            <option value="database">Databases</option>
-            <option value="volume">Volumes</option>
+            <option value="all">Semua target</option>
+            <option value="database">Database</option>
+            <option value="volume">Volume</option>
           </select>
 
-          <span className="bg-[#1d1b22] inline-flex items-center h-[24px] py-0 px-[10px] rounded-[9999px] text-[11px] font-medium border border-[#282632] text-[#878492]">{filteredBackups.length} Snapshots</span>
+          <span className="inline-flex items-center h-[24px] py-0 px-[8px] rounded-control-sm border border-[var(--color-border)] bg-[var(--color-surface)] text-[11.5px] tabular-nums text-ink-muted">
+            {filteredBackups.length} Backup
+          </span>
         </div>
       </div>
 
       {/* Backups Table Card */}
-      <div className="bg-surface border border-surface-raised rounded-panel overflow-hidden">
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-hidden">
         {loading ? (
-          <div className="p-6 space-y-4" aria-label="Loading backups">
+          <div className="p-6 space-y-4" aria-label="Memuat Backup">
             {[1, 2, 3].map((n) => (
               <div key={n} className="flex items-center gap-3">
-                <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] w-8 h-8 rounded flex-shrink-0" />
+                <div className="bg-[var(--color-surface-raised)] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] w-8 h-8 rounded-control flex-shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-32 rounded" />
-                  <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-48 rounded" />
+                  <div className="bg-[var(--color-surface-raised)] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-32 rounded-control-sm" />
+                  <div className="bg-[var(--color-surface-raised)] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-48 rounded-control-sm" />
                 </div>
-                <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-6 w-16 rounded" />
+                <div className="bg-[var(--color-surface-raised)] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-6 w-16 rounded-control" />
               </div>
             ))}
           </div>
         ) : filteredBackups.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-[48px] px-[20px] text-center">
-            <Archive className="w-8 h-8 text-zinc-600 mb-2" />
-            <p className="text-sm text-zinc-300 font-medium">No backups found</p>
-            <p className="text-xs text-zinc-500 mt-1">
+            <Archive className="w-7 h-7 text-ink-muted mb-[8px]" strokeWidth={1.5} />
+            <p className="text-[14px] text-ink font-medium m-0">Belum ada Backup</p>
+            <p className="text-[12px] text-ink-muted mt-[4px] mb-0">
               {search
-                ? "No snapshot matches your search query."
-                : "The first automated daily snapshot will be captured at 02:00 UTC."}
+                ? "Tidak ada Backup yang cocok dengan pencarian."
+                : "Backup harian otomatis pertama akan dibuat pukul 02:00 UTC."}
             </p>
           </div>
         ) : (
@@ -327,13 +365,13 @@ export default function BackupsPage() {
               <tr>
                 <th scope="col">Target</th>
                 <th scope="col">Project</th>
-                <th scope="col">Captured</th>
-                <th scope="col">Size</th>
-                <th scope="col">Storage</th>
+                <th scope="col">Dibuat</th>
+                <th scope="col">Ukuran</th>
+                <th scope="col">Penyimpanan</th>
                 <th scope="col">Status</th>
                 {canRestore ? (
                   <th scope="col" className="text-right">
-                    Action
+                    Aksi
                   </th>
                 ) : null}
               </tr>
@@ -349,61 +387,65 @@ export default function BackupsPage() {
                 return (
                   <tr key={backup.id}>
                     <td>
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-[30px] h-[30px] rounded-control bg-[#1f1d26] border border-[#2d2a37] flex items-center justify-center shrink-0" aria-hidden="true">
+                      <div className="flex items-center gap-[10px]">
+                        <div
+                          className="w-[30px] h-[30px] rounded-control bg-[var(--color-surface-raised)] border border-[var(--color-border)] flex items-center justify-center shrink-0"
+                          aria-hidden="true"
+                        >
                           {isDb ? (
-                            <Database className="w-3.5 h-3.5 text-blue-400" />
+                            <Database className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
                           ) : (
-                            <HardDrive className="w-3.5 h-3.5 text-amber-400" />
+                            <HardDrive className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
                           )}
                         </div>
                         <div>
-                          <span className="font-medium text-white text-xs">
+                          <span className="font-medium text-ink-console text-[13px]">
                             {backup.targetName}
                           </span>
-                          <span className="text-[11px] text-zinc-500 block capitalize">
-                            {backup.targetType}
+                          <span className="text-[11px] text-ink-muted block">
+                            {targetTypeLabel(backup.targetType)}
                           </span>
                         </div>
                       </div>
                     </td>
 
                     <td>
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-300">
-                        <Layers className="w-3 h-3 text-zinc-500" />
+                      <div className="flex items-center gap-[6px] text-[12.5px] text-ink-console">
+                        <Layers
+                          className="w-3 h-3 text-ink-muted"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                         <span>{backup.projectName ?? "Platform"}</span>
                       </div>
                     </td>
 
-                    <td className="text-xs text-zinc-400 font-mono">
+                    <td className="text-[12px] text-ink-muted font-mono tabular-nums">
                       {formatDateTime(backup.createdAt)}
                     </td>
 
-                    <td className="text-xs font-mono text-zinc-300">
+                    <td className="text-[12px] font-mono tabular-nums text-ink-console">
                       {backup.status === "completed" ? formatSize(backup.sizeBytes) : "-"}
                     </td>
 
                     <td>
-                      <span className="inline-flex items-center h-[20px] py-0 px-[7px] rounded-control-sm text-[10px] [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] font-semibold uppercase bg-[#1f1d27] border border-[#2d2b37] text-[#a6a3b0]">
-                        {backup.storageProvider === "s3" ? "S3" : "Local"}
+                      <span className="inline-flex items-center h-[20px] py-0 px-[7px] rounded-control-sm text-[10.5px] font-mono bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-ink-muted">
+                        {backup.storageProvider === "s3" ? "S3" : "Lokal"}
                       </span>
                     </td>
 
                     <td>
                       <span
-                        className={`backups-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                          isSuccess
-                            ? "is-completed bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-                            : backup.status === "failed"
-                              ? "is-failed bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]"
-                              : "is-pending bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                        }`}
+                        className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[BACKUP_STATUS[backup.status].tone]}`}
                       >
-                        <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                        <span className="capitalize">{backup.status}</span>
+                        <span
+                          className="w-[6px] h-[6px] rounded-[50%] bg-current"
+                          aria-hidden="true"
+                        />
+                        <span>{BACKUP_STATUS[backup.status].label}</span>
                       </span>
                       {backup.errorMessage ? (
-                        <p className="text-[11px] text-rose-400 mt-1 max-w-xs">
+                        <p className="text-[11px] text-[var(--color-danger)] mt-[4px] mb-0 max-w-xs">
                           {backup.errorMessage}
                         </p>
                       ) : null}
@@ -418,11 +460,15 @@ export default function BackupsPage() {
                             onClick={() => beginRestore(backup)}
                             disabled={Boolean(active) || Boolean(target)}
                           >
-                            <RotateCcw className={`w-3 h-3 mr-1 ${active ? "animate-spin" : ""}`} />
-                            <span>{active ? "Restoring..." : "Restore"}</span>
+                            <RotateCcw
+                              className={`w-3 h-3 mr-1 ${active ? "animate-spin" : ""}`}
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>{active ? "Memulihkan…" : "Pulihkan"}</span>
                           </button>
                         ) : (
-                          <span className="text-xs text-zinc-600">-</span>
+                          <span className="text-xs text-ink-muted">-</span>
                         )}
                       </td>
                     ) : null}
@@ -436,54 +482,58 @@ export default function BackupsPage() {
 
       {/* Recent Restores History */}
       {restores && restores.restores.length > 0 && (
-        <section className="mt-8 space-y-3" aria-labelledby="recent-restores-heading">
-          <div className="flex items-center gap-2">
-            <RotateCcw className="w-4 h-4 text-cyan-400" />
-            <h2 id="recent-restores-heading" className="text-sm font-semibold text-white">
-              Recent Restores
+        <section className="mt-[32px] space-y-[12px]" aria-labelledby="recent-restores-heading">
+          <div className="flex items-center gap-[8px]">
+            <RotateCcw className="w-4 h-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+            <h2 id="recent-restores-heading" className="text-[13px] font-medium text-ink-console">
+              Pemulihan terbaru
             </h2>
-            <span className="bg-[#1d1b22] inline-flex items-center h-[24px] py-0 px-[10px] rounded-[9999px] text-[11px] font-medium border border-[#282632] text-[#878492]">{restores.restores.length}</span>
+            <span className="text-[11px] tabular-nums text-ink-muted">
+              {restores.restores.length}
+            </span>
           </div>
 
-          <div className="bg-surface border border-surface-raised rounded-panel overflow-hidden">
+          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-hidden">
             <table className={backupsTableClass}>
               <thead>
                 <tr>
                   <th scope="col">Target</th>
                   <th scope="col">Project</th>
-                  <th scope="col">Requested</th>
-                  <th scope="col">Finished</th>
+                  <th scope="col">Waktu diminta</th>
+                  <th scope="col">Waktu selesai</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {restores.restores.map((restore) => {
-                  const isDone = restore.status === "completed";
-                  const isFail = restore.status === "failed";
-
                   return (
                     <tr key={restore.id}>
                       <td>
-                        <span className="font-medium text-white text-xs">{restore.targetName}</span>
+                        <span className="font-medium text-ink-console text-[13px]">
+                          {restore.targetName}
+                        </span>
                       </td>
-                      <td className="text-xs text-zinc-300">{restore.projectName ?? "Platform"}</td>
-                      <td className="text-xs font-mono text-zinc-400">
+                      <td className="text-[12.5px] text-ink-console">
+                        {restore.projectName ?? "Platform"}
+                      </td>
+                      <td className="text-[12px] font-mono tabular-nums text-ink-muted">
                         {formatDateTime(restore.createdAt)}
                       </td>
-                      <td className="text-xs font-mono text-zinc-400">
+                      <td className="text-[12px] font-mono tabular-nums text-ink-muted">
                         {restore.finishedAt ? formatDateTime(restore.finishedAt) : "-"}
                       </td>
                       <td>
                         <span
-                          className={`backups-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                            isDone ? "is-completed bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]" : isFail ? "is-failed bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]" : "is-pending bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                          }`}
+                          className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[BACKUP_STATUS[restore.status].tone]}`}
                         >
-                          <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                          <span className="capitalize">{restore.status}</span>
+                          <span
+                            className="w-[6px] h-[6px] rounded-[50%] bg-current"
+                            aria-hidden="true"
+                          />
+                          <span>{BACKUP_STATUS[restore.status].label}</span>
                         </span>
                         {restore.errorMessage ? (
-                          <p className="text-[11px] text-rose-400 mt-1 max-w-xs">
+                          <p className="text-[11px] text-[var(--color-danger)] mt-[4px] mb-0 max-w-xs">
                             {restore.errorMessage}
                           </p>
                         ) : null}
@@ -500,33 +550,42 @@ export default function BackupsPage() {
       {/* Modal: Restore Confirmation */}
       {target && (
         <ModalDialog labelledBy="restore-modal-title" onClose={cancelRestore}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px] border-rose-900/40">
-            <div className="flex items-center gap-2 text-rose-400">
-              <RotateCcw className="w-4 h-4" />
-              <h2 id="restore-modal-title">Restore {target.targetName}</h2>
+          <div className="supabase-modal-header flex items-center justify-between py-[16px] px-[20px]">
+            <div className="flex items-center gap-[8px]">
+              <RotateCcw
+                className="w-4 h-4 text-[var(--color-danger)]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <h2 id="restore-modal-title">Pulihkan {target.targetName}</h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={cancelRestore}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={submitRestore}>
-            <div className="supabase-modal-body space-y-3.5">
-              <div className="p-3 rounded-lg bg-rose-950/25 border border-rose-900/50 text-rose-200 text-xs leading-relaxed">
-                <strong>Warning:</strong> Restoring will overwrite the current live data of{" "}
-                <strong>{target.targetName}</strong> with this snapshot. Services attached to it in{" "}
-                <strong>{target.projectName ?? "this project"}</strong> will be stopped temporarily
-                and will restart automatically once completed. This operation cannot be undone.
+            <div className="supabase-modal-body space-y-[14px]">
+              <div className="p-[12px] rounded-card bg-[var(--color-surface-raised)] border border-[rgba(239,95,107,0.28)] text-ink-console text-[12.5px] leading-[1.55]">
+                <strong className="font-medium text-[var(--color-danger)]">Peringatan:</strong>{" "}
+                pemulihan akan menimpa data aktif <strong>{target.targetName}</strong> dengan Backup
+                ini. Service yang terhubung di{" "}
+                <strong>{target.projectName ?? "Project ini"}</strong> akan dihentikan sementara dan
+                menyala lagi otomatis setelah selesai. Tindakan ini tidak bisa dibatalkan.
               </div>
 
               <div>
-                <label htmlFor="confirm-restore-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                  Type <strong>{target.targetName}</strong> to confirm:
+                <label
+                  htmlFor="confirm-restore-input"
+                  className="block text-[12.5px] font-medium text-ink-muted mb-[6px]"
+                >
+                  Ketik <strong className="font-mono text-ink-console">{target.targetName}</strong>{" "}
+                  untuk konfirmasi:
                 </label>
                 <input
                   id="confirm-restore-input"
@@ -536,7 +595,7 @@ export default function BackupsPage() {
                   autoComplete="off"
                   spellCheck="false"
                   required
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] border-rose-900/50 focus:border-rose-500"
+                  className="supabase-modal-input w-full h-[36px] py-0 px-[12px] rounded-control bg-[var(--color-console)] text-ink-console outline-none [transition:border-color_150ms] border border-[var(--color-border)] focus:border-[var(--color-accent)]"
                   autoFocus
                 />
               </div>
@@ -549,7 +608,7 @@ export default function BackupsPage() {
                 onClick={cancelRestore}
                 disabled={submitting}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
@@ -558,11 +617,11 @@ export default function BackupsPage() {
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    Restoring...
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" strokeWidth={1.5} />
+                    Memulihkan…
                   </>
                 ) : (
-                  "Restore Snapshot"
+                  "Pulihkan Backup"
                 )}
               </button>
             </div>

@@ -4,55 +4,50 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActiveMember } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { getProject } from "@/lib/projects-client";
 import {
   deleteService,
   getService,
-  serviceStatusLabel,
+  setServiceAutoDeploy,
+  type ServiceStatus,
   type ServiceSummary,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { DeploymentsPanel } from "./deployments-panel";
 import { EnvironmentPanel } from "./environment-panel";
 import { CustomDomainPanel } from "./custom-domain-panel";
+import { ConfigManifestPanel } from "./config-manifest-panel";
+import { PreviewsPanel } from "./previews-panel";
 import { RuntimePanel } from "./runtime-panel";
 import { VolumePanel } from "./volume-panel";
 
-import { serviceMetaClass } from "@/components/ui-classes";
+import { dangerButtonClass, serviceMetaClass } from "@/components/ui-classes";
 
 export const serviceTabbarClass = [
   "svc-tabbar flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-  "[@media(max-width:640px)]:gap-[0] [@media(max-width:640px)]:mb-[20px] items-center gap-[4px]",
-  "border-b border-b-[#27272a] mb-[24px] overflow-x-auto [-webkit-overflow-scrolling:touch]",
+  "items-center gap-[2px] border-b border-[var(--color-border)] mb-[24px] overflow-x-auto",
+  "[-webkit-overflow-scrolling:touch] [@media(max-width:640px)]:gap-0 [@media(max-width:640px)]:mb-[20px]",
   "[@media(max-width:640px)]:[scroll-snap-type:x_proximity]",
-  "[@media(max-width:640px)]:text-[13px]",
 ].join(" ");
 
-export const deleteServiceConfirmClass = [
-  "cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-danger)]",
-  "focus-visible:outline-offset-[2px] disabled:opacity-[0.5] disabled:cursor-not-allowed",
-  "inline-flex items-center justify-center gap-[8px] min-h-[38px] py-[8px] px-[16px]",
-  "rounded-card border-0 bg-[#e11d48]",
-  "[background-image:linear-gradient(180deg,var(--color-danger)_0%,#e11d48_100%)] text-ink",
-  "text-[13.5px]! font-semibold! [box-shadow:0_1px_2px_rgba(0,0,0,0.25)]",
-  "[transition:filter_140ms_ease,transform_100ms_ease]",
-  "[&:hover:not(:disabled)]:[background-image:linear-gradient(180deg,#fb7185_0%,var(--color-danger)_100%)]",
-  "[&:hover:not(:disabled)]:text-ink [&:active:not(:disabled)]:translate-y-[1]",
-  "disabled:transform-none disabled:[box-shadow:none]",
-].join(" ");
+export const deleteServiceConfirmClass = dangerButtonClass;
 
 export const breadcrumbCurrentClass = [
   "[@media(max-width:600px)]:min-w-0 [@media(max-width:600px)]:max-w-[100%]",
   "[@media(max-width:600px)]:overflow-hidden [@media(max-width:600px)]:text-ellipsis",
-  "[@media(max-width:600px)]:whitespace-nowrap text-[#ededf2]",
+  "[@media(max-width:600px)]:whitespace-nowrap text-ink-console",
 ].join(" ");
 
 const TABS = [
-  { id: "deployments", label: "Deployments" },
+  { id: "deployments", label: "Deployment" },
+  { id: "previews", label: "Preview" },
   { id: "environment", label: "Environment" },
-  { id: "domains", label: "Domains" },
+  { id: "domains", label: "Domain" },
   { id: "runtime", label: "Runtime" },
-  { id: "settings", label: "Settings" },
+  { id: "settings", label: "Pengaturan" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -73,14 +68,10 @@ function repoLabel(repoUrl: string): string {
   return repoUrl;
 }
 
-// Service status pill palette. The dot inherits `currentColor`, so one colour
-// pair per state is enough.
-function statusPillTone(status: string) {
-  if (status === "running")
-    return "bg-[rgba(0,176,107,0.12)] text-[#00e08c] before:animate-[service-status-pulse_2s_ease-in-out_infinite]";
-  if (status === "deploying" || status === "building") return "bg-[rgba(245,158,11,0.12)] text-[#f5a623]";
-  if (status === "failed" || status === "suspended") return "bg-[rgba(239,68,68,0.12)] text-[#f87171]";
-  return "bg-[#27272a] text-[#d4d4d8]";
+// Live state is a 6px dot plus text, never a tinted pill. The dot inherits
+// `currentColor`, so one colour per state is enough.
+function statusTone(status: ServiceStatus) {
+  return statusToneClass[SERVICE_STATUS[status].tone];
 }
 
 export function ServiceDetail({ serviceId }: { serviceId: string }) {
@@ -89,17 +80,13 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const [tab, setTab] = useState<TabId>("deployments");
   const tabbarRef = useRef<HTMLElement | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [busy, setBusy] = useState(false);
-  // Delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
-  // Members are read-only for resources but may still trigger a Deployment.
-  const canDeploy = Boolean(activeMember?.role);
+  const action = useAction();
+  const busy = action.pending === "delete";
+  const autoDeployBusy = action.pending === "auto-deploy";
+  const actionError = action.error;
+  // Better Auth stores multiple roles as a comma-separated string; the
+  // capability module parses it once and names each question.
+  const { canManage, canDeploy } = capabilities(activeMember?.role);
 
   // On narrow screens the tab strip scrolls sideways; keep the selected tab in
   // view without moving the page vertically.
@@ -142,26 +129,37 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
     };
   }, [service?.id, canManage]);
 
+  async function toggleAutoDeploy(next: boolean) {
+    if (!service) return;
+    await action.run(() => setServiceAutoDeploy(service.id, next), {
+      key: "auto-deploy",
+      onSuccess: (updated) => {
+        if (panel.data) panel.setData({ ...panel.data, service: updated });
+      },
+    });
+  }
+
   async function remove(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!service) return;
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteService(service.id, confirmation);
-      router.push(`/dashboard/projects/${service.projectId}`);
-    } catch (cause) {
-      setActionError(getError(cause));
-      setBusy(false);
-    }
+    await action.run(() => deleteService(service.id, confirmation), {
+      key: "delete",
+      onSuccess: () => router.push(`/dashboard/projects/${service.projectId}`),
+    });
   }
 
   if (loading) {
     return (
       <div className="dashboard-content supabase-service-page">
-        <div className="flex items-center gap-[10px] py-[40px] px-0 text-[#71717a] text-[13px]" role="status">
-          <span className="w-[14px] h-[14px] border-2 border-[#3f3f46] border-t-[#ededf2] rounded-[50%] animate-[svc-spin_0.7s_linear_infinite]" aria-hidden="true" />
-          Loading Service...
+        <div
+          className="flex items-center gap-[10px] px-0 py-[40px] text-[13px] text-ink-muted"
+          role="status"
+        >
+          <span
+            className="h-[14px] w-[14px] animate-[svc-spin_0.7s_linear_infinite] rounded-full border-2 border-[var(--color-border)] border-t-[var(--color-accent)]"
+            aria-hidden="true"
+          />
+          Memuat Service…
         </div>
       </div>
     );
@@ -170,23 +168,31 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
   if (!service) {
     return (
       <div className="dashboard-content supabase-service-page">
-        <p className="supabase-service-breadcrumb flex items-center flex-wrap gap-[8px] mt-0 mb-[20px] mx-0 text-ink-muted text-[13px]">
-          <Link href="/dashboard/projects">Projects</Link>
+        <p className="supabase-service-breadcrumb m-0 mb-[20px] flex flex-wrap items-center gap-[8px] text-[13px] text-ink-muted">
+          <Link href="/dashboard/projects">Project</Link>
           <span aria-hidden="true">/</span>
-          <span className={breadcrumbCurrentClass}>Not found</span>
+          <span className={breadcrumbCurrentClass}>Tidak ditemukan</span>
         </p>
-        <div className="py-[48px] px-[32px] border border-[#27272a] rounded-card bg-[#0c0c0d]">
-          <h1 className="supabase-service-title m-0 text-[24px] text-left">Service not found</h1>
-          <p className="mt-[4px] mb-0 mx-0 text-ink-muted text-[14px]">
-            This Service does not exist in the active Organization.
+        <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[24px] py-[40px]">
+          <h1 className="supabase-service-title m-0 text-left text-[24px]">
+            Service tidak ditemukan
+          </h1>
+          <p className="m-0 mt-[4px] text-[14px] text-ink-muted">
+            Service ini tidak ada di Organization aktif.
           </p>
           {error || actionError ? (
-            <p className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
+            <p
+              className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
+              role="alert"
+            >
               {error || actionError}
             </p>
           ) : null}
-          <Link className="text-ink-muted hover:text-[#ededf2] inline-block mt-[16px] text-[13px] no-underline" href="/dashboard/projects">
-            ← Back to Projects
+          <Link
+            className="mt-[16px] inline-block text-[13px] text-ink-muted no-underline hover:text-ink-console"
+            href="/dashboard/projects"
+          >
+            ← Kembali ke Project
           </Link>
         </div>
       </div>
@@ -195,28 +201,31 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
 
   return (
     <div className="dashboard-content supabase-service-page">
-      <p className="supabase-service-breadcrumb flex items-center flex-wrap gap-[8px] mt-0 mb-[20px] mx-0 text-ink-muted text-[13px]">
-        <Link href="/dashboard/projects">Projects</Link>
+      <p className="supabase-service-breadcrumb m-0 mb-[20px] flex flex-wrap items-center gap-[8px] text-[13px] text-ink-muted">
+        <Link href="/dashboard/projects">Project</Link>
         <span aria-hidden="true">/</span>
         <Link href={`/dashboard/projects/${service.projectId}`}>{projectName || "Project"}</Link>
         <span aria-hidden="true">/</span>
         <span className={breadcrumbCurrentClass}>{service.name}</span>
       </p>
 
-      <header className="grid gap-[10px] min-w-0 pb-[20px]">
-        <div className="flex items-center gap-[12px] flex-wrap">
-          <h1 className="supabase-service-title m-0 text-[24px] text-left">{service.name}</h1>
-          <span className={`supabase-service-status inline-flex shrink-0 items-center gap-[7px] py-[3px] px-[10px] rounded-[999px] text-[12px] font-medium before:content-[''] before:w-[6px] before:h-[6px] before:rounded-[50%] before:bg-current is-${service.status} ${statusPillTone(service.status)}`}>
-            {serviceStatusLabel(service.status)}
+      <header className="grid min-w-0 gap-[10px] pb-[20px]">
+        <div className="flex flex-wrap items-center gap-[10px]">
+          <h1 className="supabase-service-title m-0 text-left text-[24px]">{service.name}</h1>
+          <span
+            className={`inline-flex shrink-0 items-center gap-[6px] text-[12px] font-medium is-${service.status} ${statusTone(service.status)}`}
+          >
+            <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+            {SERVICE_STATUS[service.status].label}
           </span>
         </div>
-        <div className="flex items-center flex-wrap gap-[8px_14px] min-w-0 text-ink-muted text-[13px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-[8px_14px] text-[13px] text-ink-muted">
           <a
-            className="svc-url-link inline-flex items-center gap-[6px] min-w-0 max-w-[100%] text-[13px] no-underline border-b border-b-[#3f3f46] pb-[1px] hover:border-b-ink-muted"
+            className="svc-url-link inline-flex min-w-0 max-w-[100%] items-center gap-[6px] border-b border-[var(--color-border)] pb-[1px] text-[13px] no-underline hover:border-b-ink-muted"
             href={service.url}
             target="_blank"
             rel="noreferrer"
-            title={`Open ${service.platformHostname}`}
+            title={`Buka ${service.platformHostname}`}
           >
             <span className="[overflow-wrap:anywhere]">{service.platformHostname}</span>
             <svg
@@ -236,32 +245,43 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
               />
             </svg>
           </a>
-          <span className="svc-meta-item inline-flex items-center gap-[6px] min-w-0 max-w-[100%]" title={service.repoUrl}>
-            <code className="inline-block max-w-[100%] overflow-hidden text-ellipsis whitespace-nowrap align-bottom">{repoLabel(service.repoUrl)}</code>
+          <span
+            className="svc-meta-item inline-flex min-w-0 max-w-[100%] items-center gap-[6px]"
+            title={service.repoUrl}
+          >
+            <code className="inline-block max-w-[100%] overflow-hidden text-ellipsis whitespace-nowrap align-bottom">
+              {repoLabel(service.repoUrl)}
+            </code>
             <span className="shrink-0 text-ink-muted">@{service.branch}</span>
           </span>
-          <span className="svc-meta-item inline-flex items-center gap-[6px] min-w-0 max-w-[100%] text-ink-muted">
+          <span className="svc-meta-item inline-flex min-w-0 max-w-[100%] items-center gap-[6px] text-ink-muted">
             {service.cpuLimit} vCPU · {service.memoryLimitMb} MB RAM
           </span>
         </div>
       </header>
 
       {error || actionError ? (
-        <p className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
+        <p
+          className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
+          role="alert"
+        >
           {error || actionError}
         </p>
       ) : null}
 
-      <nav className={serviceTabbarClass} aria-label="Service sections" ref={tabbarRef}>
+      <nav className={serviceTabbarClass} aria-label="Bagian Service" ref={tabbarRef}>
         {TABS.map((entry) => {
-          // Read-only Members do not get the management tabs.
-          const hidden = (entry.id === "environment" || entry.id === "settings") && !canManage;
+          // Read-only Members do not get the management tabs, and a Preview
+          // environment cannot have Previews of its own.
+          const hidden =
+            ((entry.id === "environment" || entry.id === "settings") && !canManage) ||
+            (entry.id === "previews" && service.previewOfServiceId !== null);
           if (hidden) return null;
           return (
             <button
               key={entry.id}
               type="button"
-              className={`svc-tab relative pt-[10px] pr-[14px] pb-[12px] pl-[14px] border-0 bg-transparent text-[var(--color-ink-muted)] text-[14px] font-medium whitespace-nowrap cursor-pointer [transition:color_0.15s_ease] hover:text-[#ededf2] focus-visible:outline-2 focus-visible:outline-[#fafafa] focus-visible:outline-offset-[-2px] [@media(max-width:640px)]:min-h-[44px] [@media(max-width:640px)]:px-[8px] [@media(max-width:640px)]:snap-start ${tab === entry.id ? " text-[#fafafa] after:absolute after:left-[10px] after:right-[10px] after:-bottom-px after:h-[2px] after:rounded-t-[2px] after:bg-[#fafafa] after:content-[''] [@media(max-width:640px)]:after:left-[4px] [@media(max-width:640px)]:after:right-[4px] is-active" : ""}`}
+              className={`svc-tab relative cursor-pointer whitespace-nowrap border-0 bg-transparent px-[14px] pt-[10px] pb-[12px] text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-[-2px] [@media(max-width:640px)]:min-h-[44px] [@media(max-width:640px)]:snap-start [@media(max-width:640px)]:px-[8px] ${tab === entry.id ? "text-ink after:absolute after:inset-x-[10px] after:-bottom-px after:h-[2px] after:rounded-t-[2px] after:bg-[var(--color-accent)] after:content-[''] [@media(max-width:640px)]:after:inset-x-[4px] is-active" : "text-ink-muted hover:text-ink-console"}`}
               aria-current={tab === entry.id ? "page" : undefined}
               onClick={() => setTab(entry.id)}
             >
@@ -274,6 +294,15 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
       <div className="min-w-0">
         {tab === "deployments" ? (
           <DeploymentsPanel serviceId={service.id} canDeploy={canDeploy} canManage={canManage} />
+        ) : null}
+
+        {tab === "previews" ? (
+          <PreviewsPanel
+            serviceId={service.id}
+            parentBranch={service.branch}
+            isPreview={service.previewOfServiceId !== null}
+            canManage={canManage}
+          />
         ) : null}
 
         {tab === "environment" && canManage ? (
@@ -303,9 +332,12 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
 
         {tab === "settings" && canManage ? (
           <>
-            <section className="dashboard-section mt-0 mb-[24px] mx-0 p-[20px] border border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px]" aria-labelledby="configuration-heading">
-              <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
-                <h2 id="configuration-heading">Configuration</h2>
+            <section
+              className="dashboard-section m-0 mb-[24px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
+              aria-labelledby="configuration-heading"
+            >
+              <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
+                <h2 id="configuration-heading">Konfigurasi</h2>
               </div>
               <dl className={serviceMetaClass}>
                 <div>
@@ -319,19 +351,19 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
                   <dd>{service.dockerfilePath}</dd>
                 </div>
                 <div>
-                  <dt>Container port</dt>
+                  <dt>Port container</dt>
                   <dd>{service.containerPort}</dd>
                 </div>
                 <div>
-                  <dt>Health path</dt>
-                  <dd>{service.healthPath ?? "None"}</dd>
+                  <dt>Path health check</dt>
+                  <dd>{service.healthPath ?? "Tidak ada"}</dd>
                 </div>
                 <div>
-                  <dt>Platform Subdomain</dt>
+                  <dt>Subdomain platform</dt>
                   <dd>{service.platformHostname}</dd>
                 </div>
                 <div>
-                  <dt>Resource limits</dt>
+                  <dt>Batas resource</dt>
                   <dd>
                     {service.cpuLimit} vCPU · {service.memoryLimitMb} MB RAM
                   </dd>
@@ -340,19 +372,54 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
             </section>
 
             <section
-              className="dashboard-section organization-danger-zone border mt-0 mb-[24px] mx-0 p-[20px] border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px] border-[rgba(239,68,68,0.3)]"
-              aria-labelledby="danger-heading"
+              className="dashboard-section m-0 mb-[24px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
+              aria-labelledby="auto-deploy-heading"
             >
-              <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
-                <h2 id="danger-heading">Danger zone</h2>
+              <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
+                <h2 id="auto-deploy-heading">Auto-deploy</h2>
               </div>
               <p>
-                Deleting this Service stops its container and removes its Volume, Environment
-                Variables, and Domains.
+                Memulai Deployment saat <code>{service.branch}</code> menerima commit baru. Platform
+                membaca branch head repository publik ini sekitar sekali semenit, jadi push langsung
+                memicu Deployment; repository privat tidak dapat dibaca dan tetap manual.
+                Mengaktifkannya akan men-deploy branch head saat ini pada pemeriksaan berikutnya.
               </p>
-              <form className="organization-settings-form [@media(max-width:760px)]:flex-col grid gap-[14px] mt-0 mb-[16px] mx-0 p-[16px] border border-[#27272a] rounded-card bg-[#111113] last:mb-[0]" onSubmit={remove}>
+              <label className="flex items-start gap-[10px] text-[13px] text-ink-console">
+                <input
+                  type="checkbox"
+                  checked={service.autoDeploy}
+                  disabled={autoDeployBusy}
+                  onChange={(event) => toggleAutoDeploy(event.target.checked)}
+                  className="mt-[2px] h-[14px] w-[14px] accent-[var(--color-accent)]"
+                />
+                <span>
+                  <strong className="font-medium text-ink">Deploy saat push</strong>
+                  <span className="block text-[12px] text-ink-muted">
+                    {autoDeployBusy ? "Menyimpan…" : `Memantau ${service.branch}`}
+                  </span>
+                </span>
+              </label>
+            </section>
+
+            <ConfigManifestPanel serviceId={service.id} />
+
+            <section
+              className="dashboard-section organization-danger-zone m-0 mb-[24px] rounded-card border border-[rgba(239,95,107,0.28)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
+              aria-labelledby="danger-heading"
+            >
+              <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
+                <h2 id="danger-heading">Area berbahaya</h2>
+              </div>
+              <p>
+                Menghapus Service ini menghentikan container-nya dan menghapus Volume, Environment
+                Variable, serta Domain-nya.
+              </p>
+              <form
+                className="organization-settings-form m-0 mb-[16px] grid gap-[14px] rounded-card border border-[var(--color-border)] bg-[var(--color-console)] p-[16px] last:mb-0 [@media(max-width:760px)]:flex-col"
+                onSubmit={remove}
+              >
                 <label>
-                  Type <strong>{service.name}</strong> to confirm
+                  Ketik <strong>{service.name}</strong> untuk konfirmasi
                   <input
                     value={confirmation}
                     onChange={(event) => setConfirmation(event.target.value)}
@@ -365,7 +432,7 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
                   type="submit"
                   disabled={busy || confirmation !== service.name}
                 >
-                  {busy ? "Deleting..." : "Delete Service"}
+                  {busy ? "Menghapus…" : "Hapus Service"}
                 </button>
               </form>
             </section>

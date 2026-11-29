@@ -1,11 +1,9 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import {
   createEnvironmentVariable,
   listEnvironmentVariables,
 } from "@/lib/platform/environment-variables";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 
 /**
  * Lists a Service's Environment Variables. Every role may see the keys, but the
@@ -16,7 +14,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/environment-variables">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { serviceId } = await context.params;
     return apiData(await listEnvironmentVariables(actor.organizationId, serviceId));
   });
@@ -38,26 +36,16 @@ export async function POST(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
     const created = await createEnvironmentVariable({
       organizationId: actor.organizationId,
       serviceId,
+      actorUserId: actor.userId,
       key: input.key,
       value: input.value,
     });
 
-    await recordAudit(
-      "environment_variable.created",
-      actor.organizationId,
-      actor.userId,
-      undefined,
-      { serviceId, variableId: created.id, key: created.key },
-    );
-
     return apiData(created, 201);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }

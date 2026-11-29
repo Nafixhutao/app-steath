@@ -5,20 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
-import { createProjectButtonClass } from "@/components/ui-classes";
+import { createProjectButtonClass, secondaryButtonClass } from "@/components/ui-classes";
 
-export const invitationDeclineButtonClass = [
-  "focus-visible:outline-2 focus-visible:outline-[var(--color-violet)]",
-  "focus-visible:outline-offset-[2px] bg-[#1a181e] hover:bg-[#242129] min-h-[36px] py-0",
-  "px-[12px] border border-[#403c45] rounded-[7px] text-[#e8e5ed] [font:inherit] text-[12px]!",
-  "cursor-pointer hover:border-[#696370] disabled:cursor-not-allowed disabled:opacity-[0.55]",
-  "[transition:background_160ms_ease,border-color_160ms_ease,color_160ms_ease,transform_120ms_ease,box-shadow_160ms_ease,filter_160ms_ease]",
-  "active:translate-y-[1] active:scale-[0.99]",
-].join(" ");
+export const invitationDeclineButtonClass = secondaryButtonClass;
 
 export function InvitationPanel({ invitationId }: { invitationId: string }) {
   const router = useRouter();
-  const [status, setStatus] = useState("Checking invitation...");
+  const [status, setStatus] = useState("Memeriksa undangan…");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -28,11 +21,13 @@ export function InvitationPanel({ invitationId }: { invitationId: string }) {
     void authClient.organization.getInvitation({ query: { id: invitationId } }).then((result) => {
       if (cancelled) return;
       if (result.error || !result.data) {
-        setError(result.error?.message ?? "This invitation is invalid or expired.");
+        setError(result.error?.message ?? "Undangan ini tidak valid atau sudah kedaluwarsa.");
         setStatus("");
         return;
       }
-      setStatus(`You are invited to join ${result.data.organizationName} as ${result.data.role}.`);
+      setStatus(
+        `Anda diundang bergabung ke ${result.data.organizationName} sebagai ${result.data.role}.`,
+      );
       setReady(true);
     });
     return () => {
@@ -46,7 +41,7 @@ export function InvitationPanel({ invitationId }: { invitationId: string }) {
     const result = await authClient.organization.acceptInvitation({ invitationId });
     setBusy(false);
     if (result.error) {
-      setError(result.error.message ?? "Could not accept this invitation.");
+      setError(result.error.message ?? "Gagal menerima undangan. Coba lagi.");
       return;
     }
     router.replace("/dashboard");
@@ -58,33 +53,36 @@ export function InvitationPanel({ invitationId }: { invitationId: string }) {
     const result = await authClient.organization.rejectInvitation({ invitationId });
     setBusy(false);
     if (result.error) {
-      setError(result.error.message ?? "Could not decline this invitation.");
+      setError(result.error.message ?? "Gagal menolak undangan. Coba lagi.");
       return;
     }
-    setStatus("Invitation declined.");
+    setStatus("Undangan ditolak.");
     setReady(false);
   }
 
   return (
-    <main className="invitation-page grid place-items-center min-h-[100dvh] p-[24px] bg-console text-ink-console">
-      <section className="invitation-panel w-[min(100%,440px)] p-[28px] border border-[#322f37] rounded-card-lg bg-[#19171c]">
-        <p className="auth-eyebrow">Organization invitation</p>
-        <h1>Join an Organization</h1>
-        {status ? <p className="text-[#aaa5b0] text-[14px] leading-[1.6]">{status}</p> : null}
+    <main className="invitation-page grid min-h-[100dvh] place-items-center bg-console p-[24px] text-ink-console">
+      <section className="invitation-panel w-[min(100%,440px)] rounded-card-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-[28px]">
+        <p className="m-0 mb-[6px] text-[12px] text-ink-muted">Undangan Organization</p>
+        <h1 className="mb-[10px]">Bergabung ke Organization</h1>
+        {status ? <p className="m-0 text-[13.5px] leading-[1.6] text-ink-muted">{status}</p> : null}
         {error ? (
-          <p className="dashboard-alert py-[12px] px-[14px] border border-[#8f3d48] rounded-card bg-[#321a20] text-[#ffb9c2] text-[13px]" role="alert">
+          <p
+            className="mt-[12px] rounded-card border border-[#8f3d48] bg-[#2a171b] px-[14px] py-[12px] text-[13px] leading-[1.5] text-[#ffb9c2]"
+            role="alert"
+          >
             {error}
           </p>
         ) : null}
         {ready ? (
-          <div className="flex gap-[10px] mt-[20px]">
+          <div className="mt-[20px] flex gap-[8px]">
             <button
               className={createProjectButtonClass}
               type="button"
               disabled={busy}
               onClick={() => void accept()}
             >
-              {busy ? "Please wait..." : "Accept invitation"}
+              {busy ? "Memproses…" : "Terima undangan"}
             </button>
             <button
               className={invitationDeclineButtonClass}
@@ -92,12 +90,12 @@ export function InvitationPanel({ invitationId }: { invitationId: string }) {
               disabled={busy}
               onClick={() => void decline()}
             >
-              Decline
+              Tolak
             </button>
           </div>
         ) : null}
-        <p className="text-[#aaa5b0] text-[14px] leading-[1.6]">
-          <Link href="/dashboard">Back to dashboard</Link>
+        <p className="mb-0 mt-[20px] text-[13px] leading-[1.6] text-ink-muted">
+          <Link href="/dashboard">Kembali ke dashboard</Link>
         </p>
       </section>
     </main>

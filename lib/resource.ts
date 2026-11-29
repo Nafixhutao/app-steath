@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage } from "./error-message";
 
 /**
  * The one state machine behind every dashboard and admin panel: data arrives
@@ -13,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Flattens any thrown value to the message a panel renders. */
 export function getError(error: unknown): string {
-  return error instanceof Error ? error.message : "The request could not be completed.";
+  return errorMessage(error);
 }
 
 export type Resource<T> = {

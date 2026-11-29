@@ -1,13 +1,10 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import {
   addServiceCustomDomain,
   deleteServiceCustomDomain,
   getServiceCustomDomain,
 } from "@/lib/platform/custom-domains";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
-import { getService } from "@/lib/platform/services";
 
 /**
  * Reads the Service's Custom Domain. Every role may see the hostname and the DNS
@@ -17,7 +14,7 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/custom-domain">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { serviceId } = await context.params;
     return apiData(await getServiceCustomDomain(actor.organizationId, serviceId));
   });
@@ -38,27 +35,17 @@ export async function POST(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
-    const service = await getService(actor.organizationId, serviceId);
     const domain = await addServiceCustomDomain({
       organizationId: actor.organizationId,
       serviceId,
+      actorUserId: actor.userId,
       hostname: input.hostname,
     });
 
-    await recordAudit("custom_domain.created", actor.organizationId, actor.userId, undefined, {
-      projectId: service.projectId,
-      serviceId,
-      domainId: domain.id,
-      hostname: domain.hostname,
-    });
-
     return apiData(domain);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }
 
 /**
@@ -70,19 +57,12 @@ export async function DELETE(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/custom-domain">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { serviceId } = await context.params;
-    const service = await getService(actor.organizationId, serviceId);
     const removed = await deleteServiceCustomDomain({
       organizationId: actor.organizationId,
       serviceId,
-    });
-
-    await recordAudit("custom_domain.deleted", actor.organizationId, actor.userId, undefined, {
-      projectId: service.projectId,
-      serviceId,
-      domainId: removed.id,
-      hostname: removed.hostname,
+      actorUserId: actor.userId,
     });
 
     return apiData(removed);

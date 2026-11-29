@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Perintah
 
-- `npm run ci` — gerbang CI yang sebenarnya: `next typegen` → `typecheck` → `test:all`. Pakai ini sebelum push; `npm run lint` dan `npm run format:check` tidak dijalankan CI, jadi panggil sendiri.
+- `npm run ci` — gerbang CI yang sebenarnya: `next typegen` → `typecheck` → `format:check` → `test:all`. Pakai ini sebelum push; `npm run lint` tetap tidak dijalankan CI, jadi panggil sendiri.
 - `npm test` — Vitest untuk `tests/**` dan `worker/**`, serial (`fileParallelism: false`). Butuh PostgreSQL hidup; `tests/helpers/database.ts` membuat database `stealth_hosting_test` sendiri (override lewat `TEST_DATABASE_URL`). Redis hanya dipakai `tests/platform/redis.test.ts`.
 - `npm run test:go` — tes Node Agent; memakai engine Docker sungguhan sehingga `docker version` harus berhasil. Tes build melewati dirinya sendiri bila Docker mati.
 - `npm run contract:generate` setelah mengubah `contracts/agent.openapi.yaml`. Keluarannya `contracts/generated/agent.d.ts` dan `agent/internal/api/generated.gen.go`; jangan diedit tangan, dan commit hasil generate (CI gagal pada drift).
@@ -41,7 +41,7 @@ sg docker -c "docker compose -f docker-compose.production.yml up -d --build cont
 
 ## Konvensi yang mudah dilanggar
 
-- `features/admin/**` adalah salinan verbatim stealth-forge: **jangan diedit** (ADR-0008). Adaptasi hanya di `app/admin/**` lewat import, `className`, atau komposisi; perbedaan yang tak bisa diselesaikan dari call site adalah keputusan produk baru.
+- `features/admin/**` adalah salinan stealth-forge: jangan ubah perilaku, markup, atau token; satu-satunya perubahan lokal yang diizinkan adalah format Prettier (ADR-0008). Adaptasi hanya di `app/admin/**` lewat import, `className`, atau komposisi; perbedaan yang tak bisa diselesaikan dari call site adalah keputusan produk baru.
 - Override palet halaman auth ada di blok akhir `app/globals.css` dan seluruhnya di-scope `.auth-page`; console user dan panel admin tidak boleh ikut berubah. Token dan komentar di blok itu merujuk design system Cloudflare, bukan nilai acak.
 - `features/admin` dan console memakai token warnanya sendiri; jangan menaikkan selector auth ke level global.
 
@@ -71,6 +71,17 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs under `docs/adr/`. See `
 - Repo ini belum memakai paket `ai`. Jangan pasang kecuali ada fitur AI yang benar-benar diminta.
 - Begitu menyentuh AI (`generateText`, `streamText`, `useChat`, tool calling, embedding, agent), muat skill `ai-sdk` lebih dulu dan verifikasi tiap API ke `node_modules/ai/docs/` + `node_modules/ai/src/`. Jangan menulis dari ingatan: API dan model ID sering berubah antar versi.
 - Upgrade SDK 6 → 7 pakai skill `migrate-ai-sdk-v6-to-v7`, bukan tebakan.
+
+## Pedoman perilaku
+
+Empat prinsip ini berlaku untuk semua perubahan kode:
+
+1. **Pikirkan sebelum menulis kode.** Nyatakan asumsi, tanyakan kalau ambigu, sebutkan tradeoff. Jangan memilih tafsir secara diam-diam.
+2. **Sederhana dulu.** Kode minimum yang menyelesaikan masalah. Tidak ada abstraksi untuk satu pemakaian atau konfigurasi yang tidak diminta.
+3. **Perubahan bedah.** Sentuh hanya yang perlu. Jangan merapikan kode di sekitar atau merefaktor yang tidak rusak. Setiap baris perubahan harus bisa dilacak ke permintaan.
+4. **Eksekusi berbasis tujuan.** Ubah tugas jadi kriteria sukses yang bisa diverifikasi, lalu loop sampai lulus.
+
+Teks lengkap ada di `CLAUDE.md` dan `.agents/skills/karpathy-guidelines/SKILL.md`; aturan Cursor ada di `.cursor/rules/karpathy-guidelines.mdc` dengan `alwaysApply: true`.
 
 ## Pull Request
 

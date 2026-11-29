@@ -114,7 +114,8 @@ export function startPhpMyAdminSession(
   );
 }
 
-export function listOrganizationDatabases(): Promise<OrganizationDatabaseSummary[]> {  return request<OrganizationDatabaseSummary[]>("/api/databases");
+export function listOrganizationDatabases(): Promise<OrganizationDatabaseSummary[]> {
+  return request<OrganizationDatabaseSummary[]>("/api/databases");
 }
 
 export function getProjectDatabaseProxy(projectId: string): Promise<DatabaseProxySummary> {
@@ -140,21 +141,10 @@ export function disableProjectDatabaseProxy(projectId: string): Promise<Database
   );
 }
 
-const STATUS_LABELS: Record<DatabaseStatus, string> = {
-  provisioning: "Provisioning",
-  running: "Running",
-  stopped: "Stopped",
-  failed: "Failed",
-};
-
 const ENGINE_LABELS: Record<DatabaseEngine, string> = {
   postgres: "PostgreSQL",
   mysql: "MySQL",
 };
-
-export function databaseStatusLabel(status: DatabaseStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
 
 /** The engine name the dashboard shows, e.g. `MySQL 8`. */
 export function databaseEngineLabel(engine: DatabaseEngine, version: string): string {

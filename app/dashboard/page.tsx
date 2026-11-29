@@ -18,8 +18,8 @@ export default function DashboardPage() {
   }, [isPending, organization, router]);
 
   return (
-    <div className="flex items-center justify-center min-h-[50vh]">
-      <p className="text-zinc-500 text-sm">Redirecting to projects...</p>
+    <div className="flex min-h-[50vh] items-center justify-center" role="status">
+      <p className="text-[13px] text-ink-muted">Membuka Project…</p>
     </div>
   );
 }

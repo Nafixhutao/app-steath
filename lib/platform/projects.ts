@@ -2,6 +2,7 @@ import { pool } from "./db.ts";
 import { ApiError } from "./api-error.ts";
 import { assertQuota } from "@/lib/platform/quota";
 import { MAX_SLUG_LENGTH, slugify } from "@/lib/slug";
+import { recordAudit } from "./audit.ts";
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_NAME_LENGTH = 80;
@@ -93,7 +94,8 @@ function summarize(row: ProjectRow): ProjectSummary {
 }
 
 const PROJECT_SELECT = `SELECT p."id", p."name", p."slug", p."createdAt", p."updatedAt",
-  (SELECT count(*) FROM "service" s WHERE s."projectId" = p."id") AS "serviceCount",
+  (SELECT count(*) FROM "service" s
+   WHERE s."projectId" = p."id" AND s."previewOfServiceId" IS NULL) AS "serviceCount",
   (SELECT count(*) FROM "database" d WHERE d."projectId" = p."id") AS "databaseCount",
   (SELECT d."engine" FROM "database" d WHERE d."projectId" = p."id" LIMIT 1) AS "databaseEngine"
   FROM "project" p`;
@@ -126,6 +128,7 @@ export async function getProject(
 
 export async function createProject(input: {
   organizationId: string;
+  actorUserId: string;
   name: unknown;
   slug: unknown;
 }): Promise<ProjectSummary> {
@@ -164,7 +167,15 @@ export async function createProject(input: {
     );
 
     await client.query("COMMIT");
-    return summarize(inserted.rows[0]);
+
+    const project = summarize(inserted.rows[0]);
+    await recordAudit("project.created", input.organizationId, input.actorUserId, undefined, {
+      projectId: project.id,
+      name: project.name,
+      slug: project.slug,
+    });
+
+    return project;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -176,6 +187,7 @@ export async function createProject(input: {
 export async function updateProject(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
   name?: unknown;
   slug?: unknown;
 }): Promise<ProjectSummary> {
@@ -201,7 +213,8 @@ export async function updateProject(input: {
     `UPDATE "project" SET "name" = $1, "slug" = $2
      WHERE "organizationId" = $3 AND "id" = $4
      RETURNING "id", "name", "slug",
-       (SELECT count(*) FROM "service" s WHERE s."projectId" = "project"."id") AS "serviceCount",
+       (SELECT count(*) FROM "service" s
+        WHERE s."projectId" = "project"."id" AND s."previewOfServiceId" IS NULL) AS "serviceCount",
        (SELECT count(*) FROM "database" d WHERE d."projectId" = "project"."id") AS "databaseCount",
        "createdAt", "updatedAt"`,
     [name, slug, input.organizationId, input.projectId],
@@ -211,7 +224,14 @@ export async function updateProject(input: {
     throw new ApiError(404, "project_not_found", "Project not found.");
   }
 
-  return summarize(result.rows[0]);
+  const project = summarize(result.rows[0]);
+  await recordAudit("project.updated", input.organizationId, input.actorUserId, undefined, {
+    projectId: project.id,
+    name: project.name,
+    slug: project.slug,
+  });
+
+  return project;
 }
 
 /**
@@ -221,6 +241,7 @@ export async function updateProject(input: {
 export async function deleteProject(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
   confirmation: unknown;
 }): Promise<{ id: string; name: string; slug: string }> {
   if (typeof input.confirmation !== "string" || !input.confirmation.trim()) {
@@ -240,6 +261,12 @@ export async function deleteProject(input: {
     input.organizationId,
     input.projectId,
   ]);
+
+  await recordAudit("project.deleted", input.organizationId, input.actorUserId, undefined, {
+    projectId: current.id,
+    name: current.name,
+    slug: current.slug,
+  });
 
   return { id: current.id, name: current.name, slug: current.slug };
 }

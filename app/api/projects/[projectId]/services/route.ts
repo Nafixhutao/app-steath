@@ -1,14 +1,12 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 import { createService, listServices } from "@/lib/platform/services";
 
 export async function GET(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/services">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { projectId } = await context.params;
     return apiData(await listServices(actor.organizationId, projectId));
   });
@@ -32,12 +30,12 @@ export async function POST(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { projectId } = await context.params;
     const service = await createService({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
       name: input.name,
       repoUrl: input.repoUrl,
       branch: input.branch,
@@ -46,16 +44,6 @@ export async function POST(
       healthPath: input.healthPath,
     });
 
-    await recordAudit("service.created", actor.organizationId, actor.userId, undefined, {
-      projectId: service.projectId,
-      serviceId: service.id,
-      name: service.name,
-      slug: service.slug,
-      platformHostname: service.platformHostname,
-    });
-
     return apiData(service, 201);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }

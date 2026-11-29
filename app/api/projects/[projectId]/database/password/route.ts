@@ -1,5 +1,4 @@
 import { apiData, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
 import { revealProjectDatabasePassword } from "@/lib/platform/databases";
 
 /**
@@ -14,20 +13,13 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/database/password">,
 ) {
-  return withOrg(request, ["owner", "admin"], async (actor) => {
+  return withOrg(request, "manage", async (actor) => {
     const { projectId } = await context.params;
     const revealed = await revealProjectDatabasePassword({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
     });
-
-    await recordAudit(
-      "database.password_revealed",
-      actor.organizationId,
-      actor.userId,
-      undefined,
-      { projectId },
-    );
 
     return apiData(revealed);
   });

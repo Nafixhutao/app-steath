@@ -23,11 +23,6 @@ export type RequestOptions = {
   cache?: RequestCache;
 };
 
-/** Flattens any thrown value to the message a panel renders. */
-export function transportError(error: unknown): string {
-  return error instanceof Error ? error.message : "The request could not be completed.";
-}
-
 /**
  * Performs one request against the console API and unwraps its envelope.
  * A non-2xx answer throws the API's own message, so callers render what the

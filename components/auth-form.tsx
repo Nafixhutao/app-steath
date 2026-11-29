@@ -10,12 +10,12 @@ import { safeReturnTo } from "@/lib/return-to";
 import { passwordToggleClass, skipLinkClass } from "@/components/ui-classes";
 
 export const authProviderButtonClass = [
-  "secondary-button text-[13.5px] font-medium focus-visible:outline-2",
-  "focus-visible:outline-[#4693ff] focus-visible:outline-offset-[2px] flex h-[40px]",
-  "items-center justify-center gap-[8px] border border-[#2c2c2c] rounded-card bg-[#0a0a0a]",
-  "text-[#d9d9d9] cursor-pointer hover:border-[#424242] hover:bg-[#191919]",
-  "disabled:cursor-not-allowed disabled:border-[#191919] disabled:bg-[#0a0a0a]",
-  "disabled:text-[#5a5a5a] active:translate-y-[1px] active:scale-[0.99]",
+  "secondary-button text-[13px] font-medium focus-visible:outline-2",
+  "focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-[2px] flex h-[40px]",
+  "items-center justify-center gap-[8px] border border-[var(--color-border)] rounded-control bg-[var(--color-surface)]",
+  "text-ink-console cursor-pointer hover:border-[#3e443e] hover:bg-[var(--color-surface-raised)]",
+  "disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-surface)]",
+  "disabled:text-ink-muted active:scale-[0.99]",
 ].join(" ");
 
 export type AuthFormMode = "signin" | "signup";
@@ -24,7 +24,7 @@ export type AuthFormMode = "signin" | "signup";
  * `app/globals.css` because the unlayered `button, input { font: inherit }`
  * reset outranks every utility. */
 export const authSubmitClass =
-  "submit-button flex w-full h-10 min-h-0 items-center justify-center gap-2 px-4 py-0 mt-1 border-0 rounded-card bg-[#619eff] [background-image:linear-gradient(180deg,#3c87ff_0%,#056dff_100%)] [box-shadow:inset_0_1px_0_0_#619eff,0_0_0_1px_#045ede,0_1px_2px_rgb(0_0_0_/_5%)] text-ink cursor-pointer select-none hover:[background-image:linear-gradient(180deg,#619eff_0%,#056dff_100%)] hover:text-ink hover:[filter:none] active:[background-image:linear-gradient(180deg,#619eff_0%,#056dff_100%)] disabled:bg-[#619eff] disabled:[background-image:none] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#4693ff] focus-visible:outline-offset-2 active:translate-y-[1px] active:scale-[0.99]";
+  "submit-button flex w-full h-10 min-h-0 items-center justify-center gap-2 px-4 py-0 mt-1 border-0 rounded-control bg-[var(--color-accent)] text-[#07130d] cursor-pointer select-none hover:bg-[var(--color-accent-hover)] active:bg-[var(--color-accent-hover)] disabled:bg-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 active:scale-[0.99]";
 
 function GoogleMark() {
   return (
@@ -51,7 +51,11 @@ function GoogleMark() {
 
 function GitHubMark() {
   return (
-    <svg viewBox="0 0 24 24" className="flex-none w-[16px] h-[16px] github-mark fill-[#eaeaea]" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="flex-none w-[16px] h-[16px] github-mark fill-[#eaeaea]"
+      aria-hidden="true"
+    >
       <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.05.77 2.12 0 1.53-.01 2.76-.01 3.14 0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
     </svg>
   );
@@ -59,7 +63,11 @@ function GitHubMark() {
 
 function LockMark() {
   return (
-    <svg viewBox="0 0 24 24" className="small-icon w-[14px] h-[14px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="small-icon w-[14px] h-[14px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]"
+      aria-hidden="true"
+    >
       <rect x="4" y="10" width="16" height="11" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
     </svg>
@@ -68,7 +76,11 @@ function LockMark() {
 
 export function EyeMark({ hidden = false }: { hidden?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="small-icon w-[14px] h-[14px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="small-icon w-[14px] h-[14px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]"
+      aria-hidden="true"
+    >
       {hidden ? (
         <>
           <path d="m3 3 18 18" />
@@ -87,7 +99,11 @@ export function EyeMark({ hidden = false }: { hidden?: boolean }) {
 
 function CheckMark() {
   return (
-    <svg viewBox="0 0 24 24" className="check-icon w-[13px] h-[13px] fill-none [stroke:#0a0a0a] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:3]" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="check-icon w-[13px] h-[13px] fill-none [stroke:#07130d] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:3]"
+      aria-hidden="true"
+    >
       <path d="m5 12 4 4L19 6" />
     </svg>
   );
@@ -98,7 +114,7 @@ function CheckMark() {
  * has its own URL, title, and field set instead of one toggle at the root.
  * The social buttons reflect what the instance actually has credentials for:
  * configured providers are live and redirect through better-auth, unconfigured
- * ones keep the honest "Coming soon" disabled state.
+ * ones keep the honest "Segera hadir" disabled state.
  */
 export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
   const router = useRouter();
@@ -124,7 +140,7 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
         if (!cancelled && payload?.data?.providers) setSocialProviders(payload.data.providers);
       })
       .catch(() => {
-        // Unknown stays "Coming soon": the honest default.
+        // Unknown stays "Segera hadir": the honest default.
       });
     return () => {
       cancelled = true;
@@ -132,6 +148,7 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
   }, []);
 
   async function socialSignIn(provider: "google" | "github") {
+    const providerName = provider === "github" ? "GitHub" : "Google";
     setSocialBusy(provider);
     const returnTo =
       safeReturnTo(new URLSearchParams(window.location.search).get("returnTo")) ??
@@ -143,12 +160,12 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
         errorCallbackURL: "/login",
       });
       if (result?.error) {
-        setNotice(result.error.message || `Could not start sign in with ${provider}.`);
+        setNotice(result.error.message || `Gagal memulai masuk dengan ${providerName}. Coba lagi.`);
         setSocialBusy(null);
       }
       // No error means better-auth redirects the browser to the provider.
     } catch {
-      setNotice(`Could not start sign in with ${provider}.`);
+      setNotice(`Gagal memulai masuk dengan ${providerName}. Coba lagi.`);
       setSocialBusy(null);
     }
   }
@@ -160,12 +177,12 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
     const returnTo = safeReturnTo(requestedReturnTo) ?? "/dashboard/organizations";
 
     if (!email || !password) {
-      setNotice("Enter your email and password to continue.");
+      setNotice("Isi email dan kata sandi untuk melanjutkan.");
       return;
     }
 
     if (isSignUp && !username) {
-      setNotice("Username is required for sign up.");
+      setNotice("Nama pengguna wajib diisi untuk mendaftar.");
       return;
     }
 
@@ -183,9 +200,9 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
         });
 
         if (result.error) {
-          setNotice(result.error.message || "Sign up failed. Please try again.");
+          setNotice(result.error.message || "Gagal mendaftar. Coba lagi.");
         } else {
-          setNotice("Signed up! Redirecting to organizations...");
+          setNotice("Pendaftaran berhasil. Mengalihkan ke Organization…");
           router.push(returnTo);
         }
       } else {
@@ -197,36 +214,43 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
         });
 
         if (result.error) {
-          setNotice(result.error.message || "Invalid credentials. Please try again.");
+          setNotice(result.error.message || "Gagal masuk. Coba lagi.");
         } else {
-          setNotice("Signed in successfully! Redirecting...");
+          setNotice("Berhasil masuk. Mengalihkan…");
           router.push(returnTo);
         }
       }
     } catch (error) {
       console.error("Auth error:", error);
-      setNotice("An error occurred. Please try again.");
+      setNotice("Gagal memproses permintaan. Coba lagi.");
     } finally {
       setIsLoading(false);
     }
   }
 
   return (
-    <main className="auth-page [@media(max-width:480px)]:pt-[40px] [@media(max-width:480px)]:pb-[40px] min-h-[100dvh] flex flex-col items-center py-[56px] px-[16px] bg-[#0a0a0a] text-[#d9d9d9]">
+    <main className="auth-page flex min-h-[100dvh] flex-col items-center bg-console px-[16px] py-[56px] text-ink-console [@media(max-width:480px)]:pb-[40px] [@media(max-width:480px)]:pt-[40px]">
       <a className={skipLinkClass} href="#login-content">
-        Skip to content
+        Lewati ke konten
       </a>
 
       <div id="login-content" className="login-content w-[min(100%,364px)] m-auto">
         <div className="brand-mark flex justify-center h-[56px] w-[56px] mt-0 mb-[24px] mx-auto">
-          <Image src="/stealth-cat.png" alt="Stealth" width={56} height={56} priority className="w-[56px] h-[56px] object-contain" />
+          <Image
+            src="/stealth-cat.png"
+            alt="Stealth"
+            width={56}
+            height={56}
+            priority
+            className="w-[56px] h-[56px] object-contain"
+          />
         </div>
 
-        <h1 className="text-center">{isSignUp ? "Sign up" : "Sign in to Stealth"}</h1>
+        <h1 className="text-center">{isSignUp ? "Daftar" : "Masuk ke Stealth"}</h1>
 
         {/* Google, GitHub, dan SSO tinggal hidup setelah admin menyimpan
             kredensialnya di panel Settings: tombol yang terkonfigurasi
-            mengalihkan lewat better-auth, yang belum tetap "Coming soon"
+            mengalihkan lewat better-auth, yang belum tetap "Segera hadir"
             supaya tidak ada kontrol setengah jalan. */}
         <div className="grid grid-cols-2 gap-[10px] mt-[24px]">
           <button
@@ -237,7 +261,9 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
           >
             <GoogleMark />
             Google
-            {!socialProviders?.google ? <span className="provider-soon text-[10px] font-medium text-[#909090] tracking-[0.02em]">Coming soon</span> : null}
+            {!socialProviders?.google ? (
+              <span className="provider-soon text-[11px] text-ink-muted">Segera hadir</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -247,30 +273,43 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
           >
             <GitHubMark />
             GitHub
-            {!socialProviders?.github ? <span className="provider-soon text-[10px] font-medium text-[#909090] tracking-[0.02em]">Coming soon</span> : null}
+            {!socialProviders?.github ? (
+              <span className="provider-soon text-[11px] text-ink-muted">Segera hadir</span>
+            ) : null}
           </button>
         </div>
 
         <button type="button" className={`${authProviderButtonClass} w-full mt-[10px]`} disabled>
           <LockMark />
-          Continue with SSO
-          <span className="provider-soon text-[10px] font-medium text-[#909090] tracking-[0.02em]">Coming soon</span>
+          Lanjutkan dengan SSO
+          <span className="provider-soon text-[11px] text-ink-muted">Segera hadir</span>
         </button>
 
-        <p className={notice ? "mt-3 py-2 px-3 border border-[#904506] rounded-card bg-[#2a1502] text-[#f79847] text-[12.5px] leading-4" : "sr-only"} role="status" aria-live="polite">
+        <p
+          className={
+            notice
+              ? "mt-3 rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-[12.5px] leading-[1.5] text-ink-console"
+              : "sr-only"
+          }
+          role="status"
+          aria-live="polite"
+        >
           {notice}
         </p>
 
-        <div className="divider flex items-center gap-[12px] my-[20px] mx-0 text-[#999999] text-[11px] font-medium tracking-[0.08em]" aria-hidden="true">
-          <span className="h-[1px] flex-1 bg-[#2c2c2c]" />
-          OR
-          <span className="h-[1px] flex-1 bg-[#2c2c2c]" />
+        <div
+          className="divider my-[20px] mx-0 flex items-center gap-[12px] text-[12px] text-ink-muted"
+          aria-hidden="true"
+        >
+          <span className="h-px flex-1 bg-[var(--color-border)]" />
+          atau
+          <span className="h-px flex-1 bg-[var(--color-border)]" />
         </div>
 
         <form className="auth-fields grid gap-[18px]" onSubmit={handleSubmit} noValidate>
           {isSignUp && (
             <div className="auth-field grid gap-[7px]">
-              <label htmlFor="username">Username</label>
+              <label htmlFor="username">Nama pengguna</label>
               <input
                 id="username"
                 type="text"
@@ -297,7 +336,7 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
           </div>
 
           <div className="auth-field grid gap-[7px]">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">Kata sandi</label>
             <div className="password-wrap relative">
               <input
                 id="password"
@@ -312,7 +351,7 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
                 type="button"
                 className={passwordToggleClass}
                 onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
                 aria-pressed={showPassword}
                 disabled={isLoading}
               >
@@ -330,25 +369,28 @@ export function AuthForm({ initialMode }: { initialMode: AuthFormMode }) {
                 onChange={(event) => setRememberEmail(event.target.checked)}
                 disabled={isLoading}
               />
-              <span className="checkbox-mark flex w-[18px] h-[18px] flex-none items-center justify-center border-2 border-[#82b6ff] rounded-[5px] bg-[#82b6ff]" aria-hidden="true">
+              <span
+                className="checkbox-mark flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[5px] border border-[var(--color-accent)] bg-[var(--color-accent)]"
+                aria-hidden="true"
+              >
                 {rememberEmail ? <CheckMark /> : null}
               </span>
-              Keep me signed in on this device
+              Ingat saya di perangkat ini
             </label>
           )}
 
           <button type="submit" className={authSubmitClass} disabled={isLoading}>
-            {isLoading ? "Please wait..." : isSignUp ? "Sign up" : "Sign in"}
+            {isLoading ? "Memproses…" : isSignUp ? "Daftar" : "Masuk"}
           </button>
         </form>
 
-        <p className="support-copy mt-[20px] mb-0 mx-0 text-[#999999] text-[13.5px] leading-[20px] text-center">
-          {isSignUp ? "Already signed up?" : "New to Stealth?"}{" "}
-          <Link href={isSignUp ? "/login" : "/signup"}>{isSignUp ? "Sign in" : "Sign up"}</Link>
+        <p className="support-copy mx-0 mb-0 mt-[20px] text-center text-[13px] leading-[20px] text-ink-muted">
+          {isSignUp ? "Sudah punya akun?" : "Baru di Stealth?"}{" "}
+          <Link href={isSignUp ? "/login" : "/signup"}>{isSignUp ? "Masuk" : "Daftar"}</Link>
         </p>
         {!isSignUp && (
-          <p className="support-copy mt-1 mb-0 mx-0 text-[#999999] text-[13.5px] leading-[20px] text-center">
-            Forgot your password? <Link href="/forgot-password">Reset it</Link>
+          <p className="support-copy mx-0 mb-0 mt-1 text-center text-[13px] leading-[20px] text-ink-muted">
+            Lupa kata sandi? <Link href="/forgot-password">Atur ulang</Link>
           </p>
         )}
       </div>

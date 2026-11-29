@@ -29,6 +29,9 @@ x-app: &app
     # download, so both mount the same Volume. Without it the fallback would use
     # `$PWD/backups`, which the runtime user cannot create.
     BACKUP_LOCAL_DIR: /app/backups
+    # Kept under each container's mem_limit so V8 collects instead of letting
+    # the kernel OOM-kill the process. Both processes idle around 70-110 MB.
+    NODE_OPTIONS: --max-old-space-size=384
   restart: unless-stopped
 
 services:
@@ -54,7 +57,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    command:
+      ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -73,6 +77,9 @@ services:
 
   control-plane:
     <<: *app
+    # The Node runtime idles around 110 MB, so 768 MB is far above the working
+    # set while still bounding a leak.
+    mem_limit: 768m
     volumes:
       - backups_data:/app/backups
     depends_on:
@@ -92,6 +99,9 @@ services:
   worker:
     <<: *app
     command: ["node", "worker/index.mts"]
+    # The worker idles around 70 MB; 512 MB leaves room for a Build's log
+    # streaming and one git process without starving the box.
+    mem_limit: 512m
     volumes:
       - backups_data:/app/backups
     depends_on:

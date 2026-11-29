@@ -7,6 +7,7 @@ import { assertQuota } from "./quota.ts";
 import { requireProject } from "./ownership.ts";
 import { decryptSecret, encryptSecret } from "./secrets.ts";
 import { getPlatformDomain } from "./platform-domain.ts";
+import { recordAudit } from "./audit.ts";
 
 /**
  * S3-compatible Object Storage for a Project. The Control Plane owns the row —
@@ -211,6 +212,7 @@ export async function getProjectStorageBuckets(input: {
 export async function createProjectStorageBucket(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string | null;
   name: unknown;
   public?: unknown;
   quotaMb?: unknown;
@@ -223,15 +225,24 @@ export async function createProjectStorageBucket(input: {
   const isPublic = input.public ?? false;
 
   await requireProject(input.organizationId, input.projectId);
-  await assertQuota(pool, { type: "bucket", projectId: input.projectId });
 
   const id = randomUUID();
   const names = storageObjectNames(id);
   const secretKey = randomBytes(32).toString("hex");
   const encryptedSecretKey = encryptSecret(secretKey);
 
+  const client = await pool.connect();
   try {
-    await pool.query(
+    await client.query("BEGIN");
+    // The Quota count and the insert must see the same snapshot, or two
+    // concurrent requests can both observe a free slot. The lock is per
+    // Project, so unrelated Projects still create Buckets in parallel.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      `bucket-quota:${input.projectId}`,
+    ]);
+    await assertQuota(client, { type: "bucket", projectId: input.projectId });
+
+    await client.query(
       `INSERT INTO "storage_bucket" ("id", "projectId", "name", "objectName", "accessKey",
          "encryptedSecretKey", "public", "quotaMb", "status")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'provisioning')`,
@@ -246,11 +257,16 @@ export async function createProjectStorageBucket(input: {
         quotaMb,
       ],
     );
+
+    await client.query("COMMIT");
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
     if ((error as { code?: string }).code === "23505") {
       throw new ApiError(409, "bucket_exists", "This Project already has a Bucket with that name.");
     }
     throw error;
+  } finally {
+    client.release();
   }
 
   try {
@@ -270,11 +286,27 @@ export async function createProjectStorageBucket(input: {
       id,
     ]);
 
-    return toSummary((await loadBucketRow(input.projectId, id))!, {
+    const created = toSummary((await loadBucketRow(input.projectId, id))!, {
       usageMb: state.usageMb,
       healthy: state.healthy,
       status: state.status,
     });
+
+    await recordAudit(
+      "storage.bucket_created",
+      input.organizationId,
+      input.actorUserId,
+      undefined,
+      {
+        projectId: input.projectId,
+        bucketId: created.id,
+        name: created.name,
+        public: created.public,
+        quotaMb: created.quotaMb,
+      },
+    );
+
+    return created;
   } catch (error) {
     await pool.query('DELETE FROM "storage_bucket" WHERE "id" = $1', [id]).catch(() => undefined);
     await nodeAgent.removeStorageBucket(names.bucket).catch(() => undefined);
@@ -292,6 +324,7 @@ export async function deleteProjectStorageBucket(input: {
   organizationId: string;
   projectId: string;
   bucketId: string;
+  actorUserId: string | null;
   confirmation: unknown;
 }): Promise<{ id: string; projectId: string; name: string }> {
   await requireProject(input.organizationId, input.projectId);
@@ -318,6 +351,12 @@ export async function deleteProjectStorageBucket(input: {
     input.projectId,
   ]);
 
+  await recordAudit("storage.bucket_deleted", input.organizationId, input.actorUserId, undefined, {
+    projectId: input.projectId,
+    bucketId: row.id,
+    name: row.name,
+  });
+
   return { id: row.id, projectId: input.projectId, name: row.name };
 }
 
@@ -329,6 +368,7 @@ export async function revealProjectStorageBucketSecret(input: {
   organizationId: string;
   projectId: string;
   bucketId: string;
+  actorUserId: string | null;
 }): Promise<{ accessKey: string; secretKey: string }> {
   await requireProject(input.organizationId, input.projectId);
 
@@ -336,6 +376,11 @@ export async function revealProjectStorageBucketSecret(input: {
   if (!row) {
     throw new ApiError(404, "bucket_not_found", "Bucket not found.");
   }
+
+  await recordAudit("storage.secret_revealed", input.organizationId, input.actorUserId, undefined, {
+    projectId: input.projectId,
+    bucketId: input.bucketId,
+  });
 
   return { accessKey: row.accessKey, secretKey: decryptSecret(row.encryptedSecretKey) };
 }

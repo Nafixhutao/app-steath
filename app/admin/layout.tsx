@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getPlatformAdminStatus } from "@/lib/platform/platform-admin";
+import { getSession } from "@/lib/auth";
+import { identityOf } from "@/lib/identity";
 import { AdminShell } from "@/features/admin/components/admin-shell";
 import { AdminScrollReset } from "./admin-scroll-reset";
 
@@ -13,7 +14,11 @@ import { AdminScrollReset } from "./admin-scroll-reset";
  * exact chrome.
  */
 async function AdminGateContent({ children }: Readonly<{ children: React.ReactNode }>) {
-  if (!(await getPlatformAdminStatus(await headers()))) {
+  const identity = identityOf((await getSession(await headers()))?.user);
+  if (identity.kind === "tenant") {
+    redirect("/dashboard");
+  }
+  if (identity.kind !== "platformAdmin") {
     redirect("/");
   }
 

@@ -145,6 +145,16 @@ type ContainerInfo struct {
 	Image    string
 	Labels   map[string]string
 	Networks []string
+	// RestartCount is how many times Docker restarted the container because it
+	// exited. A number that keeps climbing between reads is a crash loop.
+	RestartCount int
+	// Restarting is Docker's own flag, set while it waits out the backoff before
+	// the next restart attempt.
+	Restarting bool
+	// RestartPolicy is the Docker policy name. The agent uses it as the desired
+	// state of a Service: a supervised container should always be running, while
+	// `no` means a stop was deliberate.
+	RestartPolicy string
 	// PublishedPorts are the host ports Docker publishes for the container. The
 	// public proxy allocator reads them so two Databases never share a port.
 	PublishedPorts []int
@@ -195,6 +205,10 @@ type Docker interface {
 	StopContainer(ctx context.Context, containerID string) error
 	StartContainer(ctx context.Context, containerID string) error
 	RestartContainer(ctx context.Context, containerID string) error
+	// SetRestartPolicy changes how Docker treats the container after it exits.
+	// Service containers are supervised with `unless-stopped`; a deliberate stop
+	// sets `no` first so Docker does not bring the container back.
+	SetRestartPolicy(ctx context.Context, containerID, policy string) error
 	RemoveContainer(ctx context.Context, containerID string, force bool) error
 	RenameContainer(ctx context.Context, containerID, name string) error
 	// Probe runs a throwaway container sharing the target's network namespace,
@@ -309,8 +323,10 @@ func (d *CLIDocker) CreateContainer(ctx context.Context, spec ContainerSpec) (st
 		// Hardening: no privileges, no added capabilities, no privilege gain.
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
-		// The agent owns the lifecycle, so Docker must not restart the container
-		// behind its back.
+		// A candidate must not be restarted before it has passed its health check;
+		// supervision is switched on only when it is promoted. A deliberate stop
+		// sets this back to `no`, which is the agent's record that the Service is
+		// supposed to be down.
 		"--restart", "no",
 		// Runtime logs are rotated by Docker so a chatty application cannot fill
 		// the disk; the seven-day window itself is enforced when the log is read.
@@ -410,8 +426,15 @@ func (d *CLIDocker) InspectContainer(ctx context.Context, name string) (Containe
 		ID    string `json:"Id"`
 		Name  string `json:"Name"`
 		State struct {
-			Status string `json:"Status"`
+			Status     string `json:"Status"`
+			Restarting bool   `json:"Restarting"`
 		} `json:"State"`
+		RestartCount int `json:"RestartCount"`
+		HostConfig   struct {
+			RestartPolicy struct {
+				Name string `json:"Name"`
+			} `json:"RestartPolicy"`
+		} `json:"HostConfig"`
 		Config struct {
 			Labels map[string]string `json:"Labels"`
 			Image  string            `json:"Image"`
@@ -431,11 +454,14 @@ func (d *CLIDocker) InspectContainer(ctx context.Context, name string) (Containe
 	}
 
 	info := ContainerInfo{
-		ID:     raw.ID,
-		Name:   strings.TrimPrefix(raw.Name, "/"),
-		State:  raw.State.Status,
-		Image:  raw.Config.Image,
-		Labels: raw.Config.Labels,
+		ID:            raw.ID,
+		Name:          strings.TrimPrefix(raw.Name, "/"),
+		State:         raw.State.Status,
+		Image:         raw.Config.Image,
+		Labels:        raw.Config.Labels,
+		RestartCount:  raw.RestartCount,
+		Restarting:    raw.State.Restarting,
+		RestartPolicy: raw.HostConfig.RestartPolicy.Name,
 	}
 	for network := range raw.NetworkSettings.Networks {
 		info.Networks = append(info.Networks, network)
@@ -510,6 +536,15 @@ func (d *CLIDocker) RestartContainer(ctx context.Context, containerID string) er
 	_, err := d.runner.Output(ctx, exec.Options{
 		Name: "docker",
 		Args: []string{"restart", "--time", "10", containerID},
+	})
+
+	return err
+}
+
+func (d *CLIDocker) SetRestartPolicy(ctx context.Context, containerID, policy string) error {
+	_, err := d.runner.Output(ctx, exec.Options{
+		Name: "docker",
+		Args: []string{"update", "--restart", policy, containerID},
 	})
 
 	return err

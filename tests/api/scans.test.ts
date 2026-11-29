@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -22,53 +21,8 @@ type ScanFindingSummary = import("@/lib/platform/scans").ScanFindingSummary;
 let auth: Auth;
 let scans: ScansModule;
 
-/**
- * A fake Node Agent that answers the Scan call with a fixed report. Trivy is
- * described as finding a critical vulnerability; ClamAV as matching a high
- * severity malware signature, which is what makes a finding urgent.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  failScans: boolean;
-  reset(): void;
-};
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    failScans: false,
-    reset() {
-      agent.requests = [];
-      agent.failScans = false;
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
+/** Fails the Scan call when a test wants the advisory failure path. */
+let failScans = false;
 
 const SCAN_REPORT = {
   deploymentId: "filled-in-by-handler",
@@ -93,37 +47,9 @@ const SCAN_REPORT = {
   ],
 };
 
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  if (request.method === "POST" && url.pathname === "/v1/scans") {
-    if (agent.failScans) {
-      response.writeHead(500, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "scan_failed" }));
-      return;
-    }
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ ...SCAN_REPORT, deploymentId: body?.deploymentId }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
+function resetAgent(): void {
+  agent.reset();
+  failScans = false;
 }
 
 let agent: FakeAgent;
@@ -135,7 +61,13 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/scans", ({ body }) =>
+    failScans
+      ? { status: 500, body: { error: "scan_failed" } }
+      : { body: { ...SCAN_REPORT, deploymentId: body?.deploymentId } },
+  );
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -149,12 +81,15 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
-type SignUpResult = { cookie: string; userId: string; organizationId: string; email: string };
+type SignUpResult = {
+  cookie: string;
+  userId: string;
+  organizationId: string | null;
+  email: string;
+};
 
 async function signUp(email: string, username: string): Promise<SignUpResult> {
   const response = await auth.handler(
@@ -184,7 +119,7 @@ async function signUp(email: string, username: string): Promise<SignUpResult> {
   return {
     cookie,
     userId: body.user.id,
-    organizationId: sessionBody.session.activeOrganizationId,
+    organizationId: sessionBody.session.activeOrganizationId ?? null,
     email,
   };
 }
@@ -205,6 +140,10 @@ async function createFixture(): Promise<Fixture> {
   const ownerEmail = uniqueName("scanowner") + "@example.test";
   const outsiderEmail = uniqueName("scanother") + "@example.test";
   const owner = await signUp(ownerEmail, uniqueName("scanowner"));
+
+  // The outsider is a Platform Admin from the moment they sign up, so the
+  // personal-Organization trigger never creates a tenant for them.
+  process.env.PLATFORM_ADMIN_EMAILS = outsiderEmail;
   const outsider = await signUp(outsiderEmail, uniqueName("scanother"));
 
   const { POST: createProject } = await import("@/app/api/projects/route");
@@ -320,7 +259,7 @@ describe("Image scan findings", () => {
   });
 
   it("stores Trivy and ClamAV findings and marks high-severity malware urgent", async () => {
-    agent.reset();
+    resetAgent();
 
     const result = await scans.runScanJob({
       id: "test-job",
@@ -371,8 +310,8 @@ describe("Image scan findings", () => {
   });
 
   it("records a failed scan as an informational finding", async () => {
-    agent.reset();
-    agent.failScans = true;
+    resetAgent();
+    failScans = true;
 
     const run = scans.runScanJob({
       id: "test-job",
@@ -400,7 +339,7 @@ describe("Image scan findings", () => {
 
   it("exposes findings across Organizations to a Platform Admin and hides secrets", async () => {
     process.env.PLATFORM_ADMIN_EMAILS = fixture.outsider.email;
-    agent.reset();
+    resetAgent();
     await scans.runScanJob({
       id: "test-job",
       payload: { deploymentId: fixture.deploymentId },

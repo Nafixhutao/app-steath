@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Stealth Hosting",
-  description: "Sign in to Stealth Hosting.",
+  description: "Masuk ke Stealth Hosting.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

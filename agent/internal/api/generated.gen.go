@@ -253,10 +253,11 @@ func (e ScanFindingSeverity) Valid() bool {
 
 // Defines values for ServiceStateStatus.
 const (
-	ServiceStateStatusAbsent  ServiceStateStatus = "absent"
-	ServiceStateStatusFailed  ServiceStateStatus = "failed"
-	ServiceStateStatusRunning ServiceStateStatus = "running"
-	ServiceStateStatusStopped ServiceStateStatus = "stopped"
+	ServiceStateStatusAbsent     ServiceStateStatus = "absent"
+	ServiceStateStatusFailed     ServiceStateStatus = "failed"
+	ServiceStateStatusRestarting ServiceStateStatus = "restarting"
+	ServiceStateStatusRunning    ServiceStateStatus = "running"
+	ServiceStateStatusStopped    ServiceStateStatus = "stopped"
 )
 
 // Valid indicates whether the value is a known member of the ServiceStateStatus enum.
@@ -265,6 +266,8 @@ func (e ServiceStateStatus) Valid() bool {
 	case ServiceStateStatusAbsent:
 		return true
 	case ServiceStateStatusFailed:
+		return true
+	case ServiceStateStatusRestarting:
 		return true
 	case ServiceStateStatusRunning:
 		return true
@@ -695,9 +698,13 @@ type ServiceHostnameState struct {
 
 // ServiceState defines model for ServiceState.
 type ServiceState struct {
-	ContainerId  *string            `json:"containerId,omitempty"`
-	DeploymentId *string            `json:"deploymentId,omitempty"`
-	Hostname     *string            `json:"hostname,omitempty"`
+	ContainerId  *string `json:"containerId,omitempty"`
+	DeploymentId *string `json:"deploymentId,omitempty"`
+	Hostname     *string `json:"hostname,omitempty"`
+
+	// RestartCount How many times Docker restarted the container after it exited. A count
+	// that keeps climbing between reads means the Service is crash-looping.
+	RestartCount *int               `json:"restartCount,omitempty"`
 	ServiceId    string             `json:"serviceId"`
 	Status       ServiceStateStatus `json:"status"`
 }

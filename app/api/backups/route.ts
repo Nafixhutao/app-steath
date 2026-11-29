@@ -6,7 +6,7 @@ import { listBackups } from "@/lib/platform/backups";
  * Every role may read the list; the dashboard warns when storage is local.
  */
 export async function GET(request: Request) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     return apiData(await listBackups(actor.organizationId));
   });
 }

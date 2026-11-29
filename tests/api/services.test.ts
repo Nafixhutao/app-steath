@@ -17,6 +17,7 @@ beforeAll(async () => {
   await prepareTestDatabase();
   process.env.BETTER_AUTH_URL = BASE_URL;
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
+  process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
   ({ auth } = await import("@/lib/auth"));
 });
@@ -74,7 +75,10 @@ async function addMember(
   organizationId: string,
   role: "admin" | "member",
 ): Promise<SignUpResult> {
-  const email = uniqueName(`svc${role}`) + Math.random().toString(36).slice(2, 6) + "@example.test";
+  // The suffix keeps a second invite with the same Role in one test file from
+  // reusing the username the first one already took.
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const email = uniqueName(`svc${role}`) + suffix + "@example.test";
   const inviteResponse = await auth.handler(
     new Request(`${BASE_URL}/api/auth/organization/invite-member`, {
       method: "POST",
@@ -85,7 +89,7 @@ async function addMember(
   expect(inviteResponse.status).toBe(200);
   const invitation = (await inviteResponse.json()) as { id: string };
 
-  const member = await signUp(email, uniqueName(`svc${role}`));
+  const member = await signUp(email, uniqueName(`svc${role}`) + suffix);
   const accepted = await auth.handler(
     new Request(`${BASE_URL}/api/auth/organization/accept-invitation`, {
       method: "POST",
@@ -118,6 +122,7 @@ type ServiceBody = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  autoDeploy: boolean;
 };
 
 type FailureBody = {
@@ -190,8 +195,9 @@ async function serviceRequest(
     return method === "POST" ? POST(request, context) : GET(request, context);
   }
 
-  const { GET, DELETE } = await import("@/app/api/services/[serviceId]/route");
+  const { GET, PATCH, DELETE } = await import("@/app/api/services/[serviceId]/route");
   const context = { params: Promise.resolve({ serviceId: target.serviceId as string }) };
+  if (method === "PATCH") return PATCH(request, context);
   return method === "DELETE" ? DELETE(request, context) : GET(request, context);
 }
 
@@ -457,6 +463,42 @@ describe("Service configuration", () => {
     expect(events[1].details).toMatchObject({ serviceId: service.id, name: "Doomed Service" });
   });
 
+  it("toggles auto-deploy for owners and admins and records an AuditEvent", async () => {
+    const owner = await signUp(uniqueName("svcauto") + "@example.test", uniqueName("svcauto"));
+    const admin = await addMember(owner.cookie, owner.organizationId, "admin");
+    const project = await createProject(owner.cookie, "Auto Deploy");
+    const service = await createService(owner.cookie, project.id);
+
+    // A new Service watches its branch until the owner turns that off.
+    expect(service.autoDeploy).toBe(true);
+
+    const off = await serviceRequest(
+      admin.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: false } },
+    );
+    expect(off.status).toBe(200);
+    expect(((await off.json()) as { data: ServiceBody }).data.autoDeploy).toBe(false);
+
+    const read = await serviceRequest(owner.cookie, { serviceId: service.id });
+    expect(((await read.json()) as { data: ServiceBody }).data.autoDeploy).toBe(false);
+
+    const invalid = await serviceRequest(
+      owner.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: "no" } },
+    );
+    expect(invalid.status).toBe(400);
+    expect(((await invalid.json()) as FailureBody).error.code).toBe("invalid_auto_deploy");
+
+    const events = await queryRows<{ action: string; details: Record<string, unknown> }>(
+      'SELECT "action", "details" FROM "audit_event" WHERE "organizationId" = $1 AND "action" = $2',
+      [owner.organizationId, "service.updated"],
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0].details).toMatchObject({ serviceId: service.id, autoDeploy: false });
+  });
+
   it("keeps members read-only", async () => {
     const owner = await signUp(
       uniqueName("readonlyowner") + "@example.test",
@@ -486,17 +528,18 @@ describe("Service configuration", () => {
       { method: "DELETE", body: { confirmation: service.name } },
     );
     expect(remove.status).toBe(403);
+
+    const update = await serviceRequest(
+      member.cookie,
+      { serviceId: service.id },
+      { method: "PATCH", body: { autoDeploy: false } },
+    );
+    expect(update.status).toBe(403);
   });
 
   it("isolates Services between Organizations", async () => {
-    const first = await signUp(
-      uniqueName("svcorga") + "@example.test",
-      uniqueName("svcorga"),
-    );
-    const second = await signUp(
-      uniqueName("svcorgb") + "@example.test",
-      uniqueName("svcorgb"),
-    );
+    const first = await signUp(uniqueName("svcorga") + "@example.test", uniqueName("svcorga"));
+    const second = await signUp(uniqueName("svcorgb") + "@example.test", uniqueName("svcorgb"));
     const project = await createProject(first.cookie, "Organization A");
     const service = await createService(first.cookie, project.id);
 
@@ -544,6 +587,58 @@ describe("Service configuration", () => {
       [service.id],
     );
     expect(Number(rows[0].count)).toBe(0);
+  });
+
+  it("returns a read-only manifest without Environment Variable values", async () => {
+    const owner = await signUp(
+      uniqueName("svcmanifest") + "@example.test",
+      uniqueName("svcmanifest"),
+    );
+    const project = await createProject(owner.cookie, "Manifest");
+    const service = await createService(owner.cookie, project.id, {
+      name: "Manifest App",
+      healthPath: "/health",
+    });
+
+    const { POST } = await import("@/app/api/services/[serviceId]/environment-variables/route");
+    const created = await POST(
+      new Request(`${BASE_URL}/api/services/${service.id}/environment-variables`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, origin: BASE_URL, "content-type": "application/json" },
+        body: JSON.stringify({ key: "SECRET_TOKEN", value: "manifest-secret-value" }),
+      }),
+      { params: Promise.resolve({ serviceId: service.id }) },
+    );
+    expect(created.status).toBe(201);
+
+    // A Deployment that reached `running` at revision 0, so the manifest can
+    // report that the live container predates the Environment change.
+    await queryRows(
+      `INSERT INTO "deployment" ("id", "serviceId", "status", "envRevision", "finishedAt")
+       VALUES ($1, $2, 'running', 0, now())`,
+      [`manifest-live-${RUN_ID}`, service.id],
+    );
+
+    const { GET } = await import("@/app/api/services/[serviceId]/manifest/route");
+    const response = await GET(
+      new Request(`${BASE_URL}/api/services/${service.id}/manifest`, {
+        headers: { cookie: owner.cookie, origin: BASE_URL },
+      }),
+      { params: Promise.resolve({ serviceId: service.id }) },
+    );
+    expect(response.status).toBe(200);
+
+    const manifest = ((await response.json()) as { data: Record<string, unknown> }).data;
+    expect(manifest.version).toBe(1);
+    expect(manifest.service).toMatchObject({
+      name: "Manifest App",
+      slug: "manifest-app",
+      healthPath: "/health",
+    });
+    expect(manifest.environment).toEqual(["SECRET_TOKEN"]);
+    expect(manifest.liveRevision).toBe(0);
+    expect(manifest.drift).toBe(true);
+    expect(JSON.stringify(manifest)).not.toContain("manifest-secret-value");
   });
 
   it("requires authentication", async () => {

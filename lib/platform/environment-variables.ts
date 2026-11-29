@@ -1,8 +1,12 @@
-import { pool } from "./db.ts";
+import { pool, withTransaction } from "./db.ts";
 import { ApiError } from "./api-error.ts";
 import { MASKED_VALUE, decryptSecret, encryptSecret } from "./secrets.ts";
 import { requireService } from "./ownership.ts";
 import { bumpRevision, serviceNeedsRedeploy } from "./revisions.ts";
+import { applyServiceReferences } from "./service-references.ts";
+import { recordAudit } from "./audit.ts";
+
+export { loadDeploymentEnvironment } from "./service-references.ts";
 
 /**
  * Environment Variables for a Service. The values are secrets: they are sealed
@@ -166,25 +170,45 @@ export async function listEnvironmentVariables(
 export async function createEnvironmentVariable(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
   key: unknown;
   value: unknown;
 }): Promise<EnvironmentVariableSummary> {
   const key = normalizeKey(input.key);
-  const valueCiphertext = encryptSecret(normalizeValue(input.value));
+  const value = normalizeValue(input.value);
 
   await requireService(input.organizationId, input.serviceId);
 
+  const valueCiphertext = encryptSecret(value);
+
   try {
-    const inserted = await pool.query<VariableRow>(
-      `INSERT INTO "environment_variable" ("id", "serviceId", "key", "valueCiphertext")
-       VALUES (gen_random_uuid()::text, $1, $2, $3)
-       RETURNING ${VARIABLE_COLUMNS}`,
-      [input.serviceId, key, valueCiphertext],
+    const created = await withTransaction(async (client) => {
+      const inserted = await client.query<VariableRow>(
+        `INSERT INTO "environment_variable" ("id", "serviceId", "key", "valueCiphertext")
+         VALUES (gen_random_uuid()::text, $1, $2, $3)
+         RETURNING ${VARIABLE_COLUMNS}`,
+        [input.serviceId, key, valueCiphertext],
+      );
+
+      await bumpRevision(input.serviceId, client);
+      await applyServiceReferences({
+        client,
+        serviceId: input.serviceId,
+        change: { type: "set", key, value },
+      });
+
+      return toSummary(inserted.rows[0]);
+    });
+
+    await recordAudit(
+      "environment_variable.created",
+      input.organizationId,
+      input.actorUserId,
+      undefined,
+      { serviceId: input.serviceId, variableId: created.id, key: created.key },
     );
 
-    await bumpRevision(input.serviceId);
-
-    return toSummary(inserted.rows[0]);
+    return created;
   } catch (error) {
     if ((error as { code?: string }).code === "23505") {
       throw new ApiError(
@@ -206,14 +230,15 @@ export async function updateEnvironmentVariable(input: {
   organizationId: string;
   serviceId: string;
   variableId: string;
+  actorUserId: string;
   key?: unknown;
   value?: unknown;
 }): Promise<EnvironmentVariableSummary> {
   await loadVariable(input.organizationId, input.serviceId, input.variableId);
 
   const nextKey = input.key === undefined ? undefined : normalizeKey(input.key);
-  const nextValue =
-    input.value === undefined ? undefined : encryptSecret(normalizeValue(input.value));
+  const nextRawValue = input.value === undefined ? undefined : normalizeValue(input.value);
+  const nextValue = nextRawValue === undefined ? undefined : encryptSecret(nextRawValue);
 
   if (nextKey === undefined && nextValue === undefined) {
     throw new ApiError(
@@ -224,17 +249,47 @@ export async function updateEnvironmentVariable(input: {
   }
 
   try {
-    const updated = await pool.query<VariableRow>(
-      `UPDATE "environment_variable"
-       SET "key" = COALESCE($3, "key"), "valueCiphertext" = COALESCE($4, "valueCiphertext")
-       WHERE "id" = $1 AND "serviceId" = $2
-       RETURNING ${VARIABLE_COLUMNS}`,
-      [input.variableId, input.serviceId, nextKey ?? null, nextValue ?? null],
+    const updatedVariable = await withTransaction(async (client) => {
+      const updated = await client.query<VariableRow>(
+        `UPDATE "environment_variable"
+         SET "key" = COALESCE($3, "key"), "valueCiphertext" = COALESCE($4, "valueCiphertext")
+         WHERE "id" = $1 AND "serviceId" = $2
+         RETURNING ${VARIABLE_COLUMNS}`,
+        [input.variableId, input.serviceId, nextKey ?? null, nextValue ?? null],
+      );
+
+      const row = updated.rows[0];
+      if (!row) {
+        throw new ApiError(
+          404,
+          "environment_variable_not_found",
+          "Environment Variable not found.",
+        );
+      }
+
+      await bumpRevision(input.serviceId, client);
+      await applyServiceReferences({
+        client,
+        serviceId: input.serviceId,
+        change: {
+          type: "set",
+          key: row.key,
+          value: nextRawValue ?? decryptSecret(row.valueCiphertext),
+        },
+      });
+
+      return toSummary(row);
+    });
+
+    await recordAudit(
+      "environment_variable.updated",
+      input.organizationId,
+      input.actorUserId,
+      undefined,
+      { serviceId: input.serviceId, variableId: updatedVariable.id, key: updatedVariable.key },
     );
 
-    await bumpRevision(input.serviceId);
-
-    return toSummary(updated.rows[0]);
+    return updatedVariable;
   } catch (error) {
     if ((error as { code?: string }).code === "23505") {
       throw new ApiError(
@@ -252,15 +307,33 @@ export async function deleteEnvironmentVariable(input: {
   organizationId: string;
   serviceId: string;
   variableId: string;
+  actorUserId: string;
 }): Promise<{ id: string }> {
-  await loadVariable(input.organizationId, input.serviceId, input.variableId);
+  const current = await loadVariable(input.organizationId, input.serviceId, input.variableId);
 
-  await pool.query('DELETE FROM "environment_variable" WHERE "id" = $1 AND "serviceId" = $2', [
-    input.variableId,
-    input.serviceId,
-  ]);
+  await withTransaction(async (client) => {
+    await client.query('DELETE FROM "environment_variable" WHERE "id" = $1 AND "serviceId" = $2', [
+      input.variableId,
+      input.serviceId,
+    ]);
 
-  await bumpRevision(input.serviceId);
+    await bumpRevision(input.serviceId, client);
+    // A removed variable can change what a dependent resolves, and it may have
+    // been the last reference to another Service.
+    await applyServiceReferences({
+      client,
+      serviceId: input.serviceId,
+      change: { type: "remove", key: current.key },
+    });
+  });
+
+  await recordAudit(
+    "environment_variable.deleted",
+    input.organizationId,
+    input.actorUserId,
+    undefined,
+    { serviceId: input.serviceId, variableId: input.variableId },
+  );
 
   return { id: input.variableId };
 }
@@ -274,45 +347,18 @@ export async function revealEnvironmentVariable(input: {
   organizationId: string;
   serviceId: string;
   variableId: string;
+  actorUserId: string;
 }): Promise<{ id: string; key: string; value: string }> {
   const row = await loadVariable(input.organizationId, input.serviceId, input.variableId);
 
-  return { id: row.id, key: row.key, value: decryptSecret(row.valueCiphertext) };
-}
-
-/**
- * Reads the variables a Deployment should run with, in one statement so the
- * revision and the values are one consistent snapshot. The Node Agent passes
- * these to the container, which is the only place a plaintext value is allowed
- * to travel after the reveal.
- */
-export async function loadDeploymentEnvironment(
-  serviceId: string,
-): Promise<{ revision: number; environment: Array<{ name: string; value: string }> }> {
-  const result = await pool.query<{
-    envRevision: number;
-    variables: Array<{ key: string; ciphertext: string }>;
-  }>(
-    `SELECT s."envRevision",
-            COALESCE(json_agg(json_build_object('key', e."key", 'ciphertext', e."valueCiphertext")
-                               ORDER BY e."key") FILTER (WHERE e."id" IS NOT NULL), '[]') AS "variables"
-     FROM "service" s
-     LEFT JOIN "environment_variable" e ON e."serviceId" = s."id"
-     WHERE s."id" = $1
-     GROUP BY s."id"`,
-    [serviceId],
+  // The event records that the value was read, never the value itself.
+  await recordAudit(
+    "environment_variable.revealed",
+    input.organizationId,
+    input.actorUserId,
+    undefined,
+    { serviceId: input.serviceId, variableId: row.id, key: row.key },
   );
 
-  const row = result.rows[0];
-  if (!row) {
-    throw new ApiError(404, "service_not_found", "Service not found.");
-  }
-
-  return {
-    revision: row.envRevision,
-    environment: row.variables.map((variable) => ({
-      name: variable.key,
-      value: decryptSecret(variable.ciphertext),
-    })),
-  };
+  return { id: row.id, key: row.key, value: decryptSecret(row.valueCiphertext) };
 }

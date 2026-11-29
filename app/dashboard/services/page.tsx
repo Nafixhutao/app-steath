@@ -17,14 +17,15 @@ import {
   Loader2,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { useResource } from "@/lib/resource";
 import {
   listOrganizationServices,
-  serviceStatusLabel,
   type OrganizationService,
   type ServiceStatus,
 } from "@/lib/services-client";
+import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { listProjects, type ProjectSummary } from "@/lib/projects-client";
 import { useToast } from "@/components/toast-context";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -33,13 +34,12 @@ import { filterSelectClass, secondaryButtonClass } from "@/components/ui-classes
 
 export const servicesTableClass = [
   "services-table [@media(max-width:720px)]:min-w-[680px] w-full text-left",
-  "[&_thead_th]:px-[14px] [&_thead_th]:py-[10px] [&_thead_th]:text-[11px]",
-  "[&_thead_th]:font-medium [&_thead_th]:uppercase [&_thead_th]:tracking-[0.05em]",
-  "[&_thead_th]:text-[var(--color-ink-muted)] [&_thead_th]:border-b",
-  "[&_thead_th]:border-[var(--color-surface-raised)] [&_thead_th]:bg-[#131217]",
+  "[&_thead_th]:px-[14px] [&_thead_th]:py-[10px] [&_thead_th]:text-[12px]",
+  "[&_thead_th]:font-normal [&_thead_th]:text-ink-muted [&_thead_th]:border-b",
+  "[&_thead_th]:border-[var(--color-border)] [&_thead_th]:bg-[var(--color-surface)]",
   "[&_tbody_td]:px-[14px] [&_tbody_td]:py-[11px] [&_tbody_td]:border-b",
-  "[&_tbody_td]:border-[#1f1d25] [&_tbody_td]:text-[13px] [&_tbody_td]:align-middle",
-  "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.015)]",
+  "[&_tbody_td]:border-[var(--color-border)] [&_tbody_td]:text-[13px] [&_tbody_td]:align-middle",
+  "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
 ].join(" ");
 
 export default function ServicesPage() {
@@ -47,12 +47,7 @@ export default function ServicesPage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage } = capabilities(activeMember?.role);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -94,8 +89,6 @@ export default function ServicesPage() {
     });
   }, [serviceList, search, statusFilter, projectFilter]);
 
-  // Grouping is the page's hierarchy: a service is always read inside its
-  // project, so the project name becomes a label instead of a repeated column.
   const groups = useMemo(() => {
     const byProject = new Map<string, { name: string; items: OrganizationService[] }>();
     for (const service of filteredServices) {
@@ -114,38 +107,29 @@ export default function ServicesPage() {
 
   async function copyUrl(url: string, id: string) {
     if (!(await copyToClipboard(url))) {
-      toast.error("Copy failed", "Clipboard access is unavailable.");
+      toast.error("Gagal menyalin", "Akses clipboard tidak tersedia.");
       return;
     }
     setCopiedId(id);
-    toast.success("Copied to clipboard", url);
+    toast.success("Tersalin", url);
     setTimeout(() => {
       setCopiedId((prev) => (prev === id ? null : prev));
     }, 2000);
   }
 
-  function renderStatusPill(status: ServiceStatus) {
-    const variant =
-      status === "running"
-        ? "bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-        : status === "deploying"
-          ? "bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-          : status === "failed"
-            ? "bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]"
-            : status === "suspended"
-              ? "bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-              : status === "not_deployed"
-                ? "bg-[#1d1b22] border border-[#282632] text-[var(--color-ink-muted)]"
-                : "bg-[#1d1b22] border border-[#282632] text-[#878492]";
+  function renderStatus(status: ServiceStatus) {
+    const presentation = SERVICE_STATUS[status];
 
     return (
-      <span className={`services-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium shrink-0 ${variant}`}>
+      <span
+        className={`inline-flex shrink-0 items-center gap-[6px] text-[11.5px] font-medium ${statusToneClass[presentation.tone]}`}
+      >
         {status === "deploying" ? (
-          <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
         ) : (
-          <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
+          <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
         )}
-        <span>{serviceStatusLabel(status)}</span>
+        <span>{presentation.label}</span>
       </span>
     );
   }
@@ -155,26 +139,30 @@ export default function ServicesPage() {
       <button
         type="button"
         onClick={() => copyUrl(service.url, service.id)}
-        className="inline-flex items-center justify-center flex-none w-[24px] h-[24px] border-0 rounded-[5px] bg-transparent text-ink-muted cursor-pointer hover:bg-[#23212b] hover:text-ink-console"
-        title="Copy full HTTPS URL"
-        aria-label={`Copy URL for ${service.name}`}
+        className="inline-flex h-[24px] w-[24px] flex-none cursor-pointer items-center justify-center rounded-control-sm border-0 bg-transparent text-ink-muted hover:bg-[var(--color-surface-raised)] hover:text-ink-console"
+        title="Salin URL HTTPS"
+        aria-label={`Salin URL ${service.name}`}
       >
         {copiedId === service.id ? (
-          <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-accent" strokeWidth={1.5} aria-hidden="true" />
         ) : (
-          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+          <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         )}
       </button>
     );
   }
 
+  function repoLabel(service: OrganizationService) {
+    return service.repoUrl.replace(/^https?:\/\//, "").split("/")[0];
+  }
+
   return (
-    <div className="services-page-container [@media(max-width:720px)]:pt-[20px] [@media(max-width:720px)]:pb-[48px] [@media(max-width:720px)]:px-[16px] pt-[24px] pb-[56px] px-[32px] max-w-[1280px] my-0 mx-auto w-full">
-      <header className="flex items-end justify-between flex-wrap gap-[16px] mb-[18px]">
+    <div className="mx-auto w-full max-w-[1440px] px-[32px] pb-[64px] pt-[32px] [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px] [@media(max-width:720px)]:pt-[24px]">
+      <header className="mb-[20px] flex flex-wrap items-end justify-between gap-[16px]">
         <div className="min-w-0">
-          <h1 className="text-[20px]! font-semibold! text-ink tracking-[-0.015em]! m-0">Services</h1>
-          <p className="text-[13px] text-ink-muted mt-[4px] leading-[1.4]">
-            Containers, builds and public routing for {organization?.name ?? "your organization"}.
+          <h1 className="m-0 text-[24px]! font-semibold! tracking-[-0.01em]! text-ink">Service</h1>
+          <p className="mt-[4px] text-[13px] leading-[1.4] text-ink-muted">
+            Container, build, dan routing publik untuk {organization?.name ?? "Organization ini"}.
           </p>
         </div>
 
@@ -186,70 +174,85 @@ export default function ServicesPage() {
             disabled={loading}
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`}
+              className={`mr-[6px] h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              strokeWidth={1.5}
               aria-hidden="true"
             />
-            <span>Refresh</span>
+            <span>Muat ulang</span>
           </button>
           {canManage ? (
             <Link
               href="/dashboard/projects"
               className="supabase-btn-green inline-flex items-center"
-              title="Select a project to deploy a new service"
+              title="Pilih Project untuk men-deploy Service baru"
             >
-              <Plus className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              <span>New Service</span>
+              <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Service baru</span>
             </Link>
           ) : null}
         </div>
       </header>
 
       {servicesResource.error ? (
-        <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error mb-[16px]" role="alert">
+        <div
+          className="mb-[16px] rounded-card border border-[#8f3d48] bg-[#321a20] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
+          role="alert"
+        >
           {servicesResource.error}
         </div>
       ) : null}
 
-      <div className="services-summary [@media(max-width:720px)]:gap-[10px_16px] flex items-center flex-wrap gap-[12px_24px] py-[12px] px-0 mb-[18px] border-t border-t-surface-raised border-b border-b-surface-raised" aria-label="Services summary">
-        <div className="services-summary-total flex items-baseline gap-[8px] text-ink-muted text-[12px]">
-          <strong className="text-[var(--color-ink-bright)] text-[18px] tabular-nums">{serviceList.length}</strong>
-          <span>services across {projectList.length} projects</span>
+      <div
+        className="mb-[20px] flex flex-wrap items-center gap-[12px_24px] border-y border-[var(--color-border)] py-[12px]"
+        aria-label="Ringkasan Service"
+      >
+        <div className="flex items-baseline gap-[8px] text-[12px] text-ink-muted">
+          <strong className="text-[18px] font-medium tabular-nums text-ink">
+            {serviceList.length}
+          </strong>
+          <span>Service di {projectList.length} Project</span>
         </div>
-        <div className="flex items-center flex-wrap gap-[16px]">
-          <span className="services-summary-state inline-flex items-center gap-[7px] text-[12px] text-ink-muted tabular-nums is-running [&_.project-status-dot]:bg-[var(--color-accent)]">
-            <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-            {runningCount} running
+        <div className="flex flex-wrap items-center gap-[16px]">
+          <span className="inline-flex items-center gap-[7px] text-[12px] tabular-nums text-ink-muted">
+            <span className="h-[6px] w-[6px] rounded-full bg-accent" aria-hidden="true" />
+            {runningCount} berjalan
           </span>
-          <span className="services-summary-state inline-flex items-center gap-[7px] text-[12px] text-ink-muted tabular-nums is-deploying">{deployingCount} deploying</span>
-          <span className="services-summary-state inline-flex items-center gap-[7px] text-[12px] text-ink-muted tabular-nums is-attention text-[#fda4af]">
-            {attentionCount} need attention
+          <span className="inline-flex items-center gap-[7px] text-[12px] tabular-nums text-ink-muted">
+            {deployingCount} sedang deploy
+          </span>
+          <span className="inline-flex items-center gap-[7px] text-[12px] tabular-nums text-ink-muted">
+            {attentionCount} perlu perhatian
           </span>
         </div>
-        <span className="services-summary-quota [@media(max-width:720px)]:ml-[0] ml-[auto] text-[11px] [font-family:var(--font-console-mono)] text-ink-muted">
-          {serviceList.length} / {QUOTAS.servicesPerOrganization} used
+        <span className="ml-auto font-mono text-[11.5px] text-ink-muted [@media(max-width:720px)]:ml-0">
+          {serviceList.length} / {QUOTAS.servicesPerOrganization} dipakai
         </span>
       </div>
 
-      <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[20px]">
-        <div className="flex items-center flex-wrap gap-[10px] flex-1">
+      <div className="mb-[20px] flex flex-wrap items-center justify-between gap-[12px]">
+        <div className="flex flex-1 flex-wrap items-center gap-[10px]">
           <div className="relative w-full max-w-[340px]">
-            <Search className="absolute left-[12px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-[#706d7e] pointer-events-none" aria-hidden="true" />
+            <Search
+              className="pointer-events-none absolute left-[12px] top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
             <input
               type="search"
-              placeholder="Search name, repo or hostname..."
+              placeholder="Cari nama, repo, atau hostname"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="services-search-input bg-surface w-full h-[36px] py-0 pr-[32px] pl-[36px] rounded-control border border-surface-raised text-ink-console text-[13px]! outline-none [transition:border-color_150ms_ease] focus:border-[var(--color-accent)]"
-              aria-label="Search services"
+              className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] py-0 pl-[36px] pr-[32px] text-[13px]! text-ink-console outline-none transition-colors focus:border-[var(--color-accent)]"
+              aria-label="Cari Service"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-[10px] top-1/2 -translate-y-1/2 text-[#706d7e] bg-transparent border-0 cursor-pointer p-[2px] flex items-center justify-center hover:text-ink-console"
-                aria-label="Clear search"
+                className="absolute right-[10px] top-1/2 flex -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink-console"
+                aria-label="Hapus pencarian"
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               </button>
             ) : null}
           </div>
@@ -258,15 +261,15 @@ export default function ServicesPage() {
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
             className={filterSelectClass}
-            aria-label="Filter by service status"
+            aria-label="Filter status Service"
           >
-            <option value="all">All statuses</option>
-            <option value="running">Running</option>
-            <option value="deploying">Deploying</option>
-            <option value="stopped">Stopped</option>
-            <option value="failed">Failed</option>
-            <option value="suspended">Suspended</option>
-            <option value="not_deployed">Not deployed</option>
+            <option value="all">Status: Semua</option>
+            <option value="running">Berjalan</option>
+            <option value="deploying">Sedang deploy</option>
+            <option value="stopped">Berhenti</option>
+            <option value="failed">Gagal</option>
+            <option value="suspended">Ditangguhkan</option>
+            <option value="not_deployed">Belum di-deploy</option>
           </select>
 
           {projectList.length > 0 ? (
@@ -274,9 +277,9 @@ export default function ServicesPage() {
               value={projectFilter}
               onChange={(event) => setProjectFilter(event.target.value)}
               className={filterSelectClass}
-              aria-label="Filter by project"
+              aria-label="Filter Project"
             >
-              <option value="all">All projects</option>
+              <option value="all">Project: Semua</option>
               {projectList.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}
@@ -287,51 +290,65 @@ export default function ServicesPage() {
         </div>
 
         <div className="flex items-center gap-[12px]">
-          <span className="text-[12px] text-ink-muted tabular-nums whitespace-nowrap">{filteredServices.length} shown</span>
-          <div className="bg-surface flex items-center border border-[#282631] rounded-control p-[2px]" role="group" aria-label="View mode">
+          <span className="whitespace-nowrap text-[12px] tabular-nums text-ink-muted">
+            {filteredServices.length} ditampilkan
+          </span>
+          <div
+            className="flex items-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] p-[2px]"
+            role="group"
+            aria-label="Mode tampilan"
+          >
             <button
               type="button"
-              className={`supabase-view-btn flex items-center justify-center w-[28px] h-[28px] rounded-control-sm bg-transparent border-0 cursor-pointer [transition:color_150ms,background-color_150ms] ${viewMode === "grid" ? "bg-[#282632] text-[var(--color-ink)]" : "text-[#716f7c] hover:text-ink-console"}`}
+              className={`flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-control-sm border-0 transition-colors ${viewMode === "grid" ? "bg-[var(--color-surface-raised)] text-ink" : "bg-transparent text-ink-muted hover:text-ink-console"}`}
               onClick={() => setViewMode("grid")}
-              aria-label="Grid view"
+              aria-label="Tampilan grid"
               aria-pressed={viewMode === "grid"}
-              title="Grid view"
+              title="Tampilan grid"
             >
-              <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
             <button
               type="button"
-              className={`supabase-view-btn flex items-center justify-center w-[28px] h-[28px] rounded-control-sm bg-transparent border-0 cursor-pointer [transition:color_150ms,background-color_150ms] ${viewMode === "list" ? "bg-[#282632] text-[var(--color-ink)]" : "text-[#716f7c] hover:text-ink-console"}`}
+              className={`flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-control-sm border-0 transition-colors ${viewMode === "list" ? "bg-[var(--color-surface-raised)] text-ink" : "bg-transparent text-ink-muted hover:text-ink-console"}`}
               onClick={() => setViewMode("list")}
-              aria-label="List view"
+              aria-label="Tampilan daftar"
               aria-pressed={viewMode === "list"}
-              title="List view"
+              title="Tampilan daftar"
             >
-              <List className="w-4 h-4" aria-hidden="true" />
+              <List className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
         </div>
       </div>
 
       {loading && serviceList.length === 0 ? (
-        <div className="services-grid grid gap-[12px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]" role="status" aria-label="Loading services">
+        <div
+          className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[12px]"
+          role="status"
+          aria-label="Memuat Service"
+        >
           {[1, 2, 3, 4].map((item) => (
-            <div key={item} className="bg-surface border border-[var(--color-surface-raised)] rounded-card p-[16px]" aria-hidden="true">
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-36 rounded mb-3" />
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-24 rounded mb-4" />
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-2/3 rounded" />
+            <div
+              key={item}
+              className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px]"
+              aria-hidden="true"
+            >
+              <div className="mb-3 h-4 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+              <div className="mb-4 h-3 w-24 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-[var(--color-surface-raised)]" />
             </div>
           ))}
         </div>
       ) : filteredServices.length === 0 ? (
-        <div className="py-[48px] px-[20px] border border-dashed border-[#2a2833] rounded-card text-center">
-          <h2 className="text-[14px] font-semibold text-ink-bright mt-0 mb-[6px] mx-0">
-            {hasFilters ? "No services match these filters" : "No services yet"}
+        <div className="rounded-card border border-dashed border-[var(--color-border)] px-[20px] py-[48px] text-center">
+          <h2 className="m-0 mb-[6px] text-[14px] font-medium text-ink">
+            {hasFilters ? "Tidak ada Service yang cocok" : "Belum ada Service"}
           </h2>
-          <p className="max-w-[460px] mt-0 mb-[18px] mx-auto text-[12px] leading-[1.5] text-ink-muted">
+          <p className="mx-auto mb-[18px] mt-0 max-w-[460px] text-[12.5px] leading-[1.5] text-ink-muted">
             {hasFilters
-              ? "Clear the search or filters to see the rest of the fleet."
-              : "Create a project, then deploy a service from a Git repository. HTTPS routing is set up for you."}
+              ? "Hapus pencarian atau filter untuk melihat Service lainnya."
+              : "Buat Project, lalu deploy Service dari repository Git. Routing HTTPS disiapkan otomatis."}
           </p>
           {hasFilters ? (
             <button
@@ -343,78 +360,92 @@ export default function ServicesPage() {
                 setProjectFilter("all");
               }}
             >
-              Reset filters
+              Reset filter
             </button>
           ) : (
             <Link
               href="/dashboard/projects"
               className="supabase-btn-green inline-flex items-center"
             >
-              <Plus className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              <span>Go to Projects</span>
+              <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Buka Project</span>
             </Link>
           )}
         </div>
       ) : viewMode === "grid" ? (
         <div className="flex flex-col">
           {groups.map((group) => (
-            <section key={group.id} className="mb-[22px] last:mb-0" aria-label={`Project ${group.name}`}>
-              <div className="flex items-baseline gap-[8px] mb-[8px]">
-                <h2 className="services-group-name text-[12px] font-semibold text-ink-console m-0">{group.name}</h2>
-                <span className="services-group-count text-[11px] [font-family:var(--font-console-mono)] text-ink-muted">{group.items.length}</span>
-                <Link href={`/dashboard/projects/${group.id}`} className="services-group-link text-accent hover:text-[#6ee7b7] inline-flex items-center gap-[3px] ml-[auto] text-[11px]">
-                  Open project
-                  <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+            <section
+              key={group.id}
+              className="mb-[24px] last:mb-0"
+              aria-label={`Project ${group.name}`}
+            >
+              <div className="mb-[8px] flex items-baseline gap-[8px]">
+                <h2 className="m-0 text-[13px] font-medium text-ink-console">{group.name}</h2>
+                <span className="font-mono text-[11px] text-ink-muted">{group.items.length}</span>
+                <Link
+                  href={`/dashboard/projects/${group.id}`}
+                  className="ml-auto inline-flex items-center gap-[3px] text-[11.5px] text-ink-muted no-underline hover:text-ink"
+                >
+                  Buka Project
+                  <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                 </Link>
               </div>
-              <div className="services-grid grid gap-[12px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[12px]">
                 {group.items.map((service) => (
-                  <article key={service.id} className="bg-surface border border-surface-raised rounded-card py-[14px] px-[16px] flex flex-col min-w-0 [transition:border-color_120ms_ease] hover:border-[#3a3744]">
-                    <div className="flex items-start justify-between gap-[12px] mb-[10px]">
+                  <article
+                    key={service.id}
+                    className="flex min-w-0 flex-col rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[14px] transition-colors hover:border-[#3e443e]"
+                  >
+                    <div className="mb-[10px] flex items-start justify-between gap-[12px]">
                       <div className="min-w-0">
                         <Link
                           href={`/dashboard/services/${service.id}`}
-                          className="text-ink-bright hover:text-[#6ee7b7] block text-[14px] font-semibold! leading-[1.3]"
+                          className="block truncate text-[14px] font-medium text-ink no-underline hover:text-accent"
                           title={service.name}
                         >
                           {service.name}
                         </Link>
-                        <div className="services-card-meta flex items-center gap-[6px] min-w-0 mt-[3px] text-[11px] text-ink-muted [&>span:last-child]:overflow-hidden [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap">
-                          <GitBranch className="w-3 h-3" aria-hidden="true" />
-                          <span className="text-[11px] [font-family:var(--font-console-mono)]">{service.branch}</span>
+                        <div className="mt-[3px] flex min-w-0 items-center gap-[6px] text-[11.5px] text-ink-muted">
+                          <GitBranch className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                          <span className="font-mono">{service.branch}</span>
                           <span aria-hidden="true">·</span>
-                          <span title={service.repoUrl}>
-                            {service.repoUrl.replace(/^https?:\/\//, "").split("/")[0]}
+                          <span className="truncate" title={service.repoUrl}>
+                            {repoLabel(service)}
                           </span>
                         </div>
                       </div>
-                      {renderStatusPill(service.status)}
+                      {renderStatus(service.status)}
                     </div>
 
-                    <div className="flex items-center gap-[6px] min-w-0 mb-[10px]">
+                    <div className="mb-[10px] flex min-w-0 items-center gap-[6px]">
                       <a
                         href={service.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:text-[#6ee7b7] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap [font-family:var(--font-console-mono)] text-[12px]"
-                        title="Open live service in a new tab"
+                        className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[12px] text-ink-console no-underline hover:text-accent"
+                        title="Buka Service di tab baru"
                       >
                         {service.platformHostname}
                       </a>
                       {renderCopyButton(service)}
                     </div>
 
-                    <div className="flex items-center justify-between gap-[10px] pt-[10px] border-t border-t-[#211f29] mt-auto">
-                      <span className="text-[11px] [font-family:var(--font-console-mono)] text-ink-muted tabular-nums whitespace-nowrap">
+                    <div className="mt-auto flex items-center justify-between gap-[10px] border-t border-[var(--color-border)] pt-[10px]">
+                      <span className="whitespace-nowrap font-mono text-[11.5px] tabular-nums text-ink-muted">
                         {service.cpuLimit} vCPU · {service.memoryLimitMb} MB · :
                         {service.containerPort}
                       </span>
                       <Link
                         href={`/dashboard/services/${service.id}`}
-                        className="text-accent hover:text-[#6ee7b7] inline-flex items-center gap-[4px] text-[12px] font-medium"
+                        className="inline-flex items-center gap-[4px] text-[12px] font-medium text-ink-console no-underline hover:text-accent"
                       >
-                        Manage
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        Kelola
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                       </Link>
                     </div>
                   </article>
@@ -424,29 +455,38 @@ export default function ServicesPage() {
           ))}
         </div>
       ) : (
-        <div className="services-table-card [@media(max-width:720px)]:overflow-x-auto bg-surface border border-surface-raised rounded-card overflow-hidden">
+        <div className="overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] [@media(max-width:720px)]:overflow-x-auto">
           <table className={servicesTableClass}>
             <thead>
               <tr>
                 <th scope="col">Service</th>
                 <th scope="col">Status</th>
-                <th scope="col">Platform URL</th>
-                <th scope="col">Specs</th>
+                <th scope="col">URL Platform</th>
+                <th scope="col">Spesifikasi</th>
                 <th scope="col">Port</th>
                 <th scope="col" className="text-right">
-                  Action
+                  Aksi
                 </th>
               </tr>
             </thead>
             {groups.map((group) => (
               <tbody key={group.id}>
-                <tr className="services-group-row">
-                  <th colSpan={6} scope="rowgroup" className="px-[14px] py-[9px] bg-[#131217] border-b border-[var(--color-surface-raised)] font-normal text-left">
-                    <span className="services-group-name text-[12px] font-semibold text-ink-console m-0">{group.name}</span>
-                    <span className="services-group-count text-[12px] [font-family:var(--font-console-mono)] text-ink-muted">{group.items.length}</span>
-                    <Link href={`/dashboard/projects/${group.id}`} className="services-group-link text-accent hover:text-[#6ee7b7] inline-flex items-center gap-[3px] ml-[auto] text-[11px]">
-                      Open project
-                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                <tr>
+                  <th
+                    colSpan={6}
+                    scope="rowgroup"
+                    className="border-b border-[var(--color-border)] bg-[var(--color-console)] px-[14px] py-[9px] text-left font-normal"
+                  >
+                    <span className="text-[12px] font-medium text-ink-console">{group.name}</span>
+                    <span className="ml-[6px] font-mono text-[11.5px] text-ink-muted">
+                      {group.items.length}
+                    </span>
+                    <Link
+                      href={`/dashboard/projects/${group.id}`}
+                      className="ml-auto inline-flex items-center gap-[3px] text-[11px] text-ink-muted no-underline hover:text-ink"
+                    >
+                      Buka Project
+                      <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                     </Link>
                   </th>
                 </tr>
@@ -455,27 +495,27 @@ export default function ServicesPage() {
                     <td>
                       <Link
                         href={`/dashboard/services/${service.id}`}
-                        className="text-ink-bright hover:text-[#6ee7b7] block text-[13px] font-semibold!"
+                        className="block text-[13px] font-medium text-ink-console no-underline hover:text-accent"
                       >
                         {service.name}
                       </Link>
-                      <div className="services-card-meta flex items-center gap-[6px] min-w-0 mt-[3px] text-[11px] text-ink-muted [&>span:last-child]:overflow-hidden [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap">
-                        <GitBranch className="w-3 h-3" aria-hidden="true" />
-                        <span className="text-[11px] [font-family:var(--font-console-mono)]">{service.branch}</span>
+                      <div className="mt-[3px] flex min-w-0 items-center gap-[6px] text-[11px] text-ink-muted">
+                        <GitBranch className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                        <span className="font-mono">{service.branch}</span>
                         <span aria-hidden="true">·</span>
-                        <span title={service.repoUrl}>
-                          {service.repoUrl.replace(/^https?:\/\//, "").split("/")[0]}
+                        <span className="truncate" title={service.repoUrl}>
+                          {repoLabel(service)}
                         </span>
                       </div>
                     </td>
-                    <td>{renderStatusPill(service.status)}</td>
+                    <td>{renderStatus(service.status)}</td>
                     <td>
-                      <div className="services-url-cell flex items-center gap-[6px] min-w-0 mb-0">
+                      <div className="mb-0 flex min-w-0 items-center gap-[6px]">
                         <a
                           href={service.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-accent hover:text-[#6ee7b7] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap [font-family:var(--font-console-mono)] text-[12px]"
+                          className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[12px] text-ink-console no-underline hover:text-accent"
                           title={service.url}
                         >
                           {service.platformHostname}
@@ -483,10 +523,10 @@ export default function ServicesPage() {
                         {renderCopyButton(service)}
                       </div>
                     </td>
-                    <td className="text-[11px] [font-family:var(--font-console-mono)] text-ink-muted tabular-nums whitespace-nowrap">
+                    <td className="whitespace-nowrap font-mono text-[11.5px] tabular-nums text-ink-muted">
                       {service.cpuLimit} vCPU · {service.memoryLimitMb} MB
                     </td>
-                    <td className="text-[11px] [font-family:var(--font-console-mono)]">:{service.containerPort}</td>
+                    <td className="font-mono text-[11.5px]">:{service.containerPort}</td>
                     <td>
                       <div className="flex items-center justify-end gap-[6px]">
                         <a
@@ -494,17 +534,17 @@ export default function ServicesPage() {
                           target="_blank"
                           rel="noreferrer"
                           className={`${secondaryButtonClass} services-row-btn`}
-                          title="Visit live site"
+                          title="Kunjungi Service"
                         >
-                          <span>Visit</span>
-                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          <span>Kunjungi</span>
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                         </a>
                         <Link
                           href={`/dashboard/services/${service.id}`}
                           className={`${secondaryButtonClass} services-row-btn services-row-btn-accent`}
                         >
-                          <span>Manage</span>
-                          <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                          <span>Kelola</span>
+                          <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                       </div>
                     </td>

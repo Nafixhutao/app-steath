@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { request } from "@/lib/platform/http";
 import { Flag, RefreshCw, SearchX } from "lucide-react";
 import { useResource } from "@/lib/resource";
 import {
@@ -45,16 +46,6 @@ type Resource = {
   status: string | null;
 };
 
-async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message ?? "Request failed.");
-  return body.data as T;
-}
-
 type StatusFilter = "all" | "new" | "triaged" | "resolved" | "dismissed";
 
 function statusTone(status: string): "warning" | "info" | "success" | "neutral" {
@@ -82,7 +73,7 @@ export function AbuseReportsPanel() {
   // loading only covers the first load.
   const [refreshing, setRefreshing] = useState(false);
 
-  const reports = useResource(() => json<Report[]>("/api/admin/abuse-reports"), []);
+  const reports = useResource(() => request<Report[]>("/api/admin/abuse-reports"), []);
   const reportList: Report[] = useMemo(() => reports.data ?? [], [reports.data]);
   const resources = useResource<Resource[]>(async () => [], []);
   const resourceList: Resource[] = resources.data ?? [];
@@ -117,9 +108,9 @@ export function AbuseReportsPanel() {
     setBusyId(id);
     setActionError("");
     try {
-      await json(`/api/admin/abuse-reports/${id}`, {
+      await request(`/api/admin/abuse-reports/${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: value }),
+        body: { status: value },
       });
       await reports.refresh();
     } catch (e) {
@@ -134,7 +125,7 @@ export function AbuseReportsPanel() {
     setActionError("");
     try {
       resources.setData(
-        await json<Resource[]>(`/api/admin/resources?q=${encodeURIComponent(query)}`),
+        await request<Resource[]>(`/api/admin/resources?q=${encodeURIComponent(query)}`),
       );
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Search failed.");
@@ -147,13 +138,13 @@ export function AbuseReportsPanel() {
     action: "suspend" | "unsuspend",
   ) {
     try {
-      await json(`/api/admin/suspensions/${kind}/${id}`, {
+      await request(`/api/admin/suspensions/${kind}/${id}`, {
         method: "POST",
-        body: JSON.stringify({ action }),
+        body: { action },
       });
       if (query.length >= 2)
         resources.setData(
-          await json<Resource[]>(`/api/admin/resources?q=${encodeURIComponent(query)}`),
+          await request<Resource[]>(`/api/admin/resources?q=${encodeURIComponent(query)}`),
         );
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Action failed.");
@@ -184,7 +175,10 @@ export function AbuseReportsPanel() {
       </AdminHeader>
 
       {reports.error || actionError ? (
-        <p className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
+        <p
+          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          role="alert"
+        >
           {reports.error || actionError}
         </p>
       ) : null}

@@ -78,7 +78,7 @@ afterAll(async () => {
   }
 });
 
-const actor = () => ({ organizationId, projectId });
+const actor = () => ({ organizationId, projectId, actorUserId: null });
 
 describe("Bucket names and derived names", () => {
   it("accepts DNS-compatible names only", () => {
@@ -126,7 +126,11 @@ describe("create, list, reveal, delete", () => {
     expect(sealed.rows[0]!.encryptedSecretKey).not.toContain(secretSentToAgent);
 
     await expect(
-      storage.revealProjectStorageBucketSecret({ ...actor(), bucketId: createdId }),
+      storage.revealProjectStorageBucketSecret({
+        ...actor(),
+        bucketId: createdId,
+        actorUserId: null,
+      }),
     ).resolves.toEqual({ accessKey: created.accessKey, secretKey: secretSentToAgent });
   });
 

@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -16,193 +15,19 @@ type Auth = (typeof import("@/lib/auth"))["auth"];
 
 let auth: Auth;
 
-/**
- * A fake Node Agent. It answers the Build and Deploy endpoints the worker calls,
- * and the Volume endpoints the Control Plane uses to measure and remove data.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  volumes: Set<string>;
-  usage: Map<string, number>;
-  logLines: string[];
-  reset(): void;
-};
+const LOG_LINES = ["Cloning into 'src'...", "Successfully built image"];
 
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    volumes: new Set<string>(),
-    usage: new Map<string, number>(),
-    logLines: ["Cloning into 'src'...", "Successfully built image"],
-    reset() {
-      agent.requests = [];
-      agent.volumes = new Set<string>();
-      agent.usage = new Map<string, number>();
-      agent.logLines = ["Cloning into 'src'...", "Successfully built image"];
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-function volumeNameFromPath(path: string): string {
-  return decodeURIComponent(path.split("/").pop() as string);
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  if (request.method === "POST" && url.pathname === "/v1/builds") {
-    const buildId = String(body?.buildId);
-
-    response.writeHead(202, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({ buildId, status: "running", startedAt: new Date().toISOString() }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+$/.test(url.pathname)) {
-    const buildId = decodeURIComponent(url.pathname.split("/").pop() as string);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        buildId,
-        status: "succeeded",
-        imageRef: `stealth/service-test:${buildId}`,
-        commitSha: "a".repeat(40),
-        finishedAt: new Date().toISOString(),
-      }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+\/logs$/.test(url.pathname)) {
-    response.writeHead(200, { "content-type": "application/x-ndjson" });
-
-    for (const [index, message] of agent.logLines.entries()) {
-      response.write(
-        `${JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() })}\n`,
-      );
-    }
-    response.end();
-    return;
-  }
-
-  if (request.method === "POST" && url.pathname === "/v1/deployments") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        deploymentId: String(body?.deploymentId ?? ""),
-        serviceId: String(body?.serviceId ?? ""),
-        status: "running",
-      }),
-    );
-    return;
-  }
-
-  // Volume endpoints: the agent owns the Docker Volume and measures its usage.
-  if (url.pathname.startsWith("/v1/volumes/")) {
-    const name = volumeNameFromPath(url.pathname);
-    const sizeMb = Number(url.searchParams.get("sizeMb") ?? 1024);
-
-    if (request.method === "GET") {
-      if (!agent.volumes.has(name)) {
-        response.writeHead(404, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: "volume_not_found" }));
-        return;
-      }
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({
-          name,
-          sizeMb,
-          usageMb: agent.usage.get(name) ?? 0,
-          exists: true,
-        }),
-      );
-      return;
-    }
-
-    if (request.method === "PUT") {
-      agent.volumes.add(name);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({
-          name,
-          sizeMb: Number(body?.sizeMb ?? sizeMb),
-          usageMb: agent.usage.get(name) ?? 0,
-          exists: true,
-        }),
-      );
-      return;
-    }
-
-    if (request.method === "DELETE") {
-      const removed = agent.volumes.delete(name);
-      agent.usage.delete(name);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ name, removed }));
-      return;
-    }
-  }
-
-  if (request.method === "DELETE" && /^\/v1\/services\/[^/]+$/.test(url.pathname)) {
-    const serviceId = decodeURIComponent(url.pathname.split("/").pop() as string);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ serviceId, status: "absent" }));
-    return;
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/health") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** Volumes the fake Agent knows about, and the usage it reports for each. */
+const volumes = new Set<string>();
+const usage = new Map<string, number>();
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  volumes.clear();
+  usage.clear();
+}
 
 beforeAll(async () => {
   await prepareTestDatabase();
@@ -210,7 +35,68 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/builds", ({ body }) => ({
+    status: 202,
+    body: {
+      buildId: String(body?.buildId),
+      status: "running",
+      startedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId", ({ params }) => ({
+    body: {
+      buildId: params.buildId,
+      status: "succeeded",
+      imageRef: `stealth/service-test:${params.buildId}`,
+      commitSha: "a".repeat(40),
+      finishedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId/logs", () => ({
+    contentType: "application/x-ndjson",
+    text: LOG_LINES.map((message, index) =>
+      JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() }),
+    ).join("\n"),
+  }));
+  agent.post("/v1/deployments", ({ body }) => ({
+    body: {
+      deploymentId: String(body?.deploymentId ?? ""),
+      serviceId: String(body?.serviceId ?? ""),
+      status: "running",
+    },
+  }));
+  agent.get("/v1/volumes/:name", ({ params, query }) => {
+    if (!volumes.has(params.name)) return { status: 404, body: { error: "volume_not_found" } };
+    return {
+      body: {
+        name: params.name,
+        sizeMb: Number(query.get("sizeMb") ?? 1024),
+        usageMb: usage.get(params.name) ?? 0,
+        exists: true,
+      },
+    };
+  });
+  agent.put("/v1/volumes/:name", ({ params, body }) => {
+    volumes.add(params.name);
+    return {
+      body: {
+        name: params.name,
+        sizeMb: Number(body?.sizeMb ?? 1024),
+        usageMb: usage.get(params.name) ?? 0,
+        exists: true,
+      },
+    };
+  });
+  agent.delete("/v1/volumes/:name", ({ params }) => {
+    const removed = volumes.delete(params.name);
+    usage.delete(params.name);
+    return { body: { name: params.name, removed } };
+  });
+  agent.delete("/v1/services/:serviceId", ({ params }) => ({
+    body: { serviceId: params.serviceId, status: "absent" },
+  }));
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -218,9 +104,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -484,8 +368,8 @@ describe("Volumes", () => {
     expect(((await duplicate.json()) as FailureBody).error.code).toBe("volume_exists");
 
     // Once the agent owns the Volume, the usage comes from the node.
-    agent.volumes.add(`stealth-vol-${service.id}`);
-    agent.usage.set(`stealth-vol-${service.id}`, 128);
+    volumes.add(`stealth-vol-${service.id}`);
+    usage.set(`stealth-vol-${service.id}`, 128);
 
     const listResponse = await volumeRequest(owner.cookie, service.id);
     expect(listResponse.status).toBe(200);
@@ -559,7 +443,7 @@ describe("Volumes", () => {
   });
 
   it("sends the Volume to the agent at the next Deployment and clears needsRedeploy", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("volapply") + "@example.test", uniqueName("volapply"));
@@ -583,7 +467,7 @@ describe("Volumes", () => {
     expect(created.status).toBe(201);
     expect((await getService(owner.organizationId, service.id)).needsRedeploy).toBe(true);
 
-    agent.requests = [];
+    agent.reset();
     const second = await triggerDeployment(owner.cookie, service.id);
     expect(await runJobFor(second.id)).toMatchObject({ status: "running" });
 
@@ -614,7 +498,7 @@ describe("Volumes", () => {
     });
     const created = ((await createdResponse.json()) as { data: VolumeBody }).data;
     const dockerVolumeName = `stealth-vol-${service.id}`;
-    agent.volumes.add(dockerVolumeName);
+    volumes.add(dockerVolumeName);
 
     const removed = await volumeRequest(owner.cookie, service.id, { method: "DELETE" });
     expect(removed.status).toBe(200);
@@ -626,7 +510,7 @@ describe("Volumes", () => {
         (entry) => entry.method === "DELETE" && entry.path === `/v1/volumes/${dockerVolumeName}`,
       ),
     ).toBe(true);
-    expect(agent.volumes.has(dockerVolumeName)).toBe(false);
+    expect(volumes.has(dockerVolumeName)).toBe(false);
     expect(
       await queryRows('SELECT "id" FROM "volume" WHERE "serviceId" = $1', [service.id]),
     ).toHaveLength(0);

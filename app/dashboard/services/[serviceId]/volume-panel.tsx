@@ -7,22 +7,44 @@ import {
   getServiceVolume,
   type VolumeSummary,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { SupabaseModal } from "@/components/supabase-modal";
 import { recordsTableClass } from "@/components/records-table";
 
-import { dangerLinkButtonClass, redeployBannerClass, secondaryButtonClass, tableWrapClass } from "@/components/ui-classes";
+import {
+  dangerLinkButtonClass,
+  redeployBannerClass,
+  secondaryButtonClass,
+  tableWrapClass,
+} from "@/components/ui-classes";
+
+const volumeTableClass = [
+  recordsTableClass,
+  "[&_thead_th]:border-[var(--color-border)] [&_thead_th]:bg-[var(--color-console)]",
+  "[&_thead_th]:text-[12px] [&_thead_th]:font-normal [&_thead_th]:text-ink-muted",
+  "[&_tbody_td]:border-[var(--color-border)] [&_tbody_td]:text-ink-console",
+  "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
+  "[&_td_code]:bg-[var(--color-surface-raised)] [&_td_code]:text-ink-console",
+].join(" ");
+
+const fieldLabelClass = "mb-[6px] block text-[12.5px] font-medium text-ink-muted";
+const fieldInputClass = [
+  "h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]",
+  "px-[12px] py-0 text-[13px] text-ink-console outline-none",
+  "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
+].join(" ");
 
 function usageLabel(volume: VolumeSummary): string {
   if (!volume.exists) {
-    return "Created on the next Deployment";
+    return "Dibuat pada Deployment berikutnya";
   }
   if (volume.usageMb === null) {
-    return "Unavailable: the node did not answer";
+    return "Tidak tersedia: node tidak merespons";
   }
 
-  return `${volume.usageMb} MB of ${volume.sizeMb} MB`;
+  return `${volume.usageMb} MB dari ${volume.sizeMb} MB`;
 }
 
 /**
@@ -40,12 +62,10 @@ export function VolumePanel({
   needsRedeploy: boolean;
   canManage: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [mountPath, setMountPath] = useState("/data");
   const [sizeMb, setSizeMb] = useState(1024);
-  // Create and delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
 
   const panel = useResource(
     useCallback(async () => {
@@ -60,39 +80,30 @@ export function VolumePanel({
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await createServiceVolume(serviceId, { mountPath, sizeMb });
-      setCreating(false);
-      await panel.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => createServiceVolume(serviceId, { mountPath, sizeMb }), {
+      key: "create",
+      refresh: panel.refresh,
+      onSuccess: () => setCreating(false),
+    });
   }
 
   async function remove() {
-    if (!window.confirm("Delete this Volume and all the data stored in it?")) {
+    if (!window.confirm("Hapus Volume ini beserta seluruh data yang tersimpan di dalamnya?")) {
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteServiceVolume(serviceId);
-      await panel.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteServiceVolume(serviceId), {
+      key: "delete",
+      refresh: panel.refresh,
+    });
   }
 
   return (
-    <section className="dashboard-section mt-0 mb-[24px] mx-0 p-[20px] border border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px]" aria-labelledby="volume-heading">
-      <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
+    <section
+      className="dashboard-section m-0 mb-[24px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
+      aria-labelledby="volume-heading"
+    >
+      <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
         <h2 id="volume-heading">Volume</h2>
         {canManage && !volume ? (
           <button
@@ -101,38 +112,42 @@ export function VolumePanel({
             onClick={() => setCreating(true)}
             disabled={creating}
           >
-            Add Volume
+            Tambah Volume
           </button>
         ) : null}
       </div>
 
       {redeployNeeded ? (
         <p className={redeployBannerClass} role="status">
-          Volume changes are saved but not live yet. Redeploy this Service to apply them.
+          Perubahan Volume sudah tersimpan tetapi belum aktif. Deploy ulang Service ini untuk
+          menerapkannya.
         </p>
       ) : null}
 
-      {panel.error || actionError ? (
-        <p className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
-          {panel.error || actionError}
+      {panel.error || action.error ? (
+        <p
+          className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
+          role="alert"
+        >
+          {panel.error || action.error}
         </p>
       ) : null}
 
       {creating ? (
-        <SupabaseModal title="Add a volume" onClose={() => setCreating(false)}>
+        <SupabaseModal title="Tambah Volume" onClose={() => setCreating(false)}>
           <form onSubmit={create}>
             <div className="supabase-modal-body">
-              <p className="text-sm text-zinc-400 mb-4">
-                A Volume keeps files across restarts and redeploys. The size is fixed until the next
-                Deployment.
+              <p className="mb-4 text-[13px] text-ink-muted">
+                Volume menyimpan file antar restart dan deploy ulang. Ukurannya tetap sampai
+                Deployment berikutnya.
               </p>
               <div className="mb-4">
-                <label htmlFor="volume-path-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                  Mount path
+                <label htmlFor="volume-path-input" className={fieldLabelClass}>
+                  Path mount
                 </label>
                 <input
                   id="volume-path-input"
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className={fieldInputClass}
                   value={mountPath}
                   onChange={(event) => setMountPath(event.target.value)}
                   autoComplete="off"
@@ -142,12 +157,12 @@ export function VolumePanel({
                 />
               </div>
               <div>
-                <label htmlFor="volume-size-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                  Size (MB)
+                <label htmlFor="volume-size-input" className={fieldLabelClass}>
+                  Ukuran (MB)
                 </label>
                 <input
                   id="volume-size-input"
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className={fieldInputClass}
                   value={sizeMb}
                   onChange={(event) => setSizeMb(Number(event.target.value))}
                   type="number"
@@ -162,12 +177,12 @@ export function VolumePanel({
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setCreating(false)}
-                disabled={busy}
+                disabled={action.busy}
               >
-                Cancel
+                Batal
               </button>
-              <button type="submit" className="supabase-btn-green" disabled={busy}>
-                {busy ? "Saving..." : "Add volume"}
+              <button type="submit" className="supabase-btn-green" disabled={action.busy}>
+                {action.busy ? "Menyimpan…" : "Tambah"}
               </button>
             </div>
           </form>
@@ -175,62 +190,71 @@ export function VolumePanel({
       ) : null}
 
       {loading ? (
-        <p className="dashboard-table-empty text-[13px] p-[20px] text-[#71717a] text-center" role="status">
-          Loading Volume...
+        <p
+          className="dashboard-table-empty p-[20px] text-center text-[13px] text-ink-muted"
+          role="status"
+        >
+          Memuat Volume…
         </p>
       ) : !volume ? (
-        <div className="dashboard-empty-state px-[20px] text-center py-[32px] border border-dashed border-[#3f3f46] rounded-card bg-transparent">
-          <h3>No Volume</h3>
+        <div className="dashboard-empty-state rounded-card border border-dashed border-[var(--color-border)] px-[20px] py-[32px] text-center">
+          <h3>Belum ada Volume</h3>
           <p>
-            A Volume keeps files across restarts and redeploys. Each Service can have one, up to 1
-            GB.
+            Volume menyimpan file antar restart dan deploy ulang. Setiap Service dapat punya satu,
+            maksimal 1 GB.
           </p>
         </div>
       ) : (
         <div className={tableWrapClass}>
-          <table className={recordsTableClass}>
+          <table className={volumeTableClass}>
             <thead>
               <tr>
-                <th scope="col">Mount path</th>
-                <th scope="col">Size</th>
-                <th scope="col">Usage</th>
-                <th scope="col">Created</th>
-                {canManage ? <th scope="col">Actions</th> : null}
+                <th scope="col">Path mount</th>
+                <th scope="col">Ukuran</th>
+                <th scope="col">Pemakaian</th>
+                <th scope="col">Dibuat</th>
+                {canManage ? <th scope="col">Aksi</th> : null}
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td data-label="Mount path">
-                  <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">{volume.mountPath}</code>
+                <td data-label="Path mount">
+                  <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
+                    {volume.mountPath}
+                  </code>
                 </td>
-                <td data-label="Size">{volume.sizeMb} MB</td>
-                <td data-label="Usage" className="svc-cell-wide">
-                  <div className="flex flex-col gap-[6px] min-w-[140px]">
+                <td data-label="Ukuran">{volume.sizeMb} MB</td>
+                <td data-label="Pemakaian" className="svc-cell-wide">
+                  <div className="flex min-w-[140px] flex-col gap-[6px]">
                     <span>{usageLabel(volume)}</span>
                     {volume.exists && volume.usageMb !== null ? (
                       <span
-                        className="block h-[4px] rounded-[999px] bg-violet"
+                        className="block h-[3px] w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]"
                         aria-hidden="true"
-                        style={{
-                          width: `${Math.min(100, Math.round((volume.usageMb / volume.sizeMb) * 100))}%`,
-                        }}
-                      />
+                      >
+                        <span
+                          className="block h-full rounded-full bg-[var(--color-accent)]"
+                          style={{
+                            width: `${Math.min(100, Math.round((volume.usageMb / volume.sizeMb) * 100))}%`,
+                          }}
+                        />
+                      </span>
                     ) : null}
                   </div>
                 </td>
-                <td data-label="Created" className="svc-cell-wide">
+                <td data-label="Dibuat" className="svc-cell-wide">
                   {formatDateTime(volume.createdAt)}
                 </td>
                 {canManage ? (
-                  <td data-label="Actions" className="svc-cell-actions">
-                    <div className="deployment-actions">
+                  <td data-label="Aksi" className="svc-cell-actions">
+                    <div className="deployment-actions flex flex-wrap items-center gap-[8px]">
                       <button
                         className={dangerLinkButtonClass}
                         type="button"
                         onClick={() => void remove()}
-                        disabled={busy}
+                        disabled={action.busy}
                       >
-                        Delete
+                        Hapus
                       </button>
                     </div>
                   </td>

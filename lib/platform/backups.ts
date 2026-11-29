@@ -9,6 +9,7 @@ import {
   type BackupStorageProvider,
 } from "./backup-storage.ts";
 import { nodeAgent } from "./node-agent.ts";
+import { enqueueJob } from "./jobs.ts";
 
 /**
  * Daily Backup orchestration. The worker schedules one Backup per Database, per
@@ -144,10 +145,9 @@ export async function scheduleDailyBackups(
         ],
       );
 
-      await client.query(
-        `INSERT INTO "job" ("id", "type", "payload")
-         VALUES (gen_random_uuid()::text, $1, $2::jsonb)`,
-        [BACKUP_JOB_TYPE, JSON.stringify({ backupId: inserted.rows[0].id })],
+      await enqueueJob(
+        { type: BACKUP_JOB_TYPE, payload: { backupId: inserted.rows[0].id } },
+        client,
       );
     }
 

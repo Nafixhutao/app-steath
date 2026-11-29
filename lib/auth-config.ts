@@ -4,6 +4,8 @@ import { APIError } from "better-auth/api";
 import { createAccessControl } from "better-auth/plugins/access";
 import { organization, username } from "better-auth/plugins";
 import { Pool } from "pg";
+import { capabilities } from "@/lib/capabilities";
+import { isPlatformAdminEmail } from "@/lib/platform/platform-admin-emails";
 import { recordAudit, recordPlatformAudit } from "@/lib/platform/audit";
 import { socialProviderConfig } from "@/lib/platform/oauth-providers";
 
@@ -108,6 +110,33 @@ export const authConfig = {
     },
   },
 
+  user: {
+    additionalFields: {
+      // The column exists so the personal-Organization trigger can skip a
+      // Platform Admin. It is never accepted from a client and never returned.
+      platformAdmin: {
+        type: "boolean",
+        required: false,
+        input: false,
+        returned: false,
+        defaultValue: false,
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        // The one seam that decides what a new User is. Every sign-up path
+        // (email/password and OAuth) passes through here before the row exists,
+        // so the trigger sees the decision instead of guessing from the email.
+        before: async (user) => ({
+          data: { platformAdmin: isPlatformAdminEmail(user.email) },
+        }),
+      },
+    },
+  },
+
   plugins: [
     username(),
     organization({
@@ -117,7 +146,7 @@ export const authConfig = {
       disableOrganizationDeletion: true,
       organizationHooks: {
         beforeUpdateMemberRole: async ({ member, newRole, organization: org }) => {
-          if (member.role.split(",").includes("owner") && !newRole.split(",").includes("owner")) {
+          if (capabilities(member.role).isOwner && !capabilities(newRole).isOwner) {
             const owners = await ownerCount(org.id);
             if (owners <= 1) {
               throw APIError.fromStatus("BAD_REQUEST", {
@@ -127,7 +156,7 @@ export const authConfig = {
           }
         },
         beforeRemoveMember: async ({ member, organization: org }) => {
-          if (!member.role.split(",").includes("owner")) return;
+          if (!capabilities(member.role).isOwner) return;
           const owners = await ownerCount(org.id);
           if (owners <= 1) {
             throw APIError.fromStatus("BAD_REQUEST", {
@@ -135,6 +164,17 @@ export const authConfig = {
             });
           }
         },
+        afterUpdateMemberRole: ({ member, previousRole, user, organization: org }) =>
+          recordAudit("member.role_updated", org.id, null, user.id, {
+            previousRole,
+            role: member.role,
+            memberId: member.id,
+          }),
+        afterRemoveMember: ({ member, user, organization: org }) =>
+          recordAudit("member.removed", org.id, null, user.id, {
+            role: member.role,
+            memberId: member.id,
+          }),
         afterCreateInvitation: ({ invitation, inviter, organization: org }) =>
           recordAudit("invitation.created", org.id, inviter.id, undefined, {
             invitationId: invitation.id,

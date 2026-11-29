@@ -1,11 +1,9 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 import { createProject, listProjects } from "@/lib/platform/projects";
 
 export async function GET(request: Request) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     return apiData(await listProjects(actor.organizationId));
   });
 }
@@ -18,22 +16,14 @@ export async function POST(request: Request) {
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const project = await createProject({
       organizationId: actor.organizationId,
+      actorUserId: actor.userId,
       name: input.name,
       slug: input.slug,
     });
 
-    await recordAudit("project.created", actor.organizationId, actor.userId, undefined, {
-      projectId: project.id,
-      name: project.name,
-      slug: project.slug,
-    });
-
     return apiData(project, 201);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }

@@ -1,5 +1,6 @@
 import { pool } from "./db.ts";
 import { nodeAgent } from "./node-agent.ts";
+import { enqueueJobOnce } from "./jobs.ts";
 
 /**
  * Image scanning. The Node Agent runs Trivy and ClamAV; the Control Plane stores
@@ -65,18 +66,12 @@ type ScanFindingRow = {
  * running.
  */
 export async function enqueueScanJob(deploymentId: string): Promise<boolean> {
-  const result = await pool.query(
-    `INSERT INTO "job" ("id", "type", "payload")
-     SELECT gen_random_uuid()::text, $1, jsonb_build_object('deploymentId', $2::text)
-     WHERE NOT EXISTS (
-       SELECT 1 FROM "job"
-       WHERE "type" = $1 AND "payload"->>'deploymentId' = $2
-         AND "status" IN ('queued', 'running')
-     )`,
-    [SCAN_JOB_TYPE, deploymentId],
-  );
-
-  return (result.rowCount ?? 0) > 0;
+  return enqueueJobOnce({
+    type: SCAN_JOB_TYPE,
+    payload: { deploymentId },
+    key: "deploymentId",
+    value: deploymentId,
+  });
 }
 
 type AgentFinding = {

@@ -15,8 +15,8 @@ import {
   X,
   Loader2,
   LogOut,
-  Clock,
   AlertTriangle,
+  ChevronDown,
 } from "lucide-react";
 import {
   authClient,
@@ -25,17 +25,28 @@ import {
   useListOrganizations,
 } from "@/lib/auth-client";
 import { getError } from "@/lib/resource";
-import { getInitials } from "@/components/identity";
+import { request } from "@/lib/platform/http";
+import { useAction } from "@/components/use-action";
+import { capabilities, roleLabel } from "@/lib/capabilities";
+import { getInitials, resolveActiveOrganization } from "@/components/identity";
 import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
 
-import { dangerButtonClass, dangerSecondaryButtonClass, filterSelectClass, modalCloseClass, secondaryButtonClass } from "@/components/ui-classes";
+import {
+  compactSecondaryButtonClass,
+  dangerButtonClass,
+  dangerSecondaryButtonClass,
+  filterSelectClass,
+  modalCloseClass,
+  secondaryButtonClass,
+  serviceDeleteButtonClass,
+} from "@/components/ui-classes";
 
 export const membersTableClass = [
-  "members-table w-full min-w-[640px] text-[13px] text-left [&_th]:px-[16px] [&_th]:py-[11px]",
-  "[&_th]:bg-[#141318] [&_th]:text-[#716f7c] [&_th]:font-medium [&_th]:text-[12px]",
-  "[&_th]:border-b [&_th]:border-[var(--color-surface-raised)] [&_td]:px-[16px]",
-  "[&_td]:py-[14px] [&_td]:border-b [&_td]:border-[#1f1e25] [&_td]:text-[#c9c7d2]",
+  "members-table w-full min-w-[640px] text-left align-middle text-[13px] [&_th]:px-[16px] [&_th]:py-[10px]",
+  "[&_th]:bg-[var(--color-surface)] [&_th]:text-ink-muted [&_th]:font-normal [&_th]:text-[12px]",
+  "[&_th]:border-b [&_th]:border-[var(--color-border)] [&_td]:px-[16px]",
+  "[&_td]:py-[12px] [&_td]:border-b [&_td]:border-[var(--color-border)] [&_td]:text-ink-console",
   "[&_tr:last-child>td]:border-b-0 [&_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
 ].join(" ");
 
@@ -80,17 +91,18 @@ export default function MembersPage() {
   // Remove Modal State
   const [removeTarget, setRemoveTarget] = useState<MemberRow | null>(null);
 
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const action = useAction();
+  const busy = action.busy;
+  // Loading failures and mutation failures share one banner.
+  const [loadError, setLoadError] = useState("");
+  const error = action.error || loadError;
 
   const organizationId = organization?.id;
   // Better Auth can store more than one role per member as a comma-separated
-  // string, so membership checks must look at the parsed set, not the raw value.
-  const activeRoles = activeMember?.role.split(",").map((role) => role.trim()) ?? [];
-  const canManage = activeRoles.includes("owner") || activeRoles.includes("admin");
+  // string, so membership checks go through the capability module.
+  const { isOwner: isActiveOwner, canManage, canRemoveMembers } = capabilities(activeMember?.role);
   const organizationName =
-    organizations?.find((item) => item.id === organizationId)?.name ?? "this Organization";
-  const canRemoveMembers = activeRoles.includes("owner");
+    resolveActiveOrganization(organizations, organizationId)?.name ?? "Organization ini";
 
   const refreshTicket = useRef(0);
 
@@ -112,7 +124,7 @@ export default function MembersPage() {
       if (ticket !== refreshTicket.current) return;
 
       if (memberResult.error) {
-        setError(memberResult.error.message ?? "Could not load members.");
+        setLoadError(memberResult.error.message ?? "Gagal memuat Member. Coba lagi.");
         setLoading(false);
         return;
       }
@@ -133,7 +145,7 @@ export default function MembersPage() {
         );
       }
     } catch (cause) {
-      if (ticket === refreshTicket.current) setError(getError(cause));
+      if (ticket === refreshTicket.current) setLoadError(getError(cause));
     } finally {
       if (ticket === refreshTicket.current) setLoading(false);
     }
@@ -164,34 +176,36 @@ export default function MembersPage() {
   async function invite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!organizationId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await authClient.organization.inviteMember({
-        email: email.trim(),
-        role: inviteRole as "member" | "admin",
-        organizationId,
-      });
+    setLoadError("");
+    await action.run(
+      async () => {
+        const result = await authClient.organization.inviteMember({
+          email: email.trim(),
+          role: inviteRole as "member" | "admin",
+          organizationId,
+        });
 
-      if (result.error) throw result.error;
-      const invitation = result.data as { id: string };
-      const generatedUrl = `${window.location.origin}/invite/${invitation.id}`;
-      setInviteUrl(generatedUrl);
-      setEmail("");
-      toast.success("Invitation generated", "Share the link with your team member.");
-      await refresh();
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+        if (result.error) throw result.error;
+        const invitation = result.data as { id: string };
+        return `${window.location.origin}/invite/${invitation.id}`;
+      },
+      {
+        key: "invite",
+        success: { title: "Undangan dibuat", description: "Bagikan tautan ke Member tim." },
+        refresh,
+        onSuccess: (generatedUrl) => {
+          setInviteUrl(generatedUrl);
+          setEmail("");
+        },
+      },
+    );
   }
 
   function copyInvite() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(inviteUrl).then(() => {
         setCopiedInvite(true);
-        toast.success("Copied to clipboard", inviteUrl);
+        toast.success("Tersalin", inviteUrl);
         setTimeout(() => setCopiedInvite(false), 2000);
       });
     }
@@ -199,112 +213,101 @@ export default function MembersPage() {
 
   async function changeRole(memberId: string, role: string) {
     if (!organizationId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/organizations/members/${encodeURIComponent(memberId)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      if (!response.ok) {
-        const result = (await response.json()) as { error?: { message?: string } };
-        setError(result.error?.message ?? "Could not update the member role.");
-      } else {
-        toast.success("Role updated", `Member role updated to ${role}.`);
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      () =>
+        request(`/api/organizations/members/${encodeURIComponent(memberId)}`, {
+          method: "PATCH",
+          body: { role },
+        }),
+      {
+        key: `role:${memberId}`,
+        success: { title: "Role diperbarui", description: `Role Member diubah ke ${role}.` },
+        refresh,
+      },
+    );
   }
 
   async function handleRemoveMember() {
     if (!removeTarget) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/organizations/members/${encodeURIComponent(removeTarget.id)}`,
-        { method: "DELETE" },
-      );
-      if (!response.ok) {
-        const result = (await response.json()) as { error?: { message?: string } };
-        setError(result.error?.message ?? "Could not remove this member.");
-      } else {
-        toast.success("Member removed", `${removeTarget.user.email} removed from organization.`);
-        setRemoveTarget(null);
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    const target = removeTarget;
+    setLoadError("");
+    await action.run(
+      () =>
+        request(`/api/organizations/members/${encodeURIComponent(target.id)}`, {
+          method: "DELETE",
+        }),
+      {
+        key: `remove:${target.id}`,
+        success: {
+          title: "Akses dicabut",
+          description: `${target.user.email} dikeluarkan dari Organization.`,
+        },
+        refresh,
+        onSuccess: () => setRemoveTarget(null),
+      },
+    );
   }
 
   async function cancelInvitation(invitationId: string) {
-    setBusy(true);
-    try {
-      const result = await authClient.organization.cancelInvitation({ invitationId });
-      if (result.error) {
-        setError(result.error.message ?? "Could not cancel this invitation.");
-      } else {
-        toast.success("Invitation revoked", "The invitation link has been invalidated.");
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      async () => {
+        const result = await authClient.organization.cancelInvitation({ invitationId });
+        if (result.error) {
+          throw new Error(result.error.message ?? "Gagal mencabut undangan. Coba lagi.");
+        }
+      },
+      {
+        key: `cancel:${invitationId}`,
+        success: { title: "Undangan dicabut", description: "Tautan undangan sudah tidak berlaku." },
+        refresh,
+      },
+    );
   }
 
   async function leaveOrganization() {
-    if (!window.confirm(`Leave ${organizationName}? You will lose access to its resources.`)) {
+    if (!window.confirm(`Keluar dari ${organizationName}? Akses ke semua resource akan hilang.`)) {
       return;
     }
-    setBusy(true);
-    try {
-      const response = await fetch("/api/organizations/leave", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ organizationId }),
-      });
-      const result = (await response.json()) as { error?: { message?: string } };
-      if (!response.ok) {
-        setError(result.error?.message ?? "Could not leave this Organization.");
-      } else {
-        toast.success("Left organization", `You left ${organizationName}.`);
-        router.push("/dashboard/organizations");
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      () =>
+        request("/api/organizations/leave", {
+          method: "POST",
+          body: { organizationId },
+        }),
+      {
+        key: "leave",
+        success: {
+          title: "Keluar dari Organization",
+          description: `Akses ke ${organizationName} sudah dilepas.`,
+        },
+        onSuccess: () => router.push("/dashboard/organizations"),
+      },
+    );
   }
 
   return (
-    <div className="pt-[28px] pb-[64px] px-[36px] max-w-[1200px] mx-auto w-full">
-      {/* Page Header */}
-      <header className="flex items-center justify-between flex-wrap gap-[16px] mb-[24px]">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-[40px] h-[40px] rounded-panel bg-[#1a1922] border border-[#282633] shrink-0" aria-hidden="true">
-            <Users className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <h1 className="text-[24px] font-semibold! tracking-[-0.02em]! text-ink m-0 leading-[1.2]!">Team Members</h1>
-            <p className="text-[13px] text-[#8e8c99] mt-[3px]">
-              Manage team access, invitations, and role-based permissions in {organizationName}.
-            </p>
-          </div>
+    <div className="mx-auto w-full max-w-[1440px] px-[32px] pb-[64px] pt-[32px] [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px] [@media(max-width:720px)]:pt-[24px]">
+      <header className="mb-[24px] flex flex-wrap items-end justify-between gap-[16px]">
+        <div className="min-w-0">
+          <h1 className="m-0 text-[24px]! font-semibold! tracking-[-0.01em]! text-ink">Tim</h1>
+          <p className="mt-[4px] text-[13px] leading-[1.4] text-ink-muted">
+            Akses, undangan, dan Role di {organizationName}.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {!activeRoles.includes("owner") && (
+        <div className="flex flex-wrap items-center gap-[8px]">
+          {!isActiveOwner && (
             <button
               type="button"
               className={dangerSecondaryButtonClass}
               onClick={() => void leaveOrganization()}
               disabled={busy}
             >
-              <LogOut className="w-3.5 h-3.5 mr-1.5" />
-              <span>Leave</span>
+              <LogOut className="mr-[6px] h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>Keluar</span>
             </button>
           )}
 
@@ -313,99 +316,120 @@ export default function MembersPage() {
               type="button"
               className="supabase-btn-green"
               onClick={() => {
-                setError("");
+                setLoadError("");
                 setInviteUrl("");
                 setInviteModalOpen(true);
               }}
             >
-              <Plus className="w-4 h-4 mr-1" aria-hidden="true" />
-              <span>Invite Member</span>
+              <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Undang Member</span>
             </button>
           )}
         </div>
       </header>
 
       {error ? (
-        <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error my-4" role="alert">
+        <div
+          className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] leading-[1.5] text-[var(--color-danger)]"
+          role="alert"
+        >
           {error}
         </div>
       ) : null}
 
       {/* Filter Toolbar */}
-      <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[20px]">
+      <div className="mb-[20px] flex flex-wrap items-center justify-between gap-[12px]">
         <div className="relative w-[280px] max-w-full">
-          <Search className="absolute left-[10px] top-1/2 -translate-y-1/2 w-[14px] h-[14px] text-[#636170] pointer-events-none" aria-hidden="true" />
+          <Search
+            className="pointer-events-none absolute left-[12px] top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-ink-muted"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
           <input
             type="search"
-            placeholder="Search by name or email..."
+            placeholder="Cari nama atau email"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="members-search-input bg-surface w-full h-[34px] py-0 pr-[28px] pl-[32px] rounded-control border border-[#282631] text-ink-console text-[13px]! outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
+            aria-label="Cari Member"
+            className="members-search-input h-[34px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] py-0 pl-[36px] pr-[32px] text-[13px]! text-ink-console outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
           />
           {search ? (
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="absolute right-[8px] top-1/2 -translate-y-1/2 bg-transparent border-0 text-[#716f7c] cursor-pointer p-[2px] flex"
-              aria-label="Clear search"
+              className="absolute right-[10px] top-1/2 flex -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink-console"
+              aria-label="Hapus pencarian"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </button>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className={filterSelectClass}
-            aria-label="Filter by role"
-          >
-            <option value="all">All Roles</option>
-            <option value="owner">Owners</option>
-            <option value="admin">Admins</option>
-            <option value="member">Members</option>
-          </select>
+        <div className="flex items-center gap-[12px]">
+          <div className="relative">
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className={filterSelectClass}
+              aria-label="Filter Role"
+            >
+              <option value="all">Semua Role</option>
+              <option value="owner">Owner</option>
+              <option value="admin">Admin</option>
+              <option value="member">Member</option>
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-[8px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </div>
 
-          <span className="bg-surface inline-flex items-center h-[34px] py-0 px-[10px] rounded-control border border-[#282631] text-[12.5px] text-[#8e8c99]">{filteredMembers.length} Members</span>
+          <span className="whitespace-nowrap text-[12px] tabular-nums text-ink-muted">
+            {filteredMembers.length} Member
+          </span>
         </div>
       </div>
 
       {/* Members Table */}
-      <div className="bg-surface rounded-card border border-surface-raised overflow-x-auto">
+      <div className="overflow-x-auto rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
         {loading ? (
-          <div className="p-6 space-y-4" aria-label="Loading members">
+          <div className="space-y-4 p-5" role="status" aria-label="Memuat Member">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="flex items-center gap-3">
-                <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] w-9 h-9 rounded-full flex-shrink-0" />
+              <div key={n} className="flex items-center gap-3" aria-hidden="true">
+                <div className="h-9 w-9 flex-shrink-0 animate-pulse rounded-full bg-[var(--color-surface-raised)]" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-32 rounded" />
-                  <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-48 rounded" />
+                  <div className="h-3.5 w-32 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+                  <div className="h-3 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
                 </div>
-                <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-6 w-16 rounded" />
+                <div className="h-5 w-16 animate-pulse rounded bg-[var(--color-surface-raised)]" />
               </div>
             ))}
           </div>
         ) : filteredMembers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-[48px] px-[20px] text-center">
-            <Users className="w-8 h-8 text-zinc-600 mb-2" />
-            <p className="text-sm text-zinc-300 font-medium">No team members match this query</p>
-            <p className="text-xs text-zinc-500 mt-1">
+          <div className="flex flex-col items-center justify-center px-[20px] py-[48px] text-center">
+            <Users
+              className="mb-[8px] h-7 w-7 text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <p className="m-0 text-[14px] font-medium text-ink">Tidak ada Member yang cocok</p>
+            <p className="mt-[4px] text-[12.5px] text-ink-muted">
               {search
-                ? "Try searching with a different term."
-                : "Invite people to collaborate on your projects."}
+                ? "Ubah kata kunci pencarian."
+                : "Undang orang untuk berkolaborasi di Project."}
             </p>
           </div>
         ) : (
           <table className={membersTableClass}>
             <thead>
               <tr>
-                <th scope="col">User</th>
+                <th scope="col">Member</th>
                 <th scope="col">Role</th>
-                <th scope="col">Joined</th>
+                <th scope="col">Bergabung</th>
                 {canRemoveMembers ? (
                   <th scope="col" className="text-right">
-                    Actions
+                    Aksi
                   </th>
                 ) : null}
               </tr>
@@ -413,64 +437,80 @@ export default function MembersPage() {
             <tbody>
               {filteredMembers.map((member) => {
                 const isCurrentUser = member.userId === activeMember?.userId;
-                // Member rows can also carry comma-separated roles; an owner is
-                // anyone whose role set includes "owner".
-                const memberRoles = member.role.split(",").map((role) => role.trim());
-                const isOwner = memberRoles.includes("owner");
-                const isAdmin = memberRoles.includes("admin");
+                const { isOwner, isAdmin } = capabilities(member.role);
 
                 return (
                   <tr key={member.id}>
                     <td>
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center justify-center w-[34px] h-[34px] rounded-[50%] bg-[#24222f] border border-[#322f3e] text-accent font-semibold text-[12px] shrink-0" aria-hidden="true">
+                      <div className="flex items-center gap-[12px]">
+                        <div
+                          className="flex h-[34px] w-[34px] flex-shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[12px] font-medium text-ink-console"
+                          aria-hidden="true"
+                        >
                           <span>{getInitials(member.user.name || member.user.email)}</span>
                         </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13.5px] font-semibold text-ink">{member.user.name}</span>
-                            {isCurrentUser && <span className="text-[10px] font-semibold py-[1px] px-[5px] rounded-control-sm bg-[rgba(62,207,142,0.1)] text-accent border border-[rgba(62,207,142,0.25)]">You</span>}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-[8px]">
+                            <span className="truncate text-[13px] font-medium text-ink">
+                              {member.user.name}
+                            </span>
+                            {isCurrentUser && (
+                              <span className="rounded-control-sm border border-[var(--color-border)] px-[5px] py-[1px] text-[10.5px] font-medium text-ink-muted">
+                                Anda
+                              </span>
+                            )}
                           </div>
-                          <span className="block text-[11.5px] text-[#716f7c] [font-family:monospace]">{member.user.email}</span>
+                          <span
+                            className="block truncate font-mono text-[11.5px] text-ink-muted"
+                            title={member.user.email}
+                          >
+                            {member.user.email}
+                          </span>
                         </div>
                       </div>
                     </td>
 
                     <td>
-                      {activeRoles.includes("owner") && !isOwner ? (
+                      {isActiveOwner && !isOwner ? (
                         <select
-                          aria-label={`Role for ${member.user.email}`}
+                          aria-label={`Role untuk ${member.user.email}`}
                           value={member.role}
                           disabled={busy}
                           onChange={(e) => void changeRole(member.id, e.target.value)}
-                          className="h-[28px] py-0 px-[8px] rounded-control-sm bg-[#1a1921] border border-[#2c2a38] text-ink-console text-[12px] outline-none cursor-pointer focus:border-accent"
+                          className="h-[34px] cursor-pointer rounded-control-sm border border-[var(--color-border)] bg-[var(--color-surface)] px-[8px] py-0 text-[12px] text-ink-console outline-none focus:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <option value="member">Member</option>
                           <option value="admin">Admin</option>
                         </select>
                       ) : (
-                        <span
-                          className={`members-role-badge inline-flex items-center text-[11.5px] font-medium py-[2px] px-[8px] rounded-control-sm ${
-                            isOwner
-                              ? "bg-[rgba(168,85,247,0.1)] border border-[rgba(168,85,247,0.25)] text-[#c084fc] capitalize"
-                              : isAdmin
-                                ? "bg-[rgba(56,189,248,0.1)] border border-[rgba(56,189,248,0.25)] text-[#38bdf8] capitalize"
-                                : "bg-[#201e27] border border-[#2a2835] text-[#9e9aa7] capitalize"
-                          }`}
-                        >
-                          {isOwner && <Crown className="w-3 h-3 mr-1" />}
-                          {isAdmin && <Shield className="w-3 h-3 mr-1" />}
-                          <span>{member.role}</span>
+                        <span className="members-role-badge inline-flex items-center gap-[5px] text-[12px] text-ink-console">
+                          {isOwner && (
+                            <Crown
+                              className="h-3 w-3 text-ink-muted"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {isAdmin && (
+                            <Shield
+                              className="h-3 w-3 text-ink-muted"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{roleLabel(member.role)}</span>
                         </span>
                       )}
                     </td>
 
-                    <td className="text-xs text-zinc-400">
-                      {new Date(member.createdAt).toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })}
+                    <td>
+                      <span className="whitespace-nowrap text-[12px] tabular-nums text-ink-muted">
+                        {new Date(member.createdAt).toLocaleDateString(undefined, {
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </span>
                     </td>
 
                     {canRemoveMembers && (
@@ -478,13 +518,13 @@ export default function MembersPage() {
                         {!isCurrentUser && !isOwner && (
                           <button
                             type="button"
-                            className="text-zinc-400 hover:text-rose-400 inline-flex items-center justify-center w-[28px] h-[28px] rounded-control bg-transparent border border-transparent cursor-pointer [transition:all_120ms] hover:bg-[rgba(244,63,94,0.1)] hover:border-[rgba(244,63,94,0.2)]"
+                            className={`${serviceDeleteButtonClass} disabled:cursor-not-allowed disabled:opacity-45`}
                             disabled={busy}
                             onClick={() => setRemoveTarget(member)}
-                            title={`Remove ${member.user.name || member.user.email}`}
-                            aria-label={`Remove ${member.user.name || member.user.email}`}
+                            title={`Cabut akses ${member.user.name || member.user.email}`}
+                            aria-label={`Cabut akses ${member.user.name || member.user.email}`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                           </button>
                         )}
                       </td>
@@ -499,22 +539,25 @@ export default function MembersPage() {
 
       {/* Pending Invitations Section */}
       {canManage && invitations.length > 0 && (
-        <div className="mt-8 space-y-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-400" />
-            <h2 className="text-sm font-semibold text-white">Pending Invitations</h2>
-            <span className="bg-surface inline-flex items-center h-[34px] py-0 px-[10px] rounded-control border border-[#282631] text-[12.5px] text-[#8e8c99]">{invitations.length}</span>
+        <div className="mt-[32px] space-y-[12px]">
+          <div className="flex items-center gap-[8px]">
+            <span
+              className="h-[6px] w-[6px] flex-none rounded-full bg-[var(--color-warning)]"
+              aria-hidden="true"
+            />
+            <h2 className="text-[13px] font-medium text-ink-console">Undangan menunggu</h2>
+            <span className="text-[11.5px] tabular-nums text-ink-muted">{invitations.length}</span>
           </div>
 
-          <div className="bg-surface rounded-card border border-surface-raised overflow-x-auto">
+          <div className="overflow-x-auto rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
             <table className={membersTableClass}>
               <thead>
                 <tr>
-                  <th scope="col">Invited Email</th>
+                  <th scope="col">Email</th>
                   <th scope="col">Role</th>
-                  <th scope="col">Expires</th>
+                  <th scope="col">Kedaluwarsa</th>
                   <th scope="col" className="text-right">
-                    Action
+                    Aksi
                   </th>
                 </tr>
               </thead>
@@ -522,29 +565,39 @@ export default function MembersPage() {
                 {invitations.map((invitation) => (
                   <tr key={invitation.id}>
                     <td>
-                      <div className="flex items-center gap-2">
-                        <Mail className="w-3.5 h-3.5 text-zinc-500" />
-                        <span className="text-sm text-zinc-200 font-mono">{invitation.email}</span>
+                      <div className="flex items-center gap-[8px]">
+                        <Mail
+                          className="h-3.5 w-3.5 text-ink-muted"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span className="font-mono text-[12px] text-ink-console">
+                          {invitation.email}
+                        </span>
                       </div>
                     </td>
                     <td>
-                      <span className="members-role-badge inline-flex items-center text-[11.5px] font-medium py-[2px] px-[8px] rounded-control-sm bg-[#201e27] border border-[#2a2835] text-[#9e9aa7] capitalize">{invitation.role}</span>
+                      <span className="members-role-badge inline-flex items-center rounded-control-sm border border-[var(--color-border)] px-[6px] py-[1px] text-[11.5px] text-ink-muted">
+                        {roleLabel(invitation.role)}
+                      </span>
                     </td>
-                    <td className="text-xs text-zinc-400">
-                      {new Date(invitation.expiresAt).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
+                    <td>
+                      <span className="whitespace-nowrap text-[12px] tabular-nums text-ink-muted">
+                        {new Date(invitation.expiresAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </span>
                     </td>
                     <td className="text-right">
                       <button
                         type="button"
-                        className={`${secondaryButtonClass} text-xs text-rose-400 hover:text-rose-300 py-1 px-2.5 h-7`}
+                        className={`${compactSecondaryButtonClass} text-[var(--color-danger)]! hover:text-[var(--color-danger)]!`}
                         disabled={busy}
                         onClick={() => void cancelInvitation(invitation.id)}
                       >
-                        Revoke
+                        Cabut
                       </button>
                     </td>
                   </tr>
@@ -558,38 +611,41 @@ export default function MembersPage() {
       {/* Modal: Invite Member */}
       {inviteModalOpen && (
         <ModalDialog labelledBy="invite-modal-title" onClose={() => setInviteModalOpen(false)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <div className="flex items-center gap-2">
-              <Mail className="w-4 h-4 text-emerald-400" />
-              <h2 id="invite-modal-title">Invite Team Member</h2>
+          <div className="supabase-modal-header flex items-center justify-between px-[20px] py-[16px]">
+            <div className="flex items-center gap-[8px]">
+              <Mail className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+              <h2 id="invite-modal-title">Undang Member</h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setInviteModalOpen(false)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
           {inviteUrl ? (
             <div className="supabase-modal-body space-y-4">
-              <div className="p-3.5 rounded-lg bg-emerald-950/20 border border-emerald-800/40 text-emerald-300 text-xs">
-                Invitation link created! Send this link to your team member to let them join{" "}
+              <div className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[14px] py-[12px] text-[12.5px] leading-[1.5] text-ink-console">
+                Tautan undangan dibuat. Bagikan tautan ini ke calon Member untuk bergabung ke{" "}
                 {organizationName}.
               </div>
 
               <div>
-                <label htmlFor="invitation-link-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                  Invitation URL
+                <label
+                  htmlFor="invitation-link-input"
+                  className="mb-[6px] block text-[12px]! text-ink-muted!"
+                >
+                  Tautan undangan
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-[8px]">
                   <input
                     id="invitation-link-input"
                     readOnly
                     value={inviteUrl}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono text-xs select-all"
+                    className="supabase-modal-input h-[36px] w-full select-all rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-0 font-mono text-ink-console outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
                   />
                   <button
                     type="button"
@@ -598,13 +654,13 @@ export default function MembersPage() {
                   >
                     {copiedInvite ? (
                       <>
-                        <Check className="w-3.5 h-3.5 mr-1" />
-                        Copied
+                        <Check className="mr-[6px] h-3.5 w-3.5" strokeWidth={1.5} />
+                        Tersalin
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 mr-1" />
-                        Copy
+                        <Copy className="mr-[6px] h-3.5 w-3.5" strokeWidth={1.5} />
+                        Salin
                       </>
                     )}
                   </button>
@@ -620,7 +676,7 @@ export default function MembersPage() {
                     setInviteModalOpen(false);
                   }}
                 >
-                  Done
+                  Tutup
                 </button>
               </div>
             </div>
@@ -628,37 +684,43 @@ export default function MembersPage() {
             <form onSubmit={invite}>
               <div className="supabase-modal-body space-y-4">
                 <div>
-                  <label htmlFor="invite-email-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                    Email address
+                  <label
+                    htmlFor="invite-email-input"
+                    className="mb-[6px] block text-[12px]! text-ink-muted!"
+                  >
+                    Email
                   </label>
                   <input
                     id="invite-email-input"
                     type="email"
                     required
-                    placeholder="collaborator@company.com"
+                    placeholder="nama@perusahaan.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                    className="supabase-modal-input h-[36px]! w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-0 text-[13px]! text-ink-console outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)] focus:[box-shadow:none]!"
                     autoFocus
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="invite-role-select" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                    Organization Role
+                  <label
+                    htmlFor="invite-role-select"
+                    className="mb-[6px] block text-[12px]! text-ink-muted!"
+                  >
+                    Role di Organization
                   </label>
                   <select
                     id="invite-role-select"
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value as InviteRole)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                    className="supabase-modal-input h-[36px] w-full cursor-pointer rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[10px] py-0 text-ink-console outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
                   >
                     <option value="member">
-                      Member - Can view resources and trigger deployments
+                      Member - dapat melihat resource dan memicu Deployment
                     </option>
-                    {activeRoles.includes("owner") && (
+                    {isActiveOwner && (
                       <option value="admin">
-                        Admin - Full access to manage resources and invite members
+                        Admin - akses penuh untuk mengelola resource dan mengundang Member
                       </option>
                     )}
                   </select>
@@ -672,7 +734,7 @@ export default function MembersPage() {
                   onClick={() => setInviteModalOpen(false)}
                   disabled={busy}
                 >
-                  Cancel
+                  Batal
                 </button>
                 <button
                   type="submit"
@@ -681,11 +743,11 @@ export default function MembersPage() {
                 >
                   {busy ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                      Generating...
+                      <Loader2 className="mr-[6px] h-3.5 w-3.5 animate-spin" />
+                      Membuat tautan
                     </>
                   ) : (
-                    "Generate Invitation Link"
+                    "Buat tautan undangan"
                   )}
                 </button>
               </div>
@@ -697,32 +759,36 @@ export default function MembersPage() {
       {/* Modal: Remove Member Confirmation */}
       {removeTarget && (
         <ModalDialog labelledBy="remove-member-dialog-title" onClose={() => setRemoveTarget(null)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px] border-rose-900/40">
-            <div className="flex items-center gap-2 text-rose-400">
-              <AlertTriangle className="w-4 h-4" />
-              <h2 id="remove-member-dialog-title">Remove Member</h2>
+          <div className="supabase-modal-header flex items-center justify-between px-[20px] py-[16px]">
+            <div className="flex items-center gap-[8px]">
+              <AlertTriangle
+                className="h-4 w-4 text-[var(--color-danger)]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <h2 id="remove-member-dialog-title">Cabut akses Member</h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setRemoveTarget(null)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
           <div className="supabase-modal-body space-y-3">
-            <p className="text-xs text-zinc-300">
-              Are you sure you want to remove{" "}
-              <strong className="text-white">
+            <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+              Cabut akses{" "}
+              <strong className="font-medium text-ink-console">
                 {removeTarget.user.name || removeTarget.user.email}
               </strong>{" "}
-              from <strong className="text-white">{organizationName}</strong>?
+              dari <strong className="font-medium text-ink-console">{organizationName}</strong>?
             </p>
-            <p className="text-xs text-zinc-500">
-              They will immediately lose access to all projects, services, databases, and
-              environments inside this organization.
+            <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+              Akses ke semua Project, Service, Database, dan environment di Organization ini
+              langsung dicabut.
             </p>
           </div>
 
@@ -733,7 +799,7 @@ export default function MembersPage() {
               onClick={() => setRemoveTarget(null)}
               disabled={busy}
             >
-              Cancel
+              Batal
             </button>
             <button
               type="button"
@@ -741,7 +807,14 @@ export default function MembersPage() {
               disabled={busy}
               onClick={() => void handleRemoveMember()}
             >
-              {busy ? "Removing..." : "Remove Member"}
+              {busy ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Mencabut akses
+                </>
+              ) : (
+                "Cabut akses"
+              )}
             </button>
           </div>
         </ModalDialog>

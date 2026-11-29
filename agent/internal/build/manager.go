@@ -333,17 +333,28 @@ func (m *Manager) run(ctx context.Context, state *buildState, workspace string) 
 	}
 
 	m.append(state, fmt.Sprintf("Building image %s with BuildKit", state.request.ImageTag))
+
+	// Reusing the previous image as an inline cache keeps unchanged base and
+	// dependency layers out of the next Build. The docker driver supports
+	// `--cache-from` with an image that is already local; exporting a cache to a
+	// registry would need credentials the node does not have.
+	buildArgs := []string{
+		"build",
+		"--progress=plain",
+		"--file", dockerfilePath,
+		"--tag", state.request.ImageTag,
+		"--build-arg", "BUILDKIT_INLINE_CACHE=1",
+	}
+	if cacheFrom := m.previousImage(ctx, state.request.ImageTag); cacheFrom != "" {
+		m.append(state, fmt.Sprintf("Reusing layers from %s", cacheFrom))
+		buildArgs = append(buildArgs, "--cache-from", cacheFrom)
+	}
+
 	buildErr := m.executor.Stream(ctx, exec.Options{
 		Dir:  contextDir,
 		Env:  []string{"DOCKER_BUILDKIT=1"},
 		Name: "docker",
-		Args: []string{
-			"build",
-			"--progress=plain",
-			"--file", dockerfilePath,
-			"--tag", state.request.ImageTag,
-			".",
-		},
+		Args: append(buildArgs, "."),
 	}, func(line string) { m.append(state, line) })
 	if buildErr != nil {
 		if ctx.Err() != nil {
@@ -355,6 +366,36 @@ func (m *Manager) run(ctx context.Context, state *buildState, workspace string) 
 	m.append(state, fmt.Sprintf("Built image %s", state.request.ImageTag))
 
 	return StatusSucceeded, state.request.ImageTag, ""
+}
+
+// previousImage returns the newest local image of the same repository, which is
+// what the next Build reuses layers from. It is best effort: a node with no
+// earlier image simply builds from scratch.
+func (m *Manager) previousImage(ctx context.Context, imageTag string) string {
+	repository := imageTag
+	if colon := strings.LastIndex(imageTag, ":"); colon > strings.LastIndex(imageTag, "/") {
+		repository = imageTag[:colon]
+	}
+
+	output, err := m.executor.Output(ctx, exec.Options{
+		Name: "docker",
+		Args: []string{"images", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference=" + repository},
+	})
+	if err != nil {
+		return ""
+	}
+
+	for _, line := range strings.Split(output, "\n") {
+		ref := strings.TrimSpace(line)
+		// `docker images` lists newest first. Require a repository-shaped name so
+		// a stray line cannot be passed to `--cache-from` as a tag.
+		if !strings.Contains(ref, "/") || strings.Contains(ref, "<none>") || ref == imageTag {
+			continue
+		}
+		return ref
+	}
+
+	return ""
 }
 
 func (m *Manager) append(state *buildState, message string) {

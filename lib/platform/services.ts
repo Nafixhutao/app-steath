@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { PoolClient } from "pg";
 import { pool } from "./db.ts";
 import { ApiError } from "./api-error.ts";
 import { buildPlatformHostname } from "./platform-domain.ts";
@@ -7,6 +8,7 @@ import { removeServiceRuntime } from "./runtime.ts";
 import { requireProject } from "./ownership.ts";
 import { SERVICE_NEEDS_REDEPLOY } from "./revisions.ts";
 import { MAX_SLUG_LENGTH, slugify } from "../slug.ts";
+import { recordAudit } from "./audit.ts";
 
 const MAX_NAME_LENGTH = 80;
 const MAX_BRANCH_LENGTH = 120;
@@ -37,12 +39,18 @@ export type ServiceSummary = {
   url: string;
   cpuLimit: number;
   memoryLimitMb: number;
+  /** True when a push to `branch` should start a Deployment. */
+  autoDeploy: boolean;
   /**
    * True when the Service's environment revision is newer than the revision its
    * serving Deployment was started with, i.e. Environment Variable changes are
    * not live yet.
    */
   needsRedeploy: boolean;
+  /** Set when this Service is a Preview environment of another Service. */
+  previewOfServiceId: string | null;
+  /** When the Preview is stopped automatically; null for a normal Service. */
+  previewExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -61,7 +69,10 @@ type ServiceRow = {
   platformHostname: string;
   cpuLimit: string | number;
   memoryLimitMb: number;
+  autoDeploy: boolean;
   needsRedeploy?: boolean;
+  previewOfServiceId: string | null;
+  previewExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -80,6 +91,9 @@ const SERVICE_FIELDS = [
   "platformHostname",
   "cpuLimit",
   "memoryLimitMb",
+  "autoDeploy",
+  "previewOfServiceId",
+  "previewExpiresAt",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -169,7 +183,7 @@ function normalizeRepoUrl(value: unknown): string {
   return url.toString();
 }
 
-function normalizeBranch(value: unknown): string {
+export function normalizeBranch(value: unknown): string {
   if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
     return DEFAULT_BRANCH;
   }
@@ -296,7 +310,8 @@ export async function listServices(
 
   const result = await pool.query<ServiceRow>(
     `SELECT ${SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy" FROM "service" s
-     WHERE s."projectId" = $1 ORDER BY s."createdAt", s."id"`,
+     WHERE s."projectId" = $1 AND s."previewOfServiceId" IS NULL
+     ORDER BY s."createdAt", s."id"`,
     [projectId],
   );
 
@@ -316,7 +331,7 @@ export async function listOrganizationServices(
     `SELECT ${PREFIXED_SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy",
             p."name" AS "projectName"
      FROM "service" s JOIN "project" p ON p."id" = s."projectId"
-     WHERE p."organizationId" = $1
+     WHERE p."organizationId" = $1 AND s."previewOfServiceId" IS NULL
      ORDER BY p."createdAt", s."createdAt", s."id"`,
     [organizationId],
   );
@@ -343,9 +358,112 @@ export async function getService(
   return toSummary(row);
 }
 
+/**
+ * Turns push detection on or off for one Service. The poller only looks at
+ * Services with `autoDeploy`, so this is also how a deployment loop is paused
+ * without touching the repository.
+ */
+export async function setServiceAutoDeploy(input: {
+  organizationId: string;
+  serviceId: string;
+  actorUserId: string;
+  autoDeploy: boolean;
+}): Promise<ServiceSummary> {
+  await getService(input.organizationId, input.serviceId);
+
+  const result = await pool.query<ServiceRow>(
+    `UPDATE "service" AS s SET "autoDeploy" = $2 WHERE s."id" = $1
+     RETURNING ${SERVICE_COLUMNS}, ${SERVICE_NEEDS_REDEPLOY} AS "needsRedeploy"`,
+    [input.serviceId, input.autoDeploy],
+  );
+
+  const row = result.rows[0];
+  if (!row) {
+    throw new ApiError(404, "service_not_found", "Service not found.");
+  }
+
+  await recordAudit("service.updated", input.organizationId, input.actorUserId, undefined, {
+    serviceId: row.id,
+    autoDeploy: row.autoDeploy,
+  });
+
+  return toSummary(row);
+}
+
+/**
+ * The one INSERT for a Service row. A normal Service and a Preview are the same
+ * row with different values, so both go through this function: it owns the
+ * hostname retry (a collision aborts the transaction, so each attempt is a
+ * savepoint) and the single column list.
+ */
+export async function insertServiceRow(
+  client: PoolClient,
+  input: {
+    projectId: string;
+    name: string;
+    slug: string;
+    repoUrl: string;
+    branch: string;
+    dockerfilePath: string;
+    containerPort: number;
+    healthPath: string | null;
+    autoDeploy?: boolean;
+    previewOfServiceId?: string | null;
+    previewExpiresAt?: Date | null;
+    subject?: string;
+  },
+): Promise<ServiceRow> {
+  for (let attempt = 0; attempt < HOSTNAME_ATTEMPTS; attempt += 1) {
+    await client.query("SAVEPOINT service_insert");
+    try {
+      const inserted = await client.query<ServiceRow>(
+        `INSERT INTO "service" ("id", "projectId", "name", "slug", "repoUrl", "branch",
+           "dockerfilePath", "containerPort", "healthPath", "platformHostname",
+           "autoDeploy", "previewOfServiceId", "previewExpiresAt")
+         VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING ${SERVICE_COLUMNS}, false AS "needsRedeploy"`,
+        [
+          input.projectId,
+          input.name,
+          input.slug,
+          input.repoUrl,
+          input.branch,
+          input.dockerfilePath,
+          input.containerPort,
+          input.healthPath,
+          buildPlatformHostname(input.slug, randomShortId()),
+          // The column default is true; a normal Service watches its branch until
+          // the owner turns that off.
+          input.autoDeploy ?? true,
+          input.previewOfServiceId ?? null,
+          input.previewExpiresAt ?? null,
+        ],
+      );
+      await client.query("RELEASE SAVEPOINT service_insert");
+
+      return inserted.rows[0];
+    } catch (error) {
+      await client.query("ROLLBACK TO SAVEPOINT service_insert");
+      // A hostname collision is retried with a new short id; anything else is
+      // a real failure and must roll back.
+      if ((error as { constraint?: string }).constraint === "service_platform_hostname_key") {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw new ApiError(
+    500,
+    "hostname_generation_failed",
+    `A Platform Subdomain could not be generated for this ${input.subject ?? "Service"}.`,
+  );
+}
+
 export async function createService(input: {
   organizationId: string;
   projectId: string;
+  actorUserId: string;
   name: unknown;
   repoUrl: unknown;
   branch: unknown;
@@ -378,48 +496,29 @@ export async function createService(input: {
       projectId: input.projectId,
     });
 
-    let inserted: ServiceRow | undefined;
-    for (let attempt = 0; attempt < HOSTNAME_ATTEMPTS && !inserted; attempt += 1) {
-      const platformHostname = buildPlatformHostname(slug, randomShortId());
-      try {
-        const result = await client.query<ServiceRow>(
-          `INSERT INTO "service" ("id", "projectId", "name", "slug", "repoUrl", "branch",
-             "dockerfilePath", "containerPort", "healthPath", "platformHostname")
-           VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9)
-           RETURNING ${SERVICE_COLUMNS}, false AS "needsRedeploy"`,
-          [
-            input.projectId,
-            name,
-            slug,
-            repoUrl,
-            branch,
-            dockerfilePath,
-            containerPort,
-            healthPath,
-            platformHostname,
-          ],
-        );
-        inserted = result.rows[0];
-      } catch (error) {
-        // A hostname collision is retried with a new short id; anything else is
-        // a real failure and must roll back.
-        if ((error as { constraint?: string }).constraint === "service_platform_hostname_key") {
-          continue;
-        }
-        throw error;
-      }
-    }
-
-    if (!inserted) {
-      throw new ApiError(
-        500,
-        "hostname_generation_failed",
-        "A Platform Subdomain could not be generated for this Service.",
-      );
-    }
+    const inserted = await insertServiceRow(client, {
+      projectId: input.projectId,
+      name,
+      slug,
+      repoUrl,
+      branch,
+      dockerfilePath,
+      containerPort,
+      healthPath,
+    });
 
     await client.query("COMMIT");
-    return toSummary(inserted);
+
+    const service = toSummary(inserted);
+    await recordAudit("service.created", input.organizationId, input.actorUserId, undefined, {
+      projectId: service.projectId,
+      serviceId: service.id,
+      name: service.name,
+      slug: service.slug,
+      platformHostname: service.platformHostname,
+    });
+
+    return service;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -436,6 +535,7 @@ export async function createService(input: {
 export async function deleteService(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
   confirmation: unknown;
 }): Promise<{ id: string; name: string; slug: string; projectId: string }> {
   if (typeof input.confirmation !== "string" || !input.confirmation.trim()) {
@@ -451,7 +551,22 @@ export async function deleteService(input: {
     );
   }
 
+  // Preview environments are Service rows too, so deleting the parent must take
+  // their containers and routes with it before the cascade removes the rows.
+  const previews = await pool.query<{ id: string }>(
+    'SELECT "id" FROM "service" WHERE "previewOfServiceId" = $1',
+    [input.serviceId],
+  );
+
   await pool.query('DELETE FROM "service" WHERE "id" = $1', [input.serviceId]);
+
+  for (const preview of previews.rows) {
+    try {
+      await removeServiceRuntime(preview.id);
+    } catch (error) {
+      console.error(`could not remove the runtime for Preview ${preview.id}`, error);
+    }
+  }
 
   // Remove the container and its route so a deleted Service leaves nothing
   // running on the node. This is best effort: the Service row is already gone, so
@@ -461,6 +576,13 @@ export async function deleteService(input: {
   } catch (error) {
     console.error(`could not remove the runtime for Service ${input.serviceId}`, error);
   }
+
+  await recordAudit("service.deleted", input.organizationId, input.actorUserId, undefined, {
+    projectId: current.projectId,
+    serviceId: current.id,
+    name: current.name,
+    slug: current.slug,
+  });
 
   return {
     id: current.id,
@@ -496,4 +618,3 @@ export function markServiceStopped(serviceId: string): Promise<void> {
 export function markServiceRunning(serviceId: string): Promise<void> {
   return setServiceStatus(serviceId, "running");
 }
-

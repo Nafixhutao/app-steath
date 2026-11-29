@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent, readRequestBody } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -22,112 +23,8 @@ type BackupList = import("@/lib/platform/backups").BackupList;
 let auth: Auth;
 let backups: BackupsModule;
 
-/**
- * A fake Node Agent that produces and serves Backup artifacts. It answers the
- * Database provisioning call so a Database can be created, and records every
- * Backup request so the tests can assert what the Control Plane asked for.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  failBackups: boolean;
-  reset(): void;
-};
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    failBackups: false,
-    reset() {
-      agent.requests = [];
-      agent.failBackups = false;
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  if (request.method === "POST" && url.pathname === "/v1/backups") {
-    if (agent.failBackups) {
-      response.writeHead(500, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "backup_failed" }));
-      return;
-    }
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({ backupId: body?.backupId, sizeBytes: Buffer.byteLength("backup-data") }),
-    );
-    return;
-  }
-
-  const contentMatch = /^\/v1\/backups\/([^/]+)\/content$/.exec(url.pathname);
-  if (contentMatch && request.method === "GET") {
-    response.writeHead(200, { "content-type": "application/octet-stream" });
-    response.end("backup-data");
-    return;
-  }
-
-  const removeMatch = /^\/v1\/backups\/([^/]+)$/.exec(url.pathname);
-  if (removeMatch && request.method === "DELETE") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ backupId: decodeURIComponent(removeMatch[1]), removed: true }));
-    return;
-  }
-
-  const databaseMatch = /^\/v1\/databases\/([^/]+)$/.exec(url.pathname);
-  if (databaseMatch && request.method === "PUT") {
-    const databaseId = decodeURIComponent(databaseMatch[1]);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({ databaseId, status: "running", healthy: true, usageMb: 0, overQuota: false }),
-    );
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** Fails the Backup call when a test wants the failure path. */
+let failBackups = false;
 
 /**
  * A minimal S3-compatible endpoint. It records each signed request so the tests
@@ -162,7 +59,7 @@ async function startFakeS3(): Promise<FakeS3> {
 
   s3.server = createServer((request, response) => {
     void (async () => {
-      const raw = await readBody(request);
+      const raw = await readRequestBody(request);
       s3.requests.push({
         method: request.method ?? "GET",
         path: new URL(request.url ?? "/", "http://s3.test").pathname,
@@ -192,6 +89,11 @@ async function startFakeS3(): Promise<FakeS3> {
 }
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  failBackups = false;
+}
 let s3: FakeS3;
 
 function useS3(): void {
@@ -218,7 +120,29 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/backups", ({ body }) =>
+    failBackups
+      ? { status: 500, body: { error: "backup_failed" } }
+      : { body: { backupId: body?.backupId, sizeBytes: Buffer.byteLength("backup-data") } },
+  );
+  agent.get("/v1/backups/:backupId/content", () => ({
+    text: "backup-data",
+    contentType: "application/octet-stream",
+  }));
+  agent.delete("/v1/backups/:backupId", ({ params }) => ({
+    body: { backupId: params.backupId, removed: true },
+  }));
+  agent.put("/v1/databases/:databaseId", ({ params }) => ({
+    body: {
+      databaseId: params.databaseId,
+      status: "running",
+      healthy: true,
+      usageMb: 0,
+      overQuota: false,
+    },
+  }));
+  await agent.start();
   s3 = await startFakeS3();
 
   process.env.AGENT_BASE_URL = agent.baseUrl;
@@ -236,9 +160,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
   if (s3) {
     await new Promise<void>((resolve) => s3.server.close(() => resolve()));
   }
@@ -283,7 +205,8 @@ async function addMember(
   organizationId: string,
   role: "admin" | "member",
 ): Promise<SignUpResult> {
-  const email = uniqueName(`backup${role}`) + Math.random().toString(36).slice(2, 6) + "@example.test";
+  const email =
+    uniqueName(`backup${role}`) + Math.random().toString(36).slice(2, 6) + "@example.test";
   const inviteResponse = await auth.handler(
     new Request(`${BASE_URL}/api/auth/organization/invite-member`, {
       method: "POST",
@@ -328,7 +251,10 @@ type Fixture = {
 let fixture: Fixture;
 
 async function createFixture(): Promise<Fixture> {
-  const owner = await signUp(uniqueName("backupowner") + "@example.test", uniqueName("backupowner"));
+  const owner = await signUp(
+    uniqueName("backupowner") + "@example.test",
+    uniqueName("backupowner"),
+  );
 
   const { POST: createProject } = await import("@/app/api/projects/route");
   const projectResponse = await createProject(
@@ -490,7 +416,7 @@ describe("Daily Backups", () => {
   it("uploads a Database Backup to S3 with server-side encryption and a signed request", async () => {
     useS3();
     s3.reset();
-    agent.reset();
+    resetAgent();
 
     const backupId = await latestBackupId("database", fixture.databaseId);
     const result = await backups.runBackupJob({ id: "test-job", payload: { backupId } });
@@ -518,7 +444,9 @@ describe("Daily Backups", () => {
     expect(s3.requests).toHaveLength(1);
     const put = s3.requests[0];
     expect(put.method).toBe("PUT");
-    expect(put.path).toBe(`/test-bucket/backups/${fixture.owner.organizationId}/${backupId}.backup`);
+    expect(put.path).toBe(
+      `/test-bucket/backups/${fixture.owner.organizationId}/${backupId}.backup`,
+    );
     expect(put.headers["x-amz-server-side-encryption"]).toBe("AES256");
     expect(String(put.headers.authorization)).toMatch(
       /^AWS4-HMAC-SHA256 Credential=test-key\/\d{8}\/us-east-1\/s3\/aws4_request, SignedHeaders=/,
@@ -536,7 +464,7 @@ describe("Daily Backups", () => {
   it("falls back to local storage when S3 credentials are absent", async () => {
     const localDir = await mkdtemp(path.join(tmpdir(), "backup-local-"));
     useLocal(localDir);
-    agent.reset();
+    resetAgent();
 
     const backupId = await latestBackupId("volume", fixture.volumeName);
     const result = await backups.runBackupJob({ id: "test-job", payload: { backupId } });
@@ -604,7 +532,7 @@ describe("Daily Backups", () => {
     useS3();
     s3.reset();
     s3.fail = true;
-    agent.reset();
+    resetAgent();
 
     const backupId = await createBackupRow({
       organizationId: fixture.owner.organizationId,
@@ -651,7 +579,10 @@ describe("Daily Backups", () => {
     const ownerBackupId = await latestBackupId("database", fixture.databaseId);
     const platformBackupId = await latestBackupId("platform", null);
 
-    const other = await signUp(uniqueName("backupother") + "@example.test", uniqueName("backupother"));
+    const other = await signUp(
+      uniqueName("backupother") + "@example.test",
+      uniqueName("backupother"),
+    );
     const otherBackupId = await createBackupRow({
       organizationId: other.organizationId,
       projectId: null,

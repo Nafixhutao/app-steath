@@ -4,6 +4,7 @@ import { nodeAgent } from "./node-agent.ts";
 import { QUOTAS } from "./quota-limits.ts";
 import { requireService } from "./ownership.ts";
 import { bumpRevision, serviceNeedsRedeploy } from "./revisions.ts";
+import { recordAudit } from "./audit.ts";
 
 /**
  * A Service's persistent Volume. The Control Plane owns the row that records the
@@ -189,6 +190,7 @@ export async function getServiceVolume(
 export async function createServiceVolume(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
   mountPath: unknown;
   sizeMb?: unknown;
 }): Promise<VolumeSummary> {
@@ -207,7 +209,15 @@ export async function createServiceVolume(input: {
 
     await bumpRevision(input.serviceId);
 
-    return toSummary(inserted.rows[0], { usageMb: 0, exists: false });
+    const volume = toSummary(inserted.rows[0], { usageMb: 0, exists: false });
+    await recordAudit("volume.created", input.organizationId, input.actorUserId, undefined, {
+      serviceId: input.serviceId,
+      volumeId: volume.id,
+      mountPath: volume.mountPath,
+      sizeMb: volume.sizeMb,
+    });
+
+    return volume;
   } catch (error) {
     if ((error as { code?: string }).code === "23505") {
       throw new ApiError(409, "volume_exists", "This Service already has a Volume.");
@@ -224,6 +234,7 @@ export async function createServiceVolume(input: {
 export async function deleteServiceVolume(input: {
   organizationId: string;
   serviceId: string;
+  actorUserId: string;
 }): Promise<{ id: string; serviceId: string; dockerVolumeName: string }> {
   await requireService(input.organizationId, input.serviceId);
 
@@ -241,6 +252,12 @@ export async function deleteServiceVolume(input: {
     input.serviceId,
   ]);
   await bumpRevision(input.serviceId);
+
+  await recordAudit("volume.deleted", input.organizationId, input.actorUserId, undefined, {
+    serviceId: input.serviceId,
+    volumeId: row.id,
+    dockerVolumeName: row.dockerVolumeName,
+  });
 
   return { id: row.id, serviceId: input.serviceId, dockerVolumeName: row.dockerVolumeName };
 }

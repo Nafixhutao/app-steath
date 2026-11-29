@@ -1,12 +1,11 @@
 import { ApiError } from "@/lib/platform/api-error";
 import { apiData, apiError, withOrg } from "@/lib/platform/api";
-import { recordAudit } from "@/lib/platform/audit";
+import { capabilities } from "@/lib/capabilities";
 import {
   createProjectDatabase,
   deleteProjectDatabase,
   getProjectDatabase,
 } from "@/lib/platform/databases";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 
 /**
  * Reads a Project's Database, its health, its usage, and the phpMyAdmin address
@@ -17,13 +16,13 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/projects/[projectId]/database">,
 ) {
-  return withOrg(request, ["owner", "admin", "member"], async (actor) => {
+  return withOrg(request, "use", async (actor) => {
     const { projectId } = await context.params;
     return apiData(
       await getProjectDatabase({
         organizationId: actor.organizationId,
         projectId,
-        includeConnectionString: actor.role !== "member",
+        includeConnectionString: capabilities(actor.role).canManage,
       }),
     );
   });
@@ -49,28 +48,18 @@ export async function POST(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { projectId } = await context.params;
     const created = await createProjectDatabase({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
       engine: input.engine,
       storageLimitMb: input.storageLimitMb,
     });
 
-    await recordAudit("database.created", actor.organizationId, actor.userId, undefined, {
-      projectId,
-      databaseId: created.id,
-      engine: created.engine,
-      version: created.version,
-      storageLimitMb: created.storageLimitMb,
-    });
-
     return apiData(created, 201);
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }
 
 /**
@@ -89,24 +78,15 @@ export async function DELETE(
     return apiError(new ApiError(400, "invalid_body", "Invalid request body."));
   }
 
-  try {
-    const actor = await requireOrganizationRole(request.headers, ["owner", "admin"]);
+  return withOrg(request, "manage", async (actor) => {
     const { projectId } = await context.params;
     const deleted = await deleteProjectDatabase({
       organizationId: actor.organizationId,
       projectId,
+      actorUserId: actor.userId,
       confirmation: input.confirmation,
     });
 
-    await recordAudit("database.deleted", actor.organizationId, actor.userId, undefined, {
-      projectId,
-      databaseId: deleted.id,
-      engine: deleted.engine,
-      version: deleted.version,
-    });
-
     return apiData({ id: deleted.id });
-  } catch (error) {
-    return apiError(error);
-  }
+  });
 }

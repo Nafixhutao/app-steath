@@ -1,7 +1,6 @@
-import { apiError } from "@/lib/platform/api";
+import { apiError, requireOrgCapability } from "@/lib/platform/api";
 import { nodeAgent } from "@/lib/platform/node-agent";
 import { getServiceRuntime } from "@/lib/platform/runtime";
-import { requireOrganizationRole } from "@/lib/platform/organization-management";
 
 const DEFAULT_TAIL = 200;
 const MAX_TAIL = 1000;
@@ -15,11 +14,11 @@ export async function GET(
   request: Request,
   context: RouteContext<"/api/services/[serviceId]/logs">,
 ) {
-  let actor: Awaited<ReturnType<typeof requireOrganizationRole>>;
+  let actor: Awaited<ReturnType<typeof requireOrgCapability>>;
   let serviceId: string;
 
   try {
-    actor = await requireOrganizationRole(request.headers, ["owner", "admin", "member"]);
+    actor = await requireOrgCapability(request.headers, "use");
     ({ serviceId } = await context.params);
 
     // A Service with no container has nothing to stream; answer 409 so the

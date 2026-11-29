@@ -14,16 +14,17 @@ import {
   Copy,
   Check,
   Trash2,
-  Lock,
   Layers,
   Server,
   FileText,
   Info,
-  HelpCircle,
+  ChevronDown,
   Loader2,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
-import { useResource, getError } from "@/lib/resource";
+import { capabilities } from "@/lib/capabilities";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import {
   listOrganizationCustomDomains,
   addServiceCustomDomain,
@@ -32,27 +33,37 @@ import {
   type OrganizationCustomDomainSummary,
 } from "@/lib/custom-domains-client";
 import { listOrganizationServices } from "@/lib/services-client";
+import {
+  CERTIFICATE_STATUS,
+  CUSTOM_DOMAIN_STATUS,
+  SERVICE_STATUS,
+  statusToneClass,
+} from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { copyToClipboard } from "@/lib/clipboard";
 import { ModalDialog } from "@/components/supabase-modal";
 
-import { compactSecondaryButtonClass, dangerButtonClass, filterSelectClass, modalCloseClass, secondaryButtonClass, successBadgeClass } from "@/components/ui-classes";
+import {
+  compactSecondaryButtonClass,
+  dangerButtonClass,
+  filterSelectClass,
+  modalCloseClass,
+  secondaryButtonClass,
+} from "@/components/ui-classes";
 
 export const domainsTableClass = [
-  "domains-table w-full text-left [&_th]:px-[18px] [&_th]:py-[12px] [&_th]:text-[11px]",
-  "[&_th]:font-medium [&_th]:uppercase [&_th]:tracking-[0.05em] [&_th]:text-[#878492]",
-  "[&_th]:border-b [&_th]:border-[var(--color-surface-raised)] [&_th]:bg-[#131217]",
-  "[&_td]:px-[18px] [&_td]:py-[14px] [&_td]:border-b [&_td]:border-[#1f1d25] [&_td]:text-[13px]",
-  "[&_td]:align-middle [&_tr:hover>td]:bg-[rgba(255,255,255,0.015)]",
+  "domains-table w-full text-left [@media(max-width:720px)]:min-w-[760px] [&_th]:px-[16px] [&_th]:py-[10px] [&_th]:text-[12px]",
+  "[&_th]:font-normal [&_th]:text-ink-muted [&_th]:border-b [&_th]:border-[var(--color-border)]",
+  "[&_th]:bg-[var(--color-surface)] [&_td]:px-[16px] [&_td]:py-[12px] [&_td]:border-b",
+  "[&_td]:border-[var(--color-border)] [&_td]:text-[13px] [&_td]:text-ink-console",
+  "[&_td]:align-middle [&_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
   "[&_tr:last-child>td]:border-b-0",
 ].join(" ");
 
 export const dnsRecordTagClass = [
-  "bg-[rgba(62,207,142,0.12)]",
-  "[font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[10px]",
-  "font-bold py-[2px] px-[6px] rounded-control-sm text-accent border",
-  "border-[rgba(62,207,142,0.25)]",
+  "inline-flex h-[20px] items-center rounded-control-sm border border-[var(--color-border)]",
+  "bg-[var(--color-surface-raised)] px-[6px] font-mono text-[10.5px] leading-none text-ink-muted",
 ].join(" ");
 
 export default function DomainsPage() {
@@ -60,12 +71,7 @@ export default function DomainsPage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canManage =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage } = capabilities(activeMember?.role);
 
   const [activeTab, setActiveTab] = useState<"custom" | "platform" | "guide">("custom");
   const [search, setSearch] = useState("");
@@ -75,18 +81,21 @@ export default function DomainsPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [newHostname, setNewHostname] = useState("");
-  const [busyAdd, setBusyAdd] = useState(false);
-  const [addError, setAddError] = useState("");
+  const addAction = useAction();
+  const busyAdd = addAction.busy;
+  const addError = addAction.error;
 
   const [instructionsDomain, setInstructionsDomain] =
     useState<OrganizationCustomDomainSummary | null>(null);
   const [deletingDomain, setDeletingDomain] = useState<OrganizationCustomDomainSummary | null>(
     null,
   );
-  const [busyDelete, setBusyDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const deleteAction = useAction();
+  const busyDelete = deleteAction.busy;
+  const deleteError = deleteAction.error;
 
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const verifyAction = useAction();
+  const verifyingId = verifyAction.pending;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Load custom domains
@@ -140,11 +149,11 @@ export default function DomainsPage() {
 
   async function copyText(text: string, key: string, label: string) {
     if (!(await copyToClipboard(text))) {
-      toast.error("Copy failed", "Clipboard access is unavailable.");
+      toast.error("Gagal menyalin", "Akses clipboard tidak tersedia.");
       return;
     }
     setCopiedKey(key);
-    toast.success("Copied to clipboard", `${label}: ${text}`);
+    toast.success("Tersalin", `${label}: ${text}`);
     setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 2000);
@@ -158,100 +167,93 @@ export default function DomainsPage() {
     e.preventDefault();
     if (!selectedServiceId || !newHostname.trim()) return;
 
-    setBusyAdd(true);
-    setAddError("");
-    try {
-      const created = await addServiceCustomDomain(selectedServiceId, newHostname.trim());
-      setAddModalOpen(false);
-      setNewHostname("");
-      setSelectedServiceId("");
-      toast.success("Custom domain added", `DNS records generated for ${created.hostname}.`);
-      await customDomainsResource.refresh();
-      // Auto open instructions modal for newly added domain
-      const updated = await listOrganizationCustomDomains();
-      const match = updated.find((d) => d.id === created.id);
-      if (match) {
-        setInstructionsDomain(match);
-      }
-    } catch (err) {
-      setAddError(getError(err));
-    } finally {
-      setBusyAdd(false);
-    }
+    await addAction.run(
+      async () => {
+        const created = await addServiceCustomDomain(selectedServiceId, newHostname.trim());
+        // Auto open instructions modal for newly added domain.
+        const updated = await listOrganizationCustomDomains();
+        return { created, match: updated.find((d) => d.id === created.id) };
+      },
+      {
+        key: "add",
+        success: ({ created }) => ({
+          title: "Domain ditambahkan",
+          description: `Record DNS untuk ${created.hostname} sudah dibuat.`,
+        }),
+        refresh: customDomainsResource.refresh,
+        onSuccess: ({ match }) => {
+          setAddModalOpen(false);
+          setNewHostname("");
+          setSelectedServiceId("");
+          if (match) setInstructionsDomain(match);
+        },
+      },
+    );
   }
 
   async function handleVerify(domain: OrganizationCustomDomainSummary) {
-    setVerifyingId(domain.id);
-    try {
-      const result = await verifyServiceCustomDomain(domain.serviceId);
-      await customDomainsResource.refresh();
-      if (result.status === "active") {
-        toast.success(
-          "Domain verified!",
-          `${domain.hostname} is active with SSL certificate issued.`,
-        );
-        if (instructionsDomain?.id === domain.id) {
-          setInstructionsDomain({ ...domain, ...result });
+    await verifyAction.run(() => verifyServiceCustomDomain(domain.serviceId), {
+      key: domain.id,
+      refresh: customDomainsResource.refresh,
+      success: (result) =>
+        result.status === "active"
+          ? {
+              title: "Domain terverifikasi",
+              description: `${domain.hostname} aktif dengan sertifikat TLS yang sudah terbit.`,
+            }
+          : undefined,
+      onSuccess: (result) => {
+        if (result.status === "active") {
+          if (instructionsDomain?.id === domain.id) {
+            setInstructionsDomain({ ...domain, ...result });
+          }
+        } else {
+          toast.error(
+            "Verifikasi tertunda",
+            result.lastError || "Record DNS belum terbaca oleh resolver.",
+          );
         }
-      } else {
-        toast.error(
-          "Verification pending",
-          result.lastError || "DNS records have not propagated yet.",
-        );
-      }
-    } catch (err) {
-      toast.error("Verification failed", getError(err));
-    } finally {
-      setVerifyingId(null);
-    }
+      },
+      onError: (message) => toast.error("Verifikasi gagal", message),
+    });
   }
 
   async function handleDeleteDomain() {
     if (!deletingDomain) return;
-    setBusyDelete(true);
-    setDeleteError("");
-    try {
-      await deleteServiceCustomDomain(deletingDomain.serviceId);
-      toast.success("Domain removed", `${deletingDomain.hostname} has been disconnected.`);
-      setDeletingDomain(null);
-      await customDomainsResource.refresh();
-    } catch (err) {
-      setDeleteError(getError(err));
-    } finally {
-      setBusyDelete(false);
-    }
+    const target = deletingDomain;
+    await deleteAction.run(() => deleteServiceCustomDomain(target.serviceId), {
+      key: "delete",
+      success: { title: "Domain dihapus", description: `${target.hostname} sudah diputus.` },
+      refresh: customDomainsResource.refresh,
+      onSuccess: () => setDeletingDomain(null),
+    });
   }
 
   return (
-    <div className="pt-[28px] pb-[64px] px-[36px] max-w-[1200px] mx-auto w-full">
-      {/* Header */}
-      <header className="flex items-center justify-between flex-wrap gap-[16px] mb-[24px]">
-        <div className="flex items-center gap-3">
-          <div className="w-[40px] h-[40px] rounded-panel bg-[rgba(62,207,142,0.1)] border border-[rgba(62,207,142,0.25)] flex items-center justify-center shrink-0" aria-hidden="true">
-            <Globe className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-[22px]! font-semibold! text-ink tracking-[-0.015em]! m-0">Domains &amp; Networking</h1>
-              <span className={successBadgeClass}>EDGE PROXY</span>
-            </div>
-            <p className="text-[13px] text-[#878492] mt-[4px] leading-[1.4]">
-              Manage custom brand domains, SSL/TLS certificates, and platform subdomains for{" "}
-              {organization?.name ?? "your organization"}.
-            </p>
-          </div>
+    <div className="mx-auto w-full max-w-[1440px] px-[32px] pb-[64px] pt-[32px] [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px] [@media(max-width:720px)]:pt-[24px]">
+      <header className="mb-[20px] flex flex-wrap items-end justify-between gap-[16px]">
+        <div className="min-w-0">
+          <h1 className="m-0 text-[24px]! font-semibold! tracking-[-0.01em]! text-ink">Domain</h1>
+          <p className="mt-[4px] text-[13px] leading-[1.4] text-ink-muted">
+            Domain kustom, sertifikat TLS, dan subdomain platform untuk{" "}
+            {organization?.name ?? "Organization ini"}.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-[8px]">
           <button
             type="button"
             className={secondaryButtonClass}
             onClick={() => void handleRefresh()}
             disabled={loading}
-            title="Refresh domains and routing status"
+            title="Muat ulang Domain dan status routing"
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <span>Muat ulang</span>
           </button>
 
           {canManage && (
@@ -259,15 +261,15 @@ export default function DomainsPage() {
               type="button"
               className="supabase-btn-green"
               onClick={() => {
-                setAddError("");
+                addAction.clearError();
                 if (availableServices.length > 0) {
                   setSelectedServiceId(availableServices[0].id);
                 }
                 setAddModalOpen(true);
               }}
             >
-              <Plus className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              <span>Add Custom Domain</span>
+              <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Tambah Domain</span>
             </button>
           )}
         </div>
@@ -275,84 +277,80 @@ export default function DomainsPage() {
 
       {/* Global Alerts */}
       {customDomainsResource.error ? (
-        <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error my-4" role="alert">
+        <div
+          className="dashboard-alert is-error my-[16px]! rounded-card border px-[14px] py-[12px] text-[13px]"
+          role="alert"
+        >
           {customDomainsResource.error}
         </div>
       ) : null}
 
-      {/* Overview Metric Cards */}
+      {/* Overview */}
       <section
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
-        aria-label="Domain metrics"
+        className="mb-[24px] flex flex-wrap items-center gap-x-[24px] gap-y-[10px] border-y border-[var(--color-border)] py-[12px]"
+        aria-label="Ringkasan Domain"
       >
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Custom Domains</span>
-            <Globe className="w-4 h-4 text-emerald-400" />
-          </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2]">{customDomains.length}</span>
-          <span className="text-[11px] text-zinc-500">Connected brand hostnames</span>
+        <div className="flex items-baseline gap-[8px] text-[12px] text-ink-muted">
+          <strong className="text-[18px] font-medium tabular-nums text-ink">
+            {customDomains.length}
+          </strong>
+          <span>Domain kustom</span>
         </div>
-
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Active &amp; SSL Issued</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2] text-emerald-400">{activeCount}</span>
-          <span className="text-[11px] text-zinc-500">HTTPS live on edge proxy</span>
+        <div className="flex items-baseline gap-[8px] text-[12px] text-ink-muted">
+          <strong className="text-[18px] font-medium tabular-nums text-ink">{activeCount}</strong>
+          <span className="inline-flex items-center gap-[6px]">
+            <span className="h-[6px] w-[6px] rounded-full bg-accent" aria-hidden="true" />
+            aktif
+          </span>
         </div>
-
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Pending Verification</span>
-            <RotateCw
-              className={`w-4 h-4 ${pendingCount > 0 ? "text-amber-400 animate-spin" : "text-zinc-500"}`}
+        <div className="flex items-baseline gap-[8px] text-[12px] text-ink-muted">
+          <strong className="text-[18px] font-medium tabular-nums text-ink">{pendingCount}</strong>
+          <span className="inline-flex items-center gap-[6px]">
+            <span
+              className="h-[6px] w-[6px] rounded-full bg-[var(--color-warning)]"
+              aria-hidden="true"
             />
-          </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2] text-amber-400">{pendingCount}</span>
-          <span className="text-[11px] text-zinc-500">Awaiting DNS propagation</span>
+            menunggu
+          </span>
         </div>
-
-        <div className="bg-surface border border-surface-raised rounded-panel py-[16px] px-[18px] flex flex-col gap-[6px] [transition:border-color_150ms_ease] hover:border-[#34313c]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#878492] uppercase tracking-[0.04em]">Platform Subdomains</span>
-            <Server className="w-4 h-4 text-blue-400" />
-          </div>
-          <span className="text-[22px] font-semibold text-ink tabular-nums leading-[1.2]">{services.length}</span>
-          <span className="text-[11px] text-zinc-500">Automatic *.nazxf.my.id endpoints</span>
+        <div className="flex items-baseline gap-[8px] text-[12px] text-ink-muted">
+          <strong className="text-[18px] font-medium tabular-nums text-ink">
+            {services.length}
+          </strong>
+          <span>subdomain platform</span>
         </div>
       </section>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-[8px] border-b border-b-[var(--color-surface-raised)] mb-[20px] overflow-x-auto">
+      <div className="mb-[16px] flex items-center gap-[4px] overflow-x-auto border-b border-[var(--color-border)]">
         <button
           type="button"
-          className={`domains-tab-btn inline-flex items-center py-[10px] px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:all_120ms_ease] whitespace-nowrap ${activeTab === "custom" ? "is-active text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#878492] border-b-transparent hover:text-ink-console"}`}
+          className={`inline-flex cursor-pointer items-center whitespace-nowrap border-b-2 bg-transparent px-[12px] py-[10px] [transition:color_120ms_ease,border-color_120ms_ease] ${activeTab === "custom" ? "border-[var(--color-accent)] text-ink" : "border-transparent text-ink-muted hover:text-ink-console"}`}
           onClick={() => setActiveTab("custom")}
         >
-          <Globe className="w-4 h-4 mr-2" />
-          <span>Custom Domains</span>
-          <span className="bg-[#22202a] inline-flex items-center justify-center h-[18px] py-0 px-[6px] rounded-[9999px] text-[10px] font-semibold text-[#a19ea8] ml-[6px]">{customDomains.length}</span>
+          <span className="text-[13px] font-medium">Domain kustom</span>
+          <span className="ml-[6px] text-[12px] tabular-nums text-ink-muted">
+            {customDomains.length}
+          </span>
         </button>
 
         <button
           type="button"
-          className={`domains-tab-btn inline-flex items-center py-[10px] px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:all_120ms_ease] whitespace-nowrap ${activeTab === "platform" ? "is-active text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#878492] border-b-transparent hover:text-ink-console"}`}
+          className={`inline-flex cursor-pointer items-center whitespace-nowrap border-b-2 bg-transparent px-[12px] py-[10px] [transition:color_120ms_ease,border-color_120ms_ease] ${activeTab === "platform" ? "border-[var(--color-accent)] text-ink" : "border-transparent text-ink-muted hover:text-ink-console"}`}
           onClick={() => setActiveTab("platform")}
         >
-          <Server className="w-4 h-4 mr-2" />
-          <span>Platform Subdomains</span>
-          <span className="bg-[#22202a] inline-flex items-center justify-center h-[18px] py-0 px-[6px] rounded-[9999px] text-[10px] font-semibold text-[#a19ea8] ml-[6px]">{services.length}</span>
+          <span className="text-[13px] font-medium">Subdomain platform</span>
+          <span className="ml-[6px] text-[12px] tabular-nums text-ink-muted">
+            {services.length}
+          </span>
         </button>
 
         <button
           type="button"
-          className={`domains-tab-btn inline-flex items-center py-[10px] px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:all_120ms_ease] whitespace-nowrap ${activeTab === "guide" ? "is-active text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#878492] border-b-transparent hover:text-ink-console"}`}
+          className={`inline-flex cursor-pointer items-center whitespace-nowrap border-b-2 bg-transparent px-[12px] py-[10px] [transition:color_120ms_ease,border-color_120ms_ease] ${activeTab === "guide" ? "border-[var(--color-accent)] text-ink" : "border-transparent text-ink-muted hover:text-ink-console"}`}
           onClick={() => setActiveTab("guide")}
         >
-          <HelpCircle className="w-4 h-4 mr-2" />
-          <span>DNS Setup Guide</span>
+          <span className="text-[13px] font-medium">Panduan DNS</span>
         </button>
       </div>
 
@@ -360,87 +358,99 @@ export default function DomainsPage() {
       {activeTab === "custom" && (
         <section aria-labelledby="custom-domains-heading">
           {/* Toolbar */}
-          <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[16px]">
-            <div className="relative w-full max-w-[380px]">
-              <Search className="absolute left-[12px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-[#706d7e] pointer-events-none" aria-hidden="true" />
+          <div className="mb-[12px] flex flex-wrap items-center justify-between gap-[12px]">
+            <div className="relative w-full max-w-[340px]">
+              <Search
+                className="pointer-events-none absolute left-[12px] top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-ink-muted"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
               <input
                 type="search"
-                placeholder="Search domains by hostname, service, or project..."
+                placeholder="Cari hostname, Service, atau Project"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="domains-search-input bg-surface w-full h-[36px] py-0 pr-[32px] pl-[36px] rounded-control border border-surface-raised text-ink-console text-[13px]! outline-none [transition:border-color_150ms_ease] focus:border-[var(--color-accent)]"
+                className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] py-0 pl-[36px] pr-[32px] text-[13px]! text-ink-console outline-none transition-colors focus:border-[var(--color-accent)]"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch("")}
-                  className="absolute right-[10px] top-1/2 -translate-y-1/2 text-[#706d7e] bg-transparent border-0 cursor-pointer p-[2px] flex items-center justify-center hover:text-ink-console"
-                  aria-label="Clear search"
+                  className="absolute right-[10px] top-1/2 flex -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink-console"
+                  aria-label="Hapus pencarian"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className={filterSelectClass}
-                aria-label="Filter domains by status"
-              >
-                <option value="all">All Statuses</option>
-                <option value="active">Active (Verified)</option>
-                <option value="pending">Pending DNS</option>
-                <option value="failed">Verification Failed</option>
-              </select>
+            <div className="flex items-center gap-[8px]">
+              <div className="relative flex items-center">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className={filterSelectClass}
+                  aria-label="Filter status Domain"
+                >
+                  <option value="all">Semua status</option>
+                  <option value="active">Aktif (terverifikasi)</option>
+                  <option value="pending">Menunggu DNS</option>
+                  <option value="failed">Verifikasi gagal</option>
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-[8px] h-[14px] w-[14px] text-ink-muted"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </div>
 
-              <span className="inline-flex items-center h-[24px] py-0 px-[10px] rounded-[9999px] text-[11px] font-medium bg-[#1d1b22] border border-[#282632] text-[#878492]">{filteredDomains.length} Domains</span>
+              <span className="whitespace-nowrap text-[12px] tabular-nums text-ink-muted">
+                {filteredDomains.length} Domain
+              </span>
             </div>
           </div>
 
           {/* Table Card */}
-          <div className="bg-surface border border-surface-raised rounded-panel overflow-hidden">
+          <div className="overflow-x-auto rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
             {loading && customDomains.length === 0 ? (
-              <div className="p-6 space-y-4" aria-label="Loading domains">
+              <div className="space-y-4 p-[20px]" aria-label="Memuat Domain">
                 {[1, 2, 3].map((n) => (
                   <div key={n} className="flex items-center gap-3">
-                    <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] w-8 h-8 rounded" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-48 rounded" />
-                      <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-32 rounded" />
-                    </div>
-                    <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-6 w-20 rounded" />
+                    <div className="h-4 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+                    <div className="h-3 w-32 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+                    <div className="ml-auto h-3 w-20 animate-pulse rounded bg-[var(--color-surface-raised)]" />
                   </div>
                 ))}
               </div>
             ) : filteredDomains.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-[56px] px-[20px] text-center">
-                <div className="w-[52px] h-[52px] rounded-[50%] bg-[rgba(62,207,142,0.08)] border border-[rgba(62,207,142,0.2)] flex items-center justify-center" aria-hidden="true">
-                  <Globe className="w-7 h-7 text-emerald-400" />
-                </div>
-                <h3 className="text-base font-semibold text-white mt-3">
-                  {search ? "No matching custom domains" : "No custom domains added yet"}
+              <div className="flex flex-col items-center justify-center px-[20px] py-[56px] text-center">
+                <Globe
+                  className="mb-[12px] h-7 w-7 text-ink-muted"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <h3 className="m-0 text-[15px] font-medium text-ink">
+                  {search ? "Tidak ada Domain yang cocok" : "Belum ada Domain kustom"}
                 </h3>
-                <p className="text-xs text-zinc-400 max-w-md mt-1 mb-5">
+                <p className="mb-[20px] mt-[6px] max-w-md text-[13px] leading-[1.5] text-ink-muted">
                   {search
-                    ? `No domain matches the query "${search}". Try resetting the search.`
-                    : "Connect your own brand hostname (e.g. app.yourcompany.com) to any Docker service in your organization with automated TLS certificates."}
+                    ? `Tidak ada Domain yang cocok dengan "${search}". Coba hapus pencarian.`
+                    : "Hubungkan hostname milik Anda (mis. app.perusahaan.com) ke Service mana pun di Organization ini dengan sertifikat TLS otomatis."}
                 </p>
                 {canManage && (
                   <button
                     type="button"
                     className="supabase-btn-green"
                     onClick={() => {
-                      setAddError("");
+                      addAction.clearError();
                       if (availableServices.length > 0) {
                         setSelectedServiceId(availableServices[0].id);
                       }
                       setAddModalOpen(true);
                     }}
                   >
-                    <Plus className="w-4 h-4 mr-1.5" />
-                    <span>Add Custom Domain</span>
+                    <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Tambah Domain</span>
                   </button>
                 )}
               </div>
@@ -448,14 +458,14 @@ export default function DomainsPage() {
               <table className={domainsTableClass}>
                 <thead>
                   <tr>
-                    <th scope="col">Domain / Hostname</th>
-                    <th scope="col">Target Service</th>
+                    <th scope="col">Domain</th>
+                    <th scope="col">Service</th>
                     <th scope="col">Project</th>
-                    <th scope="col">DNS Status</th>
-                    <th scope="col">SSL Certificate</th>
-                    <th scope="col">Verified At</th>
+                    <th scope="col">Status DNS</th>
+                    <th scope="col">Sertifikat</th>
+                    <th scope="col">Terverifikasi</th>
                     <th scope="col" className="text-right">
-                      Actions
+                      Aksi
                     </th>
                   </tr>
                 </thead>
@@ -463,74 +473,76 @@ export default function DomainsPage() {
                   {filteredDomains.map((dom) => {
                     const isVerifying = verifyingId === dom.id;
                     const isActive = dom.status === "active";
-                    const isFailed = dom.status === "failed";
-                    const isCertIssued = dom.certificateStatus === "issued";
 
                     return (
                       <tr key={dom.id}>
                         <td>
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-[30px] h-[30px] rounded-control bg-[#1f1d26] border border-[#2d2a37] flex items-center justify-center shrink-0" aria-hidden="true">
-                              <Globe
-                                className={`w-3.5 h-3.5 ${isActive ? "text-emerald-400" : "text-zinc-500"}`}
-                              />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-white font-mono text-xs">
-                                  {dom.hostname}
-                                </span>
-                                {isActive && (
-                                  <a
-                                    href={`https://${dom.hostname}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-zinc-500 hover:text-emerald-400 transition-colors"
-                                    title="Open live custom domain in new tab"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
-                              </div>
-                              <span className="text-[11px] text-zinc-500 block">
-                                Added {formatDateTime(dom.createdAt)}
-                              </span>
-                            </div>
+                          <div className="flex items-center gap-[8px]">
+                            <span className="font-mono text-[12.5px] font-medium text-ink">
+                              {dom.hostname}
+                            </span>
+                            {isActive && (
+                              <a
+                                href={`https://${dom.hostname}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-ink-muted transition-colors hover:text-accent"
+                                title="Buka Domain di tab baru"
+                              >
+                                <ExternalLink
+                                  className="h-3 w-3"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            )}
                           </div>
+                          <span className="mt-[2px] block text-[11.5px] text-ink-muted">
+                            Ditambahkan {formatDateTime(dom.createdAt)}
+                          </span>
                         </td>
 
                         <td>
                           <Link
                             href={`/dashboard/services/${dom.serviceId}`}
-                            className="font-medium text-white hover:text-emerald-400 transition-colors inline-flex items-center gap-1 text-xs"
+                            className="inline-flex items-center gap-[4px] text-[13px] text-ink-console no-underline transition-colors hover:text-accent"
                           >
                             <span>{dom.serviceName}</span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-50" />
+                            <ExternalLink
+                              className="h-2.5 w-2.5 text-ink-muted"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
                           </Link>
                         </td>
 
                         <td>
                           <Link
                             href={`/dashboard/projects/${dom.projectId}`}
-                            className="text-xs text-zinc-400 hover:text-zinc-200 transition-colors inline-flex items-center gap-1"
+                            className="inline-flex items-center gap-[6px] text-[13px] text-ink-muted no-underline transition-colors hover:text-ink-console"
                           >
-                            <Layers className="w-3 h-3 text-zinc-500" />
+                            <Layers
+                              className="h-3.5 w-3.5 text-ink-muted"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
                             <span>{dom.projectName}</span>
                           </Link>
                         </td>
 
                         <td>
                           <span
-                            className={`domains-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                              isActive ? "is-active bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]" : isFailed ? "is-failed bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]" : "is-pending bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                            }`}
+                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[CUSTOM_DOMAIN_STATUS[dom.status].tone]}`}
                           >
-                            <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                            <span className="capitalize">{dom.status}</span>
+                            <span
+                              className="h-[6px] w-[6px] rounded-full bg-current"
+                              aria-hidden="true"
+                            />
+                            <span>{CUSTOM_DOMAIN_STATUS[dom.status].label}</span>
                           </span>
                           {dom.lastError ? (
                             <p
-                              className="text-[11px] text-rose-400 mt-1 max-w-xs truncate"
+                              className="mt-[4px] max-w-[220px] truncate text-[11.5px] text-[var(--color-danger)]"
                               title={dom.lastError}
                             >
                               {dom.lastError}
@@ -540,65 +552,64 @@ export default function DomainsPage() {
 
                         <td>
                           <span
-                            className={`domains-cert-pill inline-flex items-center h-[22px] py-0 px-[8px] rounded-control-sm text-[11px] font-medium ${
-                              isCertIssued
-                                ? "is-issued bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-                                : dom.certificateStatus === "failed"
-                                  ? "is-failed bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]"
-                                  : "is-pending bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                            }`}
+                            className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[CERTIFICATE_STATUS[dom.certificateStatus].tone]}`}
                           >
-                            <Lock className="w-3 h-3 mr-1" />
+                            <span
+                              className="h-[6px] w-[6px] rounded-full bg-current"
+                              aria-hidden="true"
+                            />
                             <span>
-                              {isCertIssued
-                                ? "TLS Issued"
-                                : dom.certificateStatus === "failed"
-                                  ? "TLS Failed"
-                                  : "Pending TLS"}
+                              {`TLS ${CERTIFICATE_STATUS[dom.certificateStatus].label.toLowerCase()}`}
                             </span>
                           </span>
                         </td>
 
-                        <td className="text-xs font-mono text-zinc-400">
+                        <td className="font-mono text-[11.5px]! text-ink-muted!">
                           {dom.verifiedAt ? formatDateTime(dom.verifiedAt) : "-"}
                         </td>
 
                         <td className="text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-[6px]">
                             {!isActive && canManage && (
                               <button
                                 type="button"
                                 className={compactSecondaryButtonClass}
                                 onClick={() => void handleVerify(dom)}
                                 disabled={isVerifying}
-                                title="Check DNS propagation and route domain"
+                                title="Periksa propagasi DNS dan arahkan Domain"
                               >
                                 <RotateCw
-                                  className={`w-3 h-3 mr-1 ${isVerifying ? "animate-spin" : ""}`}
+                                  className={`h-3 w-3 ${isVerifying ? "animate-spin" : ""}`}
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
                                 />
-                                <span>{isVerifying ? "Checking..." : "Verify DNS"}</span>
+                                <span>{isVerifying ? "Memeriksa" : "Verifikasi"}</span>
                               </button>
                             )}
 
                             <button
                               type="button"
-                              className={`${secondaryButtonClass} text-xs h-7 px-2`}
+                              className={compactSecondaryButtonClass}
                               onClick={() => setInstructionsDomain(dom)}
-                              title="View required DNS TXT & CNAME records"
+                              title="Lihat record DNS yang dibutuhkan"
                             >
-                              <FileText className="w-3 h-3 mr-1" />
-                              <span>DNS Records</span>
+                              <FileText className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                              <span>DNS</span>
                             </button>
 
                             {canManage && (
                               <button
                                 type="button"
-                                className="inline-flex items-center justify-center w-[28px] h-[28px] rounded-control bg-transparent border border-transparent cursor-pointer [transition:all_120ms_ease] hover:bg-[rgba(244,63,94,0.1)] hover:border-[rgba(244,63,94,0.2)]"
+                                className="inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-control border border-transparent bg-transparent text-ink-muted [transition:background-color_120ms,color_120ms,border-color_120ms] hover:border-[rgba(239,95,107,0.25)] hover:bg-[rgba(239,95,107,0.08)] hover:text-[var(--color-danger)]"
                                 onClick={() => setDeletingDomain(dom)}
-                                title="Remove custom domain"
-                                aria-label={`Delete custom domain ${dom.hostname}`}
+                                title="Hapus Domain"
+                                aria-label={`Hapus Domain ${dom.hostname}`}
                               >
-                                <Trash2 className="w-3.5 h-3.5 text-zinc-500 hover:text-rose-400 transition-colors" />
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
                               </button>
                             )}
                           </div>
@@ -616,22 +627,31 @@ export default function DomainsPage() {
       {/* TAB 2: Platform Subdomains */}
       {activeTab === "platform" && (
         <section aria-labelledby="platform-subdomains-heading">
-          <div className="mb-4 flex items-start gap-[12px] py-[12px] px-[16px] rounded-card bg-[rgba(6,182,212,0.08)] border border-[rgba(6,182,212,0.25)]">
-            <Info className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
-            <div className="text-xs text-cyan-200">
-              <strong>Automatic Platform Routing:</strong> Every service deployed on this node is
-              immediately reachable on its private HTTPS platform subdomain through the edge proxy,
-              with automatic SSL and zero configuration.
-            </div>
+          <div className="mb-[16px] flex items-start gap-[10px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[12px]">
+            <Info
+              className="mt-[1px] h-4 w-4 flex-none text-ink-muted"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+              <strong className="font-medium text-ink-console">Routing platform otomatis.</strong>{" "}
+              Setiap Service yang berjalan di node ini langsung bisa diakses lewat subdomain HTTPS
+              privatnya melalui edge proxy, dengan SSL otomatis tanpa konfigurasi tambahan.
+            </p>
           </div>
 
-          <div className="bg-surface border border-surface-raised rounded-panel overflow-hidden">
+          <div className="overflow-x-auto rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
             {services.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-[56px] px-[20px] text-center">
-                <Server className="w-7 h-7 text-zinc-600 mb-2" />
-                <h3 className="text-base font-semibold text-white">No services found</h3>
-                <p className="text-xs text-zinc-400 max-w-md mt-1">
-                  Create and deploy a service inside any project to generate automatic subdomains.
+              <div className="flex flex-col items-center justify-center px-[20px] py-[56px] text-center">
+                <Server
+                  className="mb-[12px] h-7 w-7 text-ink-muted"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <h3 className="m-0 text-[15px] font-medium text-ink">Belum ada Service</h3>
+                <p className="mt-[6px] max-w-md text-[13px] leading-[1.5] text-ink-muted">
+                  Buat dan deploy Service di dalam Project mana pun untuk mendapatkan subdomain
+                  platform otomatis.
                 </p>
               </div>
             ) : (
@@ -640,12 +660,12 @@ export default function DomainsPage() {
                   <tr>
                     <th scope="col">Service</th>
                     <th scope="col">Project</th>
-                    <th scope="col">Platform Subdomain URL</th>
-                    <th scope="col">Edge TLS</th>
-                    <th scope="col">Container Port</th>
-                    <th scope="col">Service Status</th>
+                    <th scope="col">URL subdomain platform</th>
+                    <th scope="col">TLS edge</th>
+                    <th scope="col">Port container</th>
+                    <th scope="col">Status Service</th>
                     <th scope="col" className="text-right">
-                      Action
+                      Aksi
                     </th>
                   </tr>
                 </thead>
@@ -655,7 +675,7 @@ export default function DomainsPage() {
                       <td>
                         <Link
                           href={`/dashboard/services/${srv.id}`}
-                          className="font-semibold text-white hover:text-emerald-400 transition-colors text-xs"
+                          className="text-[13px] font-medium text-ink no-underline transition-colors hover:text-accent"
                         >
                           {srv.name}
                         </Link>
@@ -664,53 +684,60 @@ export default function DomainsPage() {
                       <td>
                         <Link
                           href={`/dashboard/projects/${srv.projectId}`}
-                          className="text-xs text-zinc-400 hover:text-zinc-200 transition-colors inline-flex items-center gap-1"
+                          className="inline-flex items-center gap-[6px] text-[13px] text-ink-muted no-underline transition-colors hover:text-ink-console"
                         >
-                          <Layers className="w-3 h-3 text-zinc-500" />
+                          <Layers
+                            className="h-3.5 w-3.5 text-ink-muted"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
                           <span>{srv.projectName}</span>
                         </Link>
                       </td>
 
                       <td>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-emerald-400">{srv.url}</span>
+                        <div className="flex items-center gap-[6px]">
+                          <span className="font-mono text-[12px] text-ink-console">{srv.url}</span>
                           <button
                             type="button"
-                            onClick={() => copyText(srv.url, srv.id, "Platform URL")}
-                            className="text-zinc-500 hover:text-white transition-colors"
-                            title="Copy full URL"
-                            aria-label={`Copy URL for ${srv.name}`}
+                            onClick={() => copyText(srv.url, srv.id, "URL platform")}
+                            className="inline-flex h-[24px] w-[24px] flex-none cursor-pointer items-center justify-center rounded-control-sm border-0 bg-transparent text-ink-muted hover:bg-[var(--color-surface-raised)] hover:text-ink-console"
+                            title="Salin URL"
+                            aria-label={`Salin URL ${srv.name}`}
                           >
                             {copiedKey === srv.id ? (
-                              <Check className="w-3 h-3 text-emerald-400" />
+                              <Check
+                                className="h-3 w-3 text-accent"
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <Copy className="w-3 h-3" />
+                              <Copy className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                             )}
                           </button>
                         </div>
                       </td>
 
                       <td>
-                        <span className="domains-cert-pill inline-flex items-center h-[22px] py-0 px-[8px] rounded-control-sm text-[11px] font-medium is-issued">
-                          <ShieldCheck className="w-3 h-3 mr-1" />
-                          <span>Wildcard Edge TLS</span>
+                        <span className="inline-flex items-center gap-[6px] text-[12px] text-ink-muted">
+                          <ShieldCheck className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                          <span>TLS wildcard</span>
                         </span>
                       </td>
 
-                      <td className="text-xs font-mono text-zinc-400">:{srv.containerPort}</td>
+                      <td className="text-[11.5px]! tabular-nums text-ink-muted!">
+                        :{srv.containerPort}
+                      </td>
 
                       <td>
                         <span
-                          className={`domains-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                            srv.status === "running"
-                              ? "is-active bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-                              : srv.status === "failed"
-                                ? "is-failed bg-[#2d1419] border border-[#4d222a] text-[var(--color-danger)]"
-                                : "is-pending bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                          }`}
+                          className={`inline-flex items-center gap-[6px] text-[12px] ${statusToneClass[SERVICE_STATUS[srv.status].tone]}`}
                         >
-                          <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                          <span className="capitalize">{srv.status}</span>
+                          <span
+                            className="h-[6px] w-[6px] rounded-full bg-current"
+                            aria-hidden="true"
+                          />
+                          <span>{SERVICE_STATUS[srv.status].label}</span>
                         </span>
                       </td>
 
@@ -721,8 +748,8 @@ export default function DomainsPage() {
                           rel="noreferrer"
                           className={`${compactSecondaryButtonClass} gap-1`}
                         >
-                          <span>Visit</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <span>Buka</span>
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                         </a>
                       </td>
                     </tr>
@@ -736,60 +763,79 @@ export default function DomainsPage() {
 
       {/* TAB 3: DNS Setup Guide */}
       {activeTab === "guide" && (
-        <section aria-labelledby="dns-guide-heading" className="space-y-6">
-          <div className="bg-surface border border-[var(--color-surface-raised)] rounded-panel p-[24px]">
-            <h2 id="dns-guide-heading" className="text-base font-semibold text-white mb-2">
-              How Custom Domain Routing Works
+        <section aria-labelledby="dns-guide-heading" className="space-y-[16px]">
+          <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px]">
+            <h2 id="dns-guide-heading" className="m-0 mb-[6px] text-[15px] font-medium text-ink">
+              Cara kerja routing Domain
             </h2>
-            <p className="text-xs text-zinc-400 leading-relaxed mb-6">
-              Stealth Hosting uses an edge reverse proxy (powered by Caddy) with on-demand automated
-              Let&apos;s Encrypt and ZeroSSL certificates. Pointing your custom domain takes less
-              than 2 minutes.
+            <p className="m-0 mb-[20px] text-[13px] leading-[1.6] text-ink-muted">
+              Stealth Hosting memakai reverse proxy edge (Caddy) dengan sertifikat Let&apos;s
+              Encrypt dan ZeroSSL otomatis sesuai permintaan. Mengarahkan Domain kustom biasanya
+              selesai dalam 2 menit.
             </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2">
               {/* Step 1 */}
-              <div className="bg-[#131217] border border-[#24222c] rounded-card p-[18px]">
-                <div className="bg-[rgba(62,207,142,0.12)] w-[24px] h-[24px] rounded-[50%] border border-[rgba(62,207,142,0.3)] text-accent flex items-center justify-center text-[11px] font-bold mb-[12px]">1</div>
-                <h3 className="text-sm font-semibold text-white mb-1">Add Domain to Service</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Click <strong>&ldquo;Add Custom Domain&rdquo;</strong>, select your target
-                  service, and enter your bare hostname (e.g. <code>api.example.com</code>).
+              <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-[16px]">
+                <div className="mb-[12px] flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[var(--color-border)] text-[11px] font-medium tabular-nums text-ink-muted">
+                  1
+                </div>
+                <h3 className="m-0 mb-[4px] text-[13.5px] font-medium text-ink">
+                  Tambahkan Domain ke Service
+                </h3>
+                <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+                  Klik <strong className="font-medium text-ink-console">Tambah Domain</strong>,
+                  pilih Service tujuan, lalu masukkan hostname tanpa protokol (mis.{" "}
+                  <code className="font-mono text-[12px] text-ink-console">api.example.com</code>).
                 </p>
               </div>
 
               {/* Step 2 */}
-              <div className="bg-[#131217] border border-[#24222c] rounded-card p-[18px]">
-                <div className="bg-[rgba(62,207,142,0.12)] w-[24px] h-[24px] rounded-[50%] border border-[rgba(62,207,142,0.3)] text-accent flex items-center justify-center text-[11px] font-bold mb-[12px]">2</div>
-                <h3 className="text-sm font-semibold text-white mb-1">
-                  Publish Ownership TXT Record
+              <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-[16px]">
+                <div className="mb-[12px] flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[var(--color-border)] text-[11px] font-medium tabular-nums text-ink-muted">
+                  2
+                </div>
+                <h3 className="m-0 mb-[4px] text-[13.5px] font-medium text-ink">
+                  Terbitkan record TXT untuk verifikasi
                 </h3>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  In your DNS provider (Cloudflare, GoDaddy, Namecheap), create a{" "}
-                  <strong>TXT record</strong> at <code>_stealth-verify.&lt;hostname&gt;</code> with
-                  the generated token value.
+                <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+                  Di penyedia DNS Anda (Cloudflare, GoDaddy, Namecheap), buat{" "}
+                  <strong className="font-medium text-ink-console">record TXT</strong> di{" "}
+                  <code className="font-mono text-[12px] text-ink-console">
+                    _stealth-verify.&lt;hostname&gt;
+                  </code>{" "}
+                  dengan nilai token yang dibuat sistem.
                 </p>
               </div>
 
               {/* Step 3 */}
-              <div className="bg-[#131217] border border-[#24222c] rounded-card p-[18px]">
-                <div className="bg-[rgba(62,207,142,0.12)] w-[24px] h-[24px] rounded-[50%] border border-[rgba(62,207,142,0.3)] text-accent flex items-center justify-center text-[11px] font-bold mb-[12px]">3</div>
-                <h3 className="text-sm font-semibold text-white mb-1">Point CNAME or A Record</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  For subdomains (e.g. <code>api.example.com</code>), add a <strong>CNAME</strong>{" "}
-                  pointing to your platform domain. For apex/root domains, add an{" "}
-                  <strong>A record</strong> pointing to the platform edge IP.
+              <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-[16px]">
+                <div className="mb-[12px] flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[var(--color-border)] text-[11px] font-medium tabular-nums text-ink-muted">
+                  3
+                </div>
+                <h3 className="m-0 mb-[4px] text-[13.5px] font-medium text-ink">
+                  Arahkan record CNAME atau A
+                </h3>
+                <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+                  Untuk subdomain (mis.{" "}
+                  <code className="font-mono text-[12px] text-ink-console">api.example.com</code>),
+                  tambahkan CNAME yang mengarah ke Domain platform. Untuk Domain apex/root,
+                  tambahkan record A yang mengarah ke IP edge platform.
                 </p>
               </div>
 
               {/* Step 4 */}
-              <div className="bg-[#131217] border border-[#24222c] rounded-card p-[18px]">
-                <div className="bg-[rgba(62,207,142,0.12)] w-[24px] h-[24px] rounded-[50%] border border-[rgba(62,207,142,0.3)] text-accent flex items-center justify-center text-[11px] font-bold mb-[12px]">4</div>
-                <h3 className="text-sm font-semibold text-white mb-1">Verify &amp; Auto-SSL</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Click <strong>&ldquo;Verify DNS&rdquo;</strong>. Once DNS resolves, the edge proxy
-                  provisions the route and issues an SSL certificate automatically with zero
-                  downtime.
+              <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-[16px]">
+                <div className="mb-[12px] flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[var(--color-border)] text-[11px] font-medium tabular-nums text-ink-muted">
+                  4
+                </div>
+                <h3 className="m-0 mb-[4px] text-[13.5px] font-medium text-ink">
+                  Verifikasi dan TLS otomatis
+                </h3>
+                <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+                  Klik <strong className="font-medium text-ink-console">Verifikasi</strong>. Setelah
+                  DNS terbaca, edge proxy memasang rute dan menerbitkan sertifikat TLS otomatis
+                  tanpa downtime.
                 </p>
               </div>
             </div>
@@ -800,45 +846,52 @@ export default function DomainsPage() {
       {/* MODAL 1: Add Custom Domain */}
       {addModalOpen && (
         <ModalDialog labelledBy="add-domain-title" onClose={() => setAddModalOpen(false)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-emerald-400" />
-              <h2 id="add-domain-title">Add Custom Domain</h2>
+          <div className="supabase-modal-header flex items-center justify-between gap-[12px] px-[20px] py-[16px]">
+            <div className="min-w-0">
+              <h2 id="add-domain-title" className="m-0 text-[15px] font-medium text-ink">
+                Tambah Domain
+              </h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setAddModalOpen(false)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
           <form onSubmit={handleAddDomain}>
-            <div className="supabase-modal-body space-y-4">
+            <div className="supabase-modal-body space-y-[16px]">
               {addError && (
-                <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
+                <div
+                  className="dashboard-alert is-error m-0! rounded-card border px-[14px] py-[12px] text-[13px]"
+                  role="alert"
+                >
                   {addError}
                 </div>
               )}
 
               {availableServices.length === 0 ? (
-                <div className="p-4 rounded-lg bg-amber-950/20 border border-amber-900/40 text-amber-200 text-xs">
-                  All deployed services in this organization already have a custom domain assigned.
-                  Each service supports 1 custom domain.
+                <div className="rounded-control border border-[rgba(217,164,65,0.3)] bg-[rgba(217,164,65,0.08)] px-[12px] py-[10px] text-[12.5px] leading-[1.5] text-[var(--color-warning)]">
+                  Semua Service di Organization ini sudah punya Domain kustom. Satu Service
+                  mendukung satu Domain.
                 </div>
               ) : (
                 <>
                   <div>
-                    <label htmlFor="service-select" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                      Target Service:
+                    <label
+                      htmlFor="service-select"
+                      className="mb-[6px]! block text-[12.5px]! text-ink-muted!"
+                    >
+                      Service tujuan
                     </label>
                     <select
                       id="service-select"
                       value={selectedServiceId}
                       onChange={(e) => setSelectedServiceId(e.target.value)}
-                      className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                      className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[10px] text-[13px] text-ink-console outline-none transition-colors focus:border-[var(--color-accent)]"
                       required
                     >
                       {availableServices.map((srv) => (
@@ -847,27 +900,31 @@ export default function DomainsPage() {
                         </option>
                       ))}
                     </select>
-                    <span className="text-[11px] text-zinc-500 mt-1 block">
-                      Incoming requests to this domain will route directly to this service.
+                    <span className="mt-[4px] block text-[11.5px] text-ink-muted">
+                      Permintaan masuk ke Domain ini akan diarahkan ke Service tersebut.
                     </span>
                   </div>
 
                   <div>
-                    <label htmlFor="hostname-input" className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]">
-                      Domain Name / Hostname:
+                    <label
+                      htmlFor="hostname-input"
+                      className="mb-[6px]! block text-[12.5px]! text-ink-muted!"
+                    >
+                      Hostname
                     </label>
                     <input
                       id="hostname-input"
                       type="text"
-                      placeholder="e.g. app.mycompany.com"
+                      placeholder="mis. app.perusahaan.com"
                       value={newHostname}
                       onChange={(e) => setNewHostname(e.target.value)}
                       required
-                      className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono"
+                      className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[10px] font-mono text-[13px] text-ink-console outline-none transition-colors focus:border-[var(--color-accent)]"
                       autoFocus
                     />
-                    <span className="text-[11px] text-zinc-500 mt-1 block">
-                      Enter a bare hostname without <code>https://</code> or trailing slashes.
+                    <span className="mt-[4px] block text-[11.5px] text-ink-muted">
+                      Masukkan hostname tanpa <code className="font-mono">https://</code> dan tanpa
+                      garis miring di akhir.
                     </span>
                   </div>
                 </>
@@ -881,7 +938,7 @@ export default function DomainsPage() {
                 onClick={() => setAddModalOpen(false)}
                 disabled={busyAdd}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
@@ -890,11 +947,15 @@ export default function DomainsPage() {
               >
                 {busyAdd ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    Adding...
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    Menyimpan
                   </>
                 ) : (
-                  "Add Domain"
+                  "Simpan"
                 )}
               </button>
             </div>
@@ -909,81 +970,97 @@ export default function DomainsPage() {
           onClose={() => setInstructionsDomain(null)}
           className="max-w-xl"
         >
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-emerald-400" />
-              <h2 id="instructions-title" className="font-mono text-sm">
-                DNS Setup for {instructionsDomain.hostname}
+          <div className="supabase-modal-header flex items-center justify-between gap-[12px] px-[20px] py-[16px]">
+            <div className="min-w-0 flex-1">
+              <h2
+                id="instructions-title"
+                className="m-0 truncate font-mono text-[13px] font-medium text-ink"
+              >
+                DNS untuk {instructionsDomain.hostname}
               </h2>
             </div>
             <button
               type="button"
-              className={modalCloseClass}
+              className={`${modalCloseClass} shrink-0`}
               onClick={() => setInstructionsDomain(null)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
-          <div className="supabase-modal-body space-y-4">
-            <p className="text-xs text-zinc-400">
-              Add these DNS records at your DNS host (Cloudflare, AWS Route 53, Namecheap, etc.) to
-              verify ownership and route traffic:
+          <div className="supabase-modal-body space-y-[12px]">
+            <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+              Tambahkan record berikut di penyedia DNS Anda (Cloudflare, AWS Route 53, Namecheap,
+              dan lainnya) untuk memverifikasi kepemilikan dan mengarahkan trafik.
             </p>
 
             {/* Record 1: TXT Record */}
-            <div className="bg-[#131217] p-[14px] rounded-card border border-surface-raised">
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-800 mb-2">
-                <div className="flex items-center gap-2">
+            <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[14px]">
+              <div className="mb-[10px] flex items-center justify-between border-b border-[var(--color-border)] pb-[8px]">
+                <div className="flex items-center gap-[8px]">
                   <span className={dnsRecordTagClass}>TXT</span>
-                  <span className="text-xs font-semibold text-white">Ownership Verification</span>
+                  <span className="text-[12.5px] font-medium text-ink-console">
+                    Verifikasi kepemilikan
+                  </span>
                 </div>
-                <span className="text-[11px] text-zinc-500">Required</span>
+                <span className="text-[11px] text-ink-muted">Wajib</span>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-[8px]">
                 <div>
-                  <span className="text-[11px] text-zinc-500 block">Record Name / Host:</span>
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-950/50 border border-zinc-800">
-                    <code className="text-xs font-mono text-zinc-200 break-all">
+                  <span className="mb-[4px] block text-[11px] text-ink-muted">Nama record</span>
+                  <div className="flex items-center justify-between gap-[8px] rounded-control-sm border border-[var(--color-border)] bg-console px-[10px] py-[7px]">
+                    <code className="break-all font-mono text-[12px] text-ink-console">
                       {instructionsDomain.instructions.txt.name}
                     </code>
                     <button
                       type="button"
                       onClick={() =>
-                        copyText(instructionsDomain.instructions.txt.name, "txt-name", "TXT Host")
+                        copyText(
+                          instructionsDomain.instructions.txt.name,
+                          "txt-name",
+                          "Nama record TXT",
+                        )
                       }
-                      className="text-zinc-500 hover:text-white ml-2 flex-shrink-0"
-                      title="Copy TXT Host"
+                      className="flex-none cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted transition-colors hover:text-ink"
+                      title="Salin nama record TXT"
                     >
                       {copiedKey === "txt-name" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check
+                          className="h-3.5 w-3.5 text-accent"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                       )}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[11px] text-zinc-500 block">Record Value / Content:</span>
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-950/50 border border-zinc-800">
-                    <code className="text-xs font-mono text-emerald-400 break-all">
+                  <span className="mb-[4px] block text-[11px] text-ink-muted">Nilai record</span>
+                  <div className="flex items-center justify-between gap-[8px] rounded-control-sm border border-[var(--color-border)] bg-console px-[10px] py-[7px]">
+                    <code className="break-all font-mono text-[12px] text-ink-console">
                       {instructionsDomain.instructions.txt.value}
                     </code>
                     <button
                       type="button"
                       onClick={() =>
-                        copyText(instructionsDomain.instructions.txt.value, "txt-val", "TXT Value")
+                        copyText(instructionsDomain.instructions.txt.value, "txt-val", "Nilai TXT")
                       }
-                      className="text-zinc-500 hover:text-white ml-2 flex-shrink-0"
-                      title="Copy TXT Value"
+                      className="flex-none cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted transition-colors hover:text-ink"
+                      title="Salin nilai TXT"
                     >
                       {copiedKey === "txt-val" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check
+                          className="h-3.5 w-3.5 text-accent"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -992,20 +1069,20 @@ export default function DomainsPage() {
             </div>
 
             {/* Record 2: CNAME or A Record */}
-            <div className="bg-[#131217] p-[14px] rounded-card border border-surface-raised">
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-800 mb-2">
-                <div className="flex items-center gap-2">
+            <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[14px]">
+              <div className="mb-[10px] flex items-center justify-between border-b border-[var(--color-border)] pb-[8px]">
+                <div className="flex items-center gap-[8px]">
                   <span className={dnsRecordTagClass}>CNAME</span>
-                  <span className="text-xs font-semibold text-white">Traffic Routing</span>
+                  <span className="text-[12.5px] font-medium text-ink-console">Routing trafik</span>
                 </div>
-                <span className="text-[11px] text-zinc-500">Required</span>
+                <span className="text-[11px] text-ink-muted">Wajib</span>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-[8px]">
                 <div>
-                  <span className="text-[11px] text-zinc-500 block">Record Name / Host:</span>
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-950/50 border border-zinc-800">
-                    <code className="text-xs font-mono text-zinc-200">
+                  <span className="mb-[4px] block text-[11px] text-ink-muted">Nama record</span>
+                  <div className="flex items-center justify-between gap-[8px] rounded-control-sm border border-[var(--color-border)] bg-console px-[10px] py-[7px]">
+                    <code className="break-all font-mono text-[12px] text-ink-console">
                       {instructionsDomain.instructions.cname.name}
                     </code>
                     <button
@@ -1014,25 +1091,29 @@ export default function DomainsPage() {
                         copyText(
                           instructionsDomain.instructions.cname.name,
                           "cname-name",
-                          "CNAME Host",
+                          "Nama record CNAME",
                         )
                       }
-                      className="text-zinc-500 hover:text-white ml-2 flex-shrink-0"
-                      title="Copy CNAME Host"
+                      className="flex-none cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted transition-colors hover:text-ink"
+                      title="Salin nama record CNAME"
                     >
                       {copiedKey === "cname-name" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check
+                          className="h-3.5 w-3.5 text-accent"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                       )}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[11px] text-zinc-500 block">Target / Points To:</span>
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-950/50 border border-zinc-800">
-                    <code className="text-xs font-mono text-emerald-400">
+                  <span className="mb-[4px] block text-[11px] text-ink-muted">Target</span>
+                  <div className="flex items-center justify-between gap-[8px] rounded-control-sm border border-[var(--color-border)] bg-console px-[10px] py-[7px]">
+                    <code className="break-all font-mono text-[12px] text-ink-console">
                       {instructionsDomain.instructions.cname.value}
                     </code>
                     <button
@@ -1041,27 +1122,31 @@ export default function DomainsPage() {
                         copyText(
                           instructionsDomain.instructions.cname.value,
                           "cname-val",
-                          "CNAME Target",
+                          "Target CNAME",
                         )
                       }
-                      className="text-zinc-500 hover:text-white ml-2 flex-shrink-0"
-                      title="Copy CNAME Target"
+                      className="flex-none cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted transition-colors hover:text-ink"
+                      title="Salin target CNAME"
                     >
                       {copiedKey === "cname-val" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check
+                          className="h-3.5 w-3.5 text-accent"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                       )}
                     </button>
                   </div>
                 </div>
 
                 {instructionsDomain.instructions.a.value && (
-                  <div className="pt-1">
-                    <span className="text-[11px] text-zinc-500 block">
-                      Or for Apex/Root domains, use an <strong>A Record</strong> pointing to:
+                  <div className="pt-[2px]">
+                    <span className="mb-[4px] block text-[11px] text-ink-muted">
+                      Untuk Domain apex/root, gunakan record A yang mengarah ke:
                     </span>
-                    <code className="text-xs font-mono text-cyan-400 mt-0.5 inline-block">
+                    <code className="inline-block font-mono text-[12px] text-ink-console">
                       {instructionsDomain.instructions.a.value}
                     </code>
                   </div>
@@ -1076,7 +1161,7 @@ export default function DomainsPage() {
               className={secondaryButtonClass}
               onClick={() => setInstructionsDomain(null)}
             >
-              Close
+              Tutup
             </button>
             {canManage && (
               <button
@@ -1087,11 +1172,15 @@ export default function DomainsPage() {
               >
                 {verifyingId === instructionsDomain.id ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    Checking DNS...
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    Memeriksa DNS
                   </>
                 ) : (
-                  "Verify Propagation Now"
+                  "Verifikasi sekarang"
                 )}
               </button>
             )}
@@ -1102,35 +1191,45 @@ export default function DomainsPage() {
       {/* MODAL 3: Delete Domain Confirmation */}
       {deletingDomain && (
         <ModalDialog labelledBy="delete-domain-title" onClose={() => setDeletingDomain(null)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px] border-rose-900/40">
-            <div className="flex items-center gap-2 text-rose-400">
-              <Trash2 className="w-4 h-4" />
-              <h2 id="delete-domain-title">Disconnect Custom Domain</h2>
+          <div className="supabase-modal-header flex items-center justify-between px-[20px] py-[16px]">
+            <div className="flex items-center gap-[8px]">
+              <Trash2
+                className="h-4 w-4 text-[var(--color-danger)]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <h2 id="delete-domain-title" className="m-0 text-[15px] font-medium text-ink">
+                Hapus Domain
+              </h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setDeletingDomain(null)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
-          <div className="supabase-modal-body space-y-3">
+          <div className="supabase-modal-body space-y-[12px]">
             {deleteError && (
-              <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error" role="alert">
+              <div
+                className="dashboard-alert is-error m-0! rounded-card border px-[14px] py-[12px] text-[13px]"
+                role="alert"
+              >
                 {deleteError}
               </div>
             )}
-            <p className="text-xs text-zinc-300 leading-relaxed">
-              Are you sure you want to delete <strong>{deletingDomain.hostname}</strong>? Its
-              routing rules and TLS certificate status on the edge proxy will be removed
-              immediately.
+            <p className="m-0 text-[13px] leading-[1.55] text-ink-console">
+              Hapus{" "}
+              <strong className="font-mono font-medium text-ink">{deletingDomain.hostname}</strong>?
+              Aturan routing dan status sertifikat TLS-nya di edge proxy akan dihapus segera.
             </p>
-            <p className="text-xs text-zinc-500">
-              The target service <strong>{deletingDomain.serviceName}</strong> will continue serving
-              normally on its platform subdomain.
+            <p className="m-0 text-[12.5px] leading-[1.55] text-ink-muted">
+              Service{" "}
+              <strong className="font-medium text-ink-console">{deletingDomain.serviceName}</strong>{" "}
+              tetap berjalan normal di subdomain platform.
             </p>
           </div>
 
@@ -1141,7 +1240,7 @@ export default function DomainsPage() {
               onClick={() => setDeletingDomain(null)}
               disabled={busyDelete}
             >
-              Cancel
+              Batal
             </button>
             <button
               type="button"
@@ -1151,11 +1250,15 @@ export default function DomainsPage() {
             >
               {busyDelete ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                  Deleting...
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  Menghapus
                 </>
               ) : (
-                "Delete Domain"
+                "Hapus Domain"
               )}
             </button>
           </div>

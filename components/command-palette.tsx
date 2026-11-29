@@ -14,7 +14,6 @@ import {
   Settings,
   Building,
   Plus,
-  ArrowRight,
   X,
 } from "lucide-react";
 import { useActiveOrganization } from "@/lib/auth-client";
@@ -24,7 +23,7 @@ import { useResource } from "@/lib/resource";
 interface CommandItem {
   id: string;
   title: string;
-  category: "Navigation" | "Projects" | "Actions";
+  category: "Navigasi" | "Project" | "Aksi";
   icon: React.ReactNode;
   subtitle?: string;
   onSelect: () => void;
@@ -38,9 +37,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const { data: activeOrg } = useActiveOrganization();
 
-  // The palette is mounted by the dashboard shell for the whole session, so
-  // loading it only when opened keeps every dashboard page from fetching the
-  // project list for a dialog the user did not open.
   const projects = useResource(() => listProjects(), [activeOrg?.id], {
     enabled: open && Boolean(activeOrg?.id),
   });
@@ -59,142 +55,110 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     onClose();
   }, [onClose]);
 
-  // Build commands list
   const allCommands = useMemo<CommandItem[]>(() => {
+    const iconClass = "h-4 w-4 text-ink-muted";
+    const navigate = (href: string) => () => {
+      router.push(href);
+      onClose();
+    };
     const list: CommandItem[] = [
-      // Navigation
       {
         id: "nav-projects",
-        title: "Projects",
-        category: "Navigation",
-        subtitle: "View all projects in current organization",
-        icon: <Boxes className="w-4 h-4 text-emerald-400" />,
-        onSelect: () => {
-          router.push("/dashboard/projects");
-          onClose();
-        },
+        title: "Project",
+        category: "Navigasi",
+        subtitle: "Lihat semua Project di Organization ini",
+        icon: <Boxes className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/projects"),
       },
       {
         id: "nav-orgs",
-        title: "Organizations",
-        category: "Navigation",
-        subtitle: "Switch or manage your organizations",
-        icon: <Building className="w-4 h-4 text-zinc-400" />,
-        onSelect: () => {
-          router.push("/dashboard/organizations");
-          onClose();
-        },
+        title: "Organization",
+        category: "Navigasi",
+        subtitle: "Pilih atau kelola Organization",
+        icon: <Building className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/organizations"),
       },
       {
         id: "nav-databases",
-        title: "Databases",
-        category: "Navigation",
-        subtitle: "Manage dedicated PostgreSQL instances",
-        icon: <Database className="w-4 h-4 text-blue-400" />,
-        onSelect: () => {
-          router.push("/dashboard/databases");
-          onClose();
-        },
+        title: "Database",
+        category: "Navigasi",
+        subtitle: "Kelola Database di Project",
+        icon: <Database className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/databases"),
       },
       {
         id: "nav-services",
-        title: "Services",
-        category: "Navigation",
-        subtitle: "View web services and background workers",
-        icon: <Container className="w-4 h-4 text-purple-400" />,
-        onSelect: () => {
-          router.push("/dashboard/services");
-          onClose();
-        },
+        title: "Service",
+        category: "Navigasi",
+        subtitle: "Lihat Service dan worker",
+        icon: <Container className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/services"),
       },
       {
         id: "nav-backups",
-        title: "Backups",
-        category: "Navigation",
-        subtitle: "Database snapshots and disaster recovery",
-        icon: <Archive className="w-4 h-4 text-amber-400" />,
-        onSelect: () => {
-          router.push("/dashboard/backups");
-          onClose();
-        },
+        title: "Backup",
+        category: "Navigasi",
+        subtitle: "Backup Volume dan Database",
+        icon: <Archive className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/backups"),
       },
       {
         id: "nav-domains",
-        title: "Domains",
-        category: "Navigation",
-        subtitle: "Custom domains and SSL certificates",
-        icon: <Globe className="w-4 h-4 text-teal-400" />,
-        onSelect: () => {
-          router.push("/dashboard/domains");
-          onClose();
-        },
+        title: "Domain",
+        category: "Navigasi",
+        subtitle: "Domain kustom dan sertifikat SSL",
+        icon: <Globe className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/domains"),
       },
       {
         id: "nav-usage",
-        title: "Usage & Billing",
-        category: "Navigation",
-        subtitle: "Resource consumption and quotas",
-        icon: <Gauge className="w-4 h-4 text-cyan-400" />,
-        onSelect: () => {
-          router.push("/dashboard/usage");
-          onClose();
-        },
+        title: "Penggunaan",
+        category: "Navigasi",
+        subtitle: "Konsumsi resource dan kuota",
+        icon: <Gauge className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/usage"),
       },
       {
         id: "nav-members",
-        title: "Team Members",
-        category: "Navigation",
-        subtitle: "Manage organization collaborators and roles",
-        icon: <Users className="w-4 h-4 text-indigo-400" />,
-        onSelect: () => {
-          router.push("/dashboard/members");
-          onClose();
-        },
+        title: "Tim",
+        category: "Navigasi",
+        subtitle: "Kelola Member dan Role",
+        icon: <Users className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/members"),
       },
       {
         id: "nav-settings",
-        title: "Organization Settings",
-        category: "Navigation",
-        subtitle: "Name, slug, and general configuration",
-        icon: <Settings className="w-4 h-4 text-zinc-400" />,
-        onSelect: () => {
-          router.push("/dashboard/settings");
-          onClose();
-        },
+        title: "Pengaturan Organization",
+        category: "Navigasi",
+        subtitle: "Nama, slug, dan konfigurasi umum",
+        icon: <Settings className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/settings"),
       },
-      // Actions
       {
         id: "action-new-project",
-        title: "Create new project",
-        category: "Actions",
-        subtitle: "Launch a complete backend built on Postgres",
-        icon: <Plus className="w-4 h-4 text-emerald-400" />,
-        onSelect: () => {
-          router.push("/dashboard/projects");
-          onClose();
-        },
+        title: "Project baru",
+        category: "Aksi",
+        subtitle: "Buat Project baru di Organization ini",
+        icon: <Plus className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/projects"),
       },
       {
         id: "action-new-org",
-        title: "Create new organization",
-        category: "Actions",
-        subtitle: "Set up a new isolated workspace",
-        icon: <Plus className="w-4 h-4 text-emerald-400" />,
-        onSelect: () => {
-          router.push("/dashboard/organizations");
-          onClose();
-        },
+        title: "Organization baru",
+        category: "Aksi",
+        subtitle: "Siapkan Organization terpisah",
+        icon: <Plus className={iconClass} strokeWidth={1.5} />,
+        onSelect: navigate("/dashboard/organizations"),
       },
     ];
 
-    // Add Projects from current organization
     for (const p of projectList) {
       list.push({
         id: `project-${p.id}`,
         title: p.name,
-        category: "Projects",
-        subtitle: `${p.slug} · ${p.serviceCount} services, ${p.databaseCount} DB`,
-        icon: <Boxes className="w-4 h-4 text-emerald-400" />,
+        category: "Project",
+        subtitle: `${p.slug} · ${p.serviceCount} Service, ${p.databaseCount} Database`,
+        icon: <Boxes className={iconClass} strokeWidth={1.5} />,
         onSelect: () => {
           router.push(`/dashboard/projects/${p.id}`);
           onClose();
@@ -205,7 +169,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return list;
   }, [onClose, projectList, router]);
 
-  // Filter commands by search query
   const filteredCommands = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allCommands;
@@ -222,7 +185,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     stateRef.current = { filteredCommands, selectedIndex, handleClose };
   });
 
-  // Keyboard navigation
   useEffect(() => {
     if (!open) return;
 
@@ -240,9 +202,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       } else if (e.key === "Enter") {
         e.preventDefault();
         const selected = cmds[idx];
-        if (selected) {
-          selected.onSelect();
-        }
+        if (selected) selected.onSelect();
       }
     }
 
@@ -254,20 +214,24 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center pt-[12vh] pb-[16px] px-[16px] bg-[rgba(0,0,0,0.7)] [backdrop-filter:blur(6px)] animate-[commandFadeIn_120ms_ease]"
+      className="fixed inset-0 z-[120] flex items-start justify-center bg-[rgba(0,0,0,0.6)] px-[16px] pb-[16px] pt-[12vh] animate-[commandFadeIn_120ms_ease]"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div
-        className="w-full max-w-[580px] bg-[#16151b] border border-[#282633] rounded-card-lg overflow-hidden [box-shadow:0_24px_60px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.04)] animate-[commandSlideIn_150ms_cubic-bezier(0.16,1,0.3,1)]"
+        className="w-full max-w-[560px] overflow-hidden rounded-card-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[0_24px_60px_rgba(0,0,0,0.55)] animate-[commandSlideIn_150ms_cubic-bezier(0.16,1,0.3,1)]"
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label="Pencarian perintah"
       >
-        <div className="flex items-center gap-[12px] py-[14px] px-[18px] border-b border-b-[#23212b]">
-          <Search className="w-4 h-4 text-zinc-500 flex-shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-[10px] border-b border-[var(--color-border)] px-[16px] py-[13px]">
+          <Search
+            className="h-4 w-4 flex-shrink-0 text-ink-muted"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
           <input
             ref={inputRef}
             type="text"
@@ -276,8 +240,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search projects, databases, services, or navigate..."
-            className="text-[14px] flex-1 bg-transparent border-0 text-ink outline-none placeholder:text-[#636170]"
+            placeholder="Cari Project, Service, Database, atau halaman…"
+            className="flex-1 border-0 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-muted"
             autoComplete="off"
             spellCheck="false"
           />
@@ -288,21 +252,23 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 setQuery("");
                 setSelectedIndex(0);
               }}
-              className="bg-transparent border-0 text-[#716f7c] cursor-pointer p-[2px] flex hover:text-ink"
-              aria-label="Clear search query"
+              className="flex cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink"
+              aria-label="Hapus pencarian"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           ) : null}
-          <kbd className="text-[10px] [font-family:inherit] py-[2px] px-[6px] rounded-control-sm bg-[#211f29] border border-[#322f3e] text-[#7d7a8c]">ESC</kbd>
+          <kbd className="rounded-control-sm border border-[var(--color-border)] bg-[var(--color-console)] px-[6px] py-[2px] text-[10px] text-ink-muted">
+            ESC
+          </kbd>
         </div>
 
-        <div className="max-h-[340px] overflow-y-auto p-[8px]" role="listbox">
+        <div className="max-h-[340px] overflow-y-auto p-[6px]" role="listbox">
           {filteredCommands.length === 0 ? (
-            <div className="py-[36px] px-[20px] text-center">
-              <p className="text-zinc-400 text-sm">No results found for &ldquo;{query}&rdquo;</p>
-              <p className="text-zinc-500 text-xs mt-1">
-                Try searching for Projects, Databases, Services, or Team settings.
+            <div className="px-[20px] py-[36px] text-center">
+              <p className="text-[13px] text-ink-console">Tidak ada hasil untuk “{query}”</p>
+              <p className="mt-[4px] text-[12px] text-ink-muted">
+                Coba cari Project, Service, Database, atau pengaturan Tim.
               </p>
             </div>
           ) : (
@@ -313,36 +279,48 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   key={command.id}
                   role="option"
                   aria-selected={isSelected}
-                  className={`command-palette-item flex items-center gap-[12px] py-[10px] px-[12px] rounded-card cursor-pointer select-none [transition:background-color_100ms] ${isSelected ? "bg-[#201e28]" : ""}`}
+                  className={`flex cursor-pointer select-none items-center gap-[10px] rounded-control px-[10px] py-[8px] transition-colors ${isSelected ? "bg-[rgba(255,255,255,0.06)]" : ""}`}
                   onClick={command.onSelect}
                   onMouseEnter={() => setSelectedIndex(idx)}
                 >
-                  <div className="flex items-center justify-center w-[28px] h-[28px] rounded-control bg-[#24222f] shrink-0">{command.icon}</div>
-                  <div className="flex-1 min-w-0 flex flex-col">
+                  <div className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-control border border-[var(--color-border)] bg-[var(--color-console)]">
+                    {command.icon}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[13.5px] font-medium text-ink">{command.title}</span>
                     {command.subtitle && (
-                      <span className="truncate text-[11.5px] text-[#787687]">{command.subtitle}</span>
+                      <span className="truncate text-[11.5px] text-ink-muted">
+                        {command.subtitle}
+                      </span>
                     )}
                   </div>
-                  <span className="text-[10.5px] font-medium uppercase tracking-[0.05em] text-[#615f6e] py-[2px] px-[6px] rounded-control-sm bg-[#1a1922]">{command.category}</span>
-                  {isSelected && (
-                    <ArrowRight className="w-3.5 h-3.5 text-zinc-400 ml-2" aria-hidden="true" />
-                  )}
+                  <span className="rounded-control-sm border border-[var(--color-border)] px-[6px] py-[2px] text-[10.5px] text-ink-muted">
+                    {command.category}
+                  </span>
                 </div>
               );
             })
           )}
         </div>
 
-        <div className="flex items-center gap-[16px] py-[10px] px-[18px] bg-[#131217] border-t border-t-[#23212b] text-[11.5px] text-[#716f7c]">
+        <div className="flex items-center gap-[16px] border-t border-[var(--color-border)] bg-[var(--color-console)] px-[16px] py-[9px] text-[11.5px] text-ink-muted">
           <span className="flex items-center gap-[5px]">
-            <kbd className="bg-[#1d1c24] text-[9.5px] [font-family:inherit] py-[1px] px-[4px] rounded-[3px] border border-[#2a2835] text-[#8c899c]">&uarr;&darr;</kbd> Navigate
+            <kbd className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-surface)] px-[4px] py-[1px] text-[9.5px]">
+              &uarr;&darr;
+            </kbd>{" "}
+            Navigasi
           </span>
           <span className="flex items-center gap-[5px]">
-            <kbd className="bg-[#1d1c24] text-[9.5px] [font-family:inherit] py-[1px] px-[4px] rounded-[3px] border border-[#2a2835] text-[#8c899c]">&crarr;</kbd> Select
+            <kbd className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-surface)] px-[4px] py-[1px] text-[9.5px]">
+              &crarr;
+            </kbd>{" "}
+            Pilih
           </span>
           <span className="flex items-center gap-[5px]">
-            <kbd className="bg-[#1d1c24] text-[9.5px] [font-family:inherit] py-[1px] px-[4px] rounded-[3px] border border-[#2a2835] text-[#8c899c]">ESC</kbd> Close
+            <kbd className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-surface)] px-[4px] py-[1px] text-[9.5px]">
+              ESC
+            </kbd>{" "}
+            Tutup
           </span>
         </div>
       </div>

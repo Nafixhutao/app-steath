@@ -68,25 +68,41 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed bottom-[20px] right-[20px] z-[150] flex flex-col gap-[10px] max-w-[380px] w-[calc(100vw_-_40px)] pointer-events-none" aria-live="polite" aria-atomic="true">
+      <div
+        className="pointer-events-none fixed bottom-[20px] right-[20px] z-[150] flex w-[calc(100vw_-_40px)] max-w-[360px] flex-col gap-[8px]"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {toasts.map((t) => (
-          <div key={t.id} className={`toast-card pointer-events-auto animate-[toastSlideUp_180ms_cubic-bezier(0.16,1,0.3,1)] flex items-start gap-[12px] py-[14px] px-[16px] rounded-card bg-[#17161c] border border-[#272532] [box-shadow:0_12px_30px_rgba(0,0,0,0.5)] toast-${t.type}`} role="alert">
+          <div
+            key={t.id}
+            className={`toast-card pointer-events-auto flex items-start gap-[10px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[14px] py-[12px] [box-shadow:0_12px_30px_rgba(0,0,0,0.35)] animate-[toastSlideUp_180ms_cubic-bezier(0.16,1,0.3,1)] toast-${t.type}`}
+            role="alert"
+          >
             <div className="shrink-0 mt-[1px]">
-              {t.type === "success" && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
-              {t.type === "error" && <AlertCircle className="w-4 h-4 text-rose-400" />}
-              {t.type === "info" && <Info className="w-4 h-4 text-blue-400" />}
+              {t.type === "success" && (
+                <CheckCircle2 className="h-4 w-4 text-accent" strokeWidth={1.5} />
+              )}
+              {t.type === "error" && (
+                <AlertCircle className="h-4 w-4 text-[var(--color-danger)]" strokeWidth={1.5} />
+              )}
+              {t.type === "info" && <Info className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />}
             </div>
             <div className="flex-1 min-w-0">
               <strong className="block text-[13px] font-semibold text-ink">{t.title}</strong>
-              {t.message && <p className="text-[12px] text-[#8c899c] mt-[2px] mb-0 mx-0 [word-break:break-word]">{t.message}</p>}
+              {t.message && (
+                <p className="mx-0 mb-0 mt-[2px] text-[12px] leading-[1.45] text-ink-muted [word-break:break-word]">
+                  {t.message}
+                </p>
+              )}
             </div>
             <button
               type="button"
-              className="bg-transparent border-0 text-[#636170] cursor-pointer p-[2px] flex shrink-0 hover:text-ink"
+              className="flex shrink-0 cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink"
               onClick={() => removeToast(t.id)}
-              aria-label="Close notification"
+              aria-label="Tutup notifikasi"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
         ))}

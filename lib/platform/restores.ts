@@ -4,6 +4,7 @@ import { recordAudit } from "./audit.ts";
 import { readStoredObject, type BackupStorageProvider } from "./backup-storage.ts";
 import { backupTargetName } from "./backups.ts";
 import { nodeAgent } from "./node-agent.ts";
+import { enqueueJob } from "./jobs.ts";
 import { startService, stopService } from "./runtime.ts";
 
 /**
@@ -241,11 +242,7 @@ async function queueRestore(
     );
     const restoreId = inserted.rows[0].id;
 
-    await client.query(
-      `INSERT INTO "job" ("id", "type", "payload")
-       VALUES (gen_random_uuid()::text, $1, $2::jsonb)`,
-      [RESTORE_JOB_TYPE, JSON.stringify({ restoreId })],
-    );
+    await enqueueJob({ type: RESTORE_JOB_TYPE, payload: { restoreId } }, client);
 
     await client.query("COMMIT");
 

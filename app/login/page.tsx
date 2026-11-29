@@ -6,10 +6,11 @@ import { AuthForm } from "@/components/auth-form";
 import { AuthPageFallback } from "@/components/auth-page-fallback";
 import { auth } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/return-to";
+import { identityOf, landingPath } from "@/lib/identity";
 
 export const metadata: Metadata = {
-  title: "Sign in · Stealth Hosting",
-  description: "Sign in to Stealth Hosting to deploy and manage your services.",
+  title: "Masuk · Stealth Hosting",
+  description: "Masuk ke Stealth Hosting untuk men-deploy dan mengelola Service Anda.",
 };
 
 /**
@@ -25,18 +26,14 @@ async function LoginGate({ searchParams }: { searchParams: Promise<LoginSearchPa
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (session) {
-    redirect(returnTo ?? "/dashboard");
+    redirect(landingPath(identityOf(session.user), returnTo));
   }
 
   return <AuthForm initialMode="signin" />;
 }
 
 /** The dedicated sign-in page, so login has its own address and tab title. */
-export default function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<LoginSearchParams>;
-}) {
+export default function LoginPage({ searchParams }: { searchParams: Promise<LoginSearchParams> }) {
   return (
     <Suspense fallback={<AuthPageFallback />}>
       <LoginGate searchParams={searchParams} />

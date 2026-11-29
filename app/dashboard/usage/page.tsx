@@ -11,62 +11,60 @@ import {
   type DonutSegment,
 } from "@/components/charts/donut-chart";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
+import { capabilities } from "@/lib/capabilities";
 import { useResource } from "@/lib/resource";
 import { getOrganizationUsage, type ServiceUsageSummary } from "@/lib/usage-client";
 import { formatDateTime } from "@/lib/format";
+import { DATABASE_STATUS, SERVICE_STATUS, presentationOf, statusToneFillClass } from "@/lib/status";
 
 import { secondaryButtonClass } from "@/components/ui-classes";
 
 export const usageTotalsClass = [
-  "usage-totals flex items-center flex-wrap gap-[12px_0] py-[12px] px-0 mb-[24px] border-t",
-  "border-t-surface-raised border-b border-b-surface-raised [&>div]:flex [&>div]:items-baseline",
-  "[&>div]:gap-[8px] [&>div]:px-[20px] [&>div]:py-0 [&>div]:border-r",
-  "[&>div]:border-[var(--color-surface-raised)] [&>div:first-child]:pl-0",
-  "[&>div:last-child]:border-r-0 [@media(max-width:720px)]:[&>div]:px-[12px]",
-  "[&_span]:text-[12px] [&_span]:text-[var(--color-ink-muted)] [&_strong]:text-[18px]",
-  "[&_strong]:font-semibold [&_strong]:text-[var(--color-ink-bright)]",
-  "[&_strong]:[font-family:var(--font-console-mono)] [&_strong]:tabular-nums",
+  "usage-totals flex flex-wrap items-center gap-y-[12px] py-[12px] px-0 mb-[24px] border-y",
+  "border-[var(--color-border)] [&>div]:flex [&>div]:items-baseline [&>div]:gap-[8px]",
+  "[&>div]:border-r [&>div]:border-[var(--color-border)] [&>div]:px-[20px]",
+  "[&>div:first-child]:pl-0 [&>div:last-child]:border-r-0",
+  "[@media(max-width:720px)]:[&>div]:px-[14px]",
+  "[&_span]:text-[12px] [&_span]:text-ink-muted [&_strong]:text-[18px]",
+  "[&_strong]:font-medium [&_strong]:tabular-nums [&_strong]:text-ink",
 ].join(" ");
 
 export const usageCapacityPrimaryClass = [
-  "usage-capacity-primary [@media(max-width:860px)]:pr-[0] [@media(max-width:860px)]:pb-[14px]",
-  "[@media(max-width:860px)]:border-b [@media(max-width:860px)]:border-b-surface-raised flex",
-  "flex-col justify-center min-w-0 pr-[20px] border-r border-r-[var(--color-surface-raised)]",
-  "[@media(max-width:860px)]:border-r-0 [&>p]:mt-[10px] [&>p]:mb-0 [&>p]:mx-0 [&>p]:text-[11px]",
-  "[&>p]:text-[var(--color-ink-muted)]",
+  "usage-capacity-primary flex flex-col justify-center min-w-0 pr-[24px] border-r",
+  "border-r-[var(--color-border)] [@media(max-width:860px)]:pr-0 [@media(max-width:860px)]:pb-[16px]",
+  "[@media(max-width:860px)]:border-r-0 [@media(max-width:860px)]:border-b",
+  "[@media(max-width:860px)]:border-b-[var(--color-border)] [&>p]:mt-[8px] [&>p]:mb-0",
+  "[&>p]:mx-0 [&>p]:text-[12px] [&>p]:text-ink-muted",
 ].join(" ");
 
 export const usageCapacityValueClass = [
-  "usage-capacity-value flex items-baseline gap-[6px] mt-[4px] mb-[12px] mx-0",
-  "[&_strong]:text-[30px] [&_strong]:font-semibold [&_strong]:leading-none",
-  "[&_strong]:text-[var(--color-ink-bright)] [&_strong]:[font-family:var(--font-console-mono)]",
-  "[&_strong]:tabular-nums [&_span]:text-[13px] [&_span]:text-[var(--color-ink-muted)]",
-  "[&_span]:[font-family:var(--font-console-mono)]",
+  "usage-capacity-value flex items-baseline gap-[6px] mt-[4px] mb-[16px] mx-0",
+  "[&_strong]:text-[28px] [&_strong]:font-medium [&_strong]:leading-none",
+  "[&_strong]:text-ink [&_strong]:tabular-nums [&_span]:text-[13px]",
+  "[&_span]:text-ink-muted [&_span]:tabular-nums",
 ].join(" ");
 
 export const usagePolicyGridClass = [
-  "usage-policy-grid grid gap-[16px_24px] p-[18px] grid-cols-[repeat(3,minmax(0,1fr))]",
-  "[@media(max-width:860px)]:grid-cols-[repeat(2,minmax(0,1fr))]",
+  "usage-policy-grid grid gap-x-[24px] gap-y-[16px] p-[20px]",
+  "grid-cols-[repeat(3,minmax(0,1fr))] [@media(max-width:860px)]:grid-cols-[repeat(2,minmax(0,1fr))]",
   "[@media(max-width:720px)]:grid-cols-1 [&>div]:flex [&>div]:flex-col [&>div]:gap-[4px]",
-  "[&>div]:min-w-0 [&_span]:text-[12px] [&_span]:text-[var(--color-ink-muted)]",
-  "[&_strong]:text-[13px] [&_strong]:[font-family:var(--font-console-mono)]",
-  "[&_strong]:font-medium [&_strong]:text-[var(--color-ink-bright)]",
+  "[&>div]:min-w-0 [&_span]:text-[12px] [&_span]:leading-[1.45] [&_span]:text-ink-muted",
+  "[&_strong]:text-[15px] [&_strong]:font-medium [&_strong]:tabular-nums [&_strong]:text-ink",
 ].join(" ");
 
 export const usageTableClass = [
-  "usage-table w-full min-w-[640px] text-left [&_thead_th]:text-[11px] [&_thead_th]:font-medium",
-  "[&_thead_th]:uppercase [&_thead_th]:tracking-[0.05em]",
-  "[&_thead_th]:text-[var(--color-ink-muted)] [&_thead_th]:px-[14px] [&_thead_th]:py-[10px]",
-  "[&_thead_th]:border-b [&_thead_th]:border-[var(--color-surface-raised)]",
-  "[&_thead_th]:bg-[#131217] [&_tbody_td]:px-[14px] [&_tbody_td]:py-[11px]",
-  "[&_tbody_td]:border-b [&_tbody_td]:border-[#1f1d25] [&_tbody_td]:text-[13px]",
-  "[&_tbody_td]:align-middle [&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.015)]",
+  "usage-table w-full min-w-[640px] text-left [&_thead_th]:text-[12px] [&_thead_th]:font-normal",
+  "[&_thead_th]:text-ink-muted [&_thead_th]:px-[16px] [&_thead_th]:py-[10px]",
+  "[&_thead_th]:border-b [&_thead_th]:border-[var(--color-border)] [&_thead_th]:bg-[var(--color-surface)]",
+  "[&_tbody_td]:px-[16px] [&_tbody_td]:py-[12px] [&_tbody_td]:border-b",
+  "[&_tbody_td]:border-[var(--color-border)] [&_tbody_td]:text-[13px] [&_tbody_td]:align-middle",
+  "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
 ].join(" ");
 
 export const usageSectionHeadClass = [
-  "flex items-baseline justify-between gap-[12px] mb-[10px] [&_h2]:m-0 [&_h2]:text-[13px]",
-  "[&_h2]:font-semibold [&_h2]:text-[var(--color-ink-console)] [&_span]:text-[11px]",
-  "[&_span]:text-[var(--color-ink-muted)] [&_span]:whitespace-nowrap",
+  "flex items-baseline justify-between gap-[12px] mb-[10px] [&_h2]:m-0 [&_h2]:text-[14px]",
+  "[&_h2]:font-medium [&_h2]:text-ink [&_span]:text-[12px] [&_span]:text-ink-muted",
+  "[&_span]:whitespace-nowrap",
 ].join(" ");
 
 function formatMb(mb: number): string {
@@ -86,13 +84,13 @@ function quotaTone(used: number, limit: number): "is-healthy" | "is-pending" | "
 }
 
 const TONE_TEXT = {
-  "is-healthy": "",
+  "is-healthy": "text-ink-muted",
   "is-pending": "text-[var(--color-warning)]",
-  "is-failed": "text-[#fda4af]",
+  "is-failed": "text-[var(--color-danger)]",
 } as const;
 
 const TONE_FILL = {
-  "is-healthy": "",
+  "is-healthy": "bg-accent",
   "is-pending": "bg-[var(--color-warning)]",
   "is-failed": "bg-[var(--color-danger)]",
 } as const;
@@ -115,24 +113,33 @@ function QuotaMeter({
 
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline gap-[10px] mb-[6px]">
+      <div className="mb-[6px] flex items-baseline gap-[10px]">
         <span className="text-[12px] font-medium text-ink-console">{label}</span>
-        <span className="usage-meter-numbers ml-[auto] [font-family:var(--font-console-mono)] text-[12px] tabular-nums text-ink-bright [&_span]:text-[var(--color-ink-muted)]">
+        <span className="usage-meter-numbers ml-auto text-[12px] tabular-nums text-ink-console [&_span]:text-ink-muted">
           {used} <span>/ {limit}</span>
         </span>
-        <span className={`usage-meter-percent [font-family:var(--font-console-mono)] text-[12px] tabular-nums text-ink-bright min-w-[36px] text-ink-muted text-right ${TONE_TEXT[tone]}`}>{percent}%</span>
+        <span
+          className={`usage-meter-percent min-w-[36px] text-right text-[12px] tabular-nums ${TONE_TEXT[tone]}`}
+        >
+          {percent}%
+        </span>
       </div>
       <div
-        className="bg-[#1a1922] h-[6px] w-full rounded-[9999px] overflow-hidden"
+        className="h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--color-surface-raised)]"
         role="progressbar"
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`${label} usage`}
+        aria-label={`${label} terpakai`}
       >
-        <div className={`usage-progress-fill h-full rounded-[9999px] bg-accent ${TONE_FILL[tone]}`} style={{ width: `${percent}%` }} />
+        <div
+          className={`usage-progress-fill h-full rounded-[2px] ${TONE_FILL[tone]}`}
+          style={{ width: `${percent}%` }}
+        />
       </div>
-      {description ? <p className="mt-[6px] mb-0 mx-0 text-[11px] text-ink-muted">{description}</p> : null}
+      {description ? (
+        <p className="mt-[6px] mb-0 mx-0 text-[11px] text-ink-muted">{description}</p>
+      ) : null}
     </div>
   );
 }
@@ -141,12 +148,7 @@ export default function UsagePage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
-  const canSeeLimitDetail =
-    activeMember?.role
-      .split(",")
-      .some((role) => role.trim() === "owner" || role.trim() === "admin") ?? false;
+  const { canManage: canSeeLimitDetail } = capabilities(activeMember?.role);
 
   const usage = useResource(() => getOrganizationUsage(), [organizationId], {
     enabled: Boolean(organizationId),
@@ -178,11 +180,11 @@ export default function UsagePage() {
   // Status shares come straight from the measured services, not a demo fixture.
   const statusSegments: DonutSegment[] = usageData
     ? [
-        { id: "running", name: "Running", color: "#3ecf8e", value: 0 },
-        { id: "deploying", name: "Deploying", color: "#fbbf24", value: 0 },
-        { id: "stopped", name: "Stopped", color: "#a1a1aa", value: 0 },
-        { id: "failed", name: "Failed", color: "#f43f5e", value: 0 },
-        { id: "other", name: "Other", color: "#818cf8", value: 0 },
+        { id: "running", name: "Berjalan", color: "#3ecf8e", value: 0 },
+        { id: "deploying", name: "Sedang deploy", color: "#d9a441", value: 0 },
+        { id: "stopped", name: "Berhenti", color: "#8b918a", value: 0 },
+        { id: "failed", name: "Gagal", color: "#ef5f6b", value: 0 },
+        { id: "other", name: "Lainnya", color: "#5a615a", value: 0 },
       ].map((segment) => {
         const value = usageData.services.filter((service) => {
           if (segment.id === "other") {
@@ -206,11 +208,13 @@ export default function UsagePage() {
 
   return (
     <div className="usage-page-container [@media(max-width:720px)]:pt-[20px] [@media(max-width:720px)]:pb-[48px] [@media(max-width:720px)]:px-[16px] pt-[24px] pb-[56px] px-[32px] max-w-[1280px] my-0 mx-auto w-full">
-      <header className="flex items-end justify-between flex-wrap gap-[16px] mb-[18px]">
+      <header className="mb-[20px] flex items-end justify-between flex-wrap gap-[16px]">
         <div className="min-w-0">
-          <h1 className="text-[20px]! font-semibold! text-ink tracking-[-0.015em]! m-0">Usage &amp; Quotas</h1>
+          <h1 className="text-[24px]! font-semibold! text-ink m-0 tracking-[-0.01em]!">
+            Penggunaan &amp; Quota
+          </h1>
           <p className="text-[13px] text-ink-muted mt-[4px] leading-[1.4]">
-            Measured resources and limits for {organization?.name ?? "your organization"}.
+            Sumber daya terukur dan batas untuk {organization?.name ?? "Organization ini"}.
           </p>
         </div>
         <button
@@ -222,50 +226,61 @@ export default function UsagePage() {
         >
           <RefreshCw
             className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`}
+            strokeWidth={1.5}
             aria-hidden="true"
           />
-          <span>Refresh</span>
+          <span>Muat ulang</span>
         </button>
       </header>
 
       {usageData ? (
-        <div className={`usage-status-line inline-flex items-center gap-[8px] mb-[18px] text-[12px] text-ink-muted ${quotaAttention ? "text-[var(--color-warning)] [&_.project-status-dot]:bg-[var(--color-warning)]" : "[&_.project-status-dot]:bg-[var(--color-accent)]"}`}>
-          <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-          <span>
+        <div className="usage-status-line inline-flex items-center gap-[8px] mb-[16px] text-[12px]">
+          <span
+            className={`h-[6px] w-[6px] rounded-[50%] ${
+              quotaAttention ? "bg-[var(--color-warning)]" : "bg-accent"
+            }`}
+            aria-hidden="true"
+          />
+          <span className={quotaAttention ? "text-[var(--color-warning)]" : "text-ink-muted"}>
             {quotaAttention === 0
-              ? "All quotas within limits"
-              : `${quotaAttention} ${quotaAttention === 1 ? "quota is" : "quotas are"} near or at limit`}
+              ? "Semua Quota dalam batas"
+              : `${quotaAttention} Quota hampir atau mencapai batas`}
           </span>
         </div>
       ) : null}
 
       {error ? (
-        <div className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error mb-[16px]" role="alert">
+        <div
+          className="mb-[16px] py-[12px] px-[14px] border border-[rgba(239,95,107,0.3)] rounded-card bg-[rgba(239,95,107,0.07)] text-[var(--color-danger)] text-[13px]"
+          role="alert"
+        >
           {error}
         </div>
       ) : null}
 
       {loading && !usageData ? (
-        <div className="py-[16px] px-0" role="status" aria-label="Loading usage data">
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-64 rounded mb-3" />
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-7 w-48 rounded" />
+        <div className="py-[16px] px-0" role="status" aria-label="Memuat data Penggunaan">
+          <div className="bg-[var(--color-surface-raised)] animate-pulse h-3 w-64 rounded mb-3" />
+          <div className="bg-[var(--color-surface-raised)] animate-pulse h-7 w-48 rounded" />
         </div>
       ) : !usageData ? (
-        <div className="py-[48px] px-[20px] text-center border border-dashed border-[#2a2833] rounded-card">
-          <h2 className="text-[14px] font-semibold text-ink-bright mt-0 mb-[6px] mx-0">Quota unavailable</h2>
+        <div className="py-[48px] px-[20px] text-center border border-dashed border-[var(--color-border)] rounded-card">
+          <h2 className="text-[14px] font-medium text-ink mt-0 mb-[6px] mx-0">
+            Quota tidak tersedia
+          </h2>
           <p className="max-w-[460px] my-0 mx-auto text-[12px] leading-[1.5] text-ink-muted">
-            The organization quota could not be loaded. Try refreshing.
+            Quota Organization tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.
           </p>
         </div>
       ) : (
         <>
-          <section className={usageTotalsClass} aria-label="Measured resource totals">
+          <section className={usageTotalsClass} aria-label="Total sumber daya terukur">
             <div>
               <span>CPU</span>
               <strong>{usageData.totals.cpu.toFixed(2)} vCPU</strong>
             </div>
             <div>
-              <span>Memory</span>
+              <span>Memori</span>
               <strong>{formatMb(usageData.totals.memoryMb)}</strong>
             </div>
             <div>
@@ -278,20 +293,20 @@ export default function UsagePage() {
             </div>
           </section>
 
-          <section className="mb-[26px]" aria-labelledby="quotas-section-heading">
+          <section className="mb-[24px]" aria-labelledby="quotas-section-heading">
             <div className={usageSectionHeadClass}>
-              <h2 id="quotas-section-heading">Capacity &amp; quotas</h2>
-              <span>Platform limits</span>
+              <h2 id="quotas-section-heading">Kapasitas &amp; Quota</h2>
+              <span>Batas platform</span>
             </div>
-            <div className="usage-capacity bg-surface grid gap-[16px] p-[18px] border border-surface-raised rounded-card grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] [@media(max-width:860px)]:grid-cols-1">
+            <div className="usage-capacity bg-[var(--color-surface)] grid gap-[16px] p-[20px] border border-[var(--color-border)] rounded-card grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] [@media(max-width:860px)]:grid-cols-1">
               <div className={usageCapacityPrimaryClass}>
-                <span className="text-[11px] uppercase tracking-[0.04em] text-ink-muted">Services in this organization</span>
+                <span className="text-[12px] text-ink-muted">Service di Organization ini</span>
                 <div className={usageCapacityValueClass}>
                   <strong>{usageData.counts.services.used}</strong>
                   <span>/ {usageData.counts.services.limit}</span>
                 </div>
                 <div
-                  className="bg-[#1a1922] h-[6px] w-full rounded-[9999px] overflow-hidden"
+                  className="h-[3px] w-full overflow-hidden rounded-[2px] bg-[var(--color-surface-raised)]"
                   role="progressbar"
                   aria-valuenow={calculatePercent(
                     usageData.counts.services.used,
@@ -299,55 +314,88 @@ export default function UsagePage() {
                   )}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Service quota usage"
+                  aria-label="Pemakaian Quota Service"
                 >
                   <div
-                    className={`usage-progress-fill h-full rounded-[9999px] bg-accent ${TONE_FILL[serviceQuotaTone]}`}
+                    className={`usage-progress-fill h-full rounded-[2px] ${TONE_FILL[serviceQuotaTone]}`}
                     style={{
                       width: `${calculatePercent(usageData.counts.services.used, usageData.counts.services.limit)}%`,
                     }}
                   />
                 </div>
-                <p>Docker services currently running in this organization.</p>
+                <p>Service Docker yang berjalan di Organization ini.</p>
               </div>
-              <div className="flex flex-col justify-center gap-[14px] min-w-0">
+              <div className="flex flex-col justify-center gap-[16px] min-w-0">
                 <QuotaMeter
-                  label="Projects"
+                  label="Project"
                   used={usageData.counts.projects.used}
                   limit={usageData.counts.projects.limit}
-                  description="Isolated project workspaces"
+                  description="Ruang kerja Project terisolasi"
                 />
                 <QuotaMeter
-                  label="Services in busiest project"
+                  label="Service di Project tersibuk"
                   used={maxServicesPerProject}
                   limit={usageData.limits.servicesPerProject}
-                  description="Maximum services inside one project"
+                  description="Batas Service dalam satu Project"
                 />
                 <QuotaMeter
-                  label="Databases in busiest project"
+                  label="Database di Project tersibuk"
                   used={maxDatabasesPerProject}
                   limit={usageData.limits.databasesPerProject}
-                  description="Maximum databases inside one project"
+                  description="Batas Database dalam satu Project"
                 />
               </div>
             </div>
           </section>
 
-          <section className="mb-[26px]" aria-labelledby="service-health-heading">
+          <section className="mb-[24px]" aria-labelledby="projection-heading">
             <div className={usageSectionHeadClass}>
-              <h2 id="service-health-heading">Service status</h2>
-              <span>{usageData.services.length} services</span>
+              <h2 id="projection-heading">Proyeksi pertumbuhan</h2>
+              <span>{usageData.projection.windowDays} hari terakhir</span>
+            </div>
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-hidden">
+              <div className={usagePolicyGridClass}>
+                <div>
+                  <span>Service dibuat per minggu</span>
+                  <strong>{usageData.projection.serviceGrowthPerWeek.toFixed(2)}</strong>
+                  <span>
+                    {usageData.projection.weeksToServiceLimit === null
+                      ? "Tidak ada Service baru dalam periode ini, jadi belum ada perkiraan waktu pencapaian."
+                      : `Dengan laju ini, Quota ${usageData.counts.services.limit} Service tercapai dalam sekitar ${usageData.projection.weeksToServiceLimit} minggu.`}
+                  </span>
+                </div>
+                <div>
+                  <span>Project dibuat per minggu</span>
+                  <strong>{usageData.projection.projectGrowthPerWeek.toFixed(2)}</strong>
+                  <span>
+                    {usageData.projection.weeksToProjectLimit === null
+                      ? "Tidak ada Project baru dalam periode ini, jadi belum ada perkiraan waktu pencapaian."
+                      : `Dengan laju ini, Quota ${usageData.counts.projects.limit} Project tercapai dalam sekitar ${usageData.projection.weeksToProjectLimit} minggu.`}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-[var(--color-console)] py-[12px] px-[20px] border-t border-[var(--color-border)] text-[12px] leading-[1.5] text-ink-muted">
+                Proyeksi mengasumsikan laju pembuatan 30 hari terakhir tidak berubah. Menghapus
+                sumber daya membuat perkiraan semakin jauh.
+              </div>
+            </div>
+          </section>
+
+          <section className="mb-[24px]" aria-labelledby="service-health-heading">
+            <div className={usageSectionHeadClass}>
+              <h2 id="service-health-heading">Status Service</h2>
+              <span>{usageData.services.length} Service</span>
             </div>
             {statusSegments.some((segment) => segment.value > 0) ? (
-              <div className="bg-surface py-[16px] px-[18px] border border-surface-raised rounded-card">
+              <div className="bg-[var(--color-surface)] py-[16px] px-[20px] border border-[var(--color-border)] rounded-card">
                 <DonutChart
                   segments={statusSegments}
-                  label="Service status distribution"
-                  formatValue={(value) => `${value} services`}
+                  label="Distribusi status Service"
+                  formatValue={(value) => `${value} Service`}
                 >
                   <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
                     <DonutChartPlot>
-                      <DonutChartCenter totalLabel="Services" />
+                      <DonutChartCenter totalLabel="Service" />
                     </DonutChartPlot>
                     <DonutChartLegend />
                   </div>
@@ -355,47 +403,75 @@ export default function UsagePage() {
               </div>
             ) : (
               <div className="py-[40px] px-[20px] text-center">
-                <p className="text-[14px] font-semibold text-ink-bright mt-0 mb-[6px] mx-0">No services to measure yet</p>
-                <p className="max-w-[460px] my-0 mx-auto text-[12px] leading-[1.5] text-ink-muted">
-                  Deploy a service from a project. Its CPU, memory, storage and status will appear
-                  here automatically.
+                <p className="text-[14px] font-medium text-ink mt-0 mb-[6px] mx-0">
+                  Belum ada Service untuk diukur
                 </p>
-                <Link href="/dashboard/projects" className="text-accent hover:text-[#6ee7b7] ml-[12px] text-[11px]">
-                  Go to Projects
+                <p className="max-w-[460px] my-0 mx-auto text-[12px] leading-[1.5] text-ink-muted">
+                  Deploy Service dari sebuah Project. CPU, memori, penyimpanan, dan statusnya akan
+                  muncul di sini secara otomatis.
+                </p>
+                <Link
+                  href="/dashboard/projects"
+                  className="text-accent hover:text-ink ml-[12px] text-[12px]"
+                >
+                  Buka Project
                 </Link>
               </div>
             )}
           </section>
 
-          <section className="mb-[26px]" aria-labelledby="projects-usage-heading">
+          <section className="mb-[24px]" aria-labelledby="projects-usage-heading">
             <div className={usageSectionHeadClass}>
-              <h2 id="projects-usage-heading">Projects at a glance</h2>
-              <span>{usageData.projects.length} projects</span>
+              <h2 id="projects-usage-heading">Ringkasan Project</h2>
+              <span>{usageData.projects.length} Project</span>
             </div>
-            <div className="bg-surface border border-surface-raised rounded-card overflow-hidden">
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-hidden">
               {usageData.projects.map((project) => (
-                <div key={project.id} className="usage-project-row [@media(max-width:720px)]:gap-[8px] grid items-center gap-[20px] py-[11px] px-[16px] border-b border-b-[#1f1d25] last:border-b-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] [@media(max-width:720px)]:grid-cols-1">
-                  <Link href={`/dashboard/projects/${project.id}`} className="usage-row-name text-[13px] font-semibold text-ink-bright">
+                <div
+                  key={project.id}
+                  className="usage-project-row [@media(max-width:720px)]:gap-[8px] grid items-center gap-[20px] py-[12px] px-[16px] border-b border-[var(--color-border)] last:border-b-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] [@media(max-width:720px)]:grid-cols-1 hover:bg-[rgba(255,255,255,0.02)]"
+                >
+                  <Link
+                    href={`/dashboard/projects/${project.id}`}
+                    className="text-[13px] font-medium text-ink transition-colors hover:text-accent"
+                  >
                     {project.name}
                   </Link>
-                  <div className="usage-project-metric min-w-0 [&>span]:block [&>span]:mb-[5px] [&>span]:text-[11px] [&>span]:text-[var(--color-ink-muted)] [&>span]:[font-family:var(--font-console-mono)] [&>span]:tabular-nums">
+                  <div className="usage-project-metric min-w-0 [&>span]:block [&>span]:mb-[6px] [&>span]:text-[12px] [&>span]:tabular-nums [&>span]:text-ink-muted">
                     <span>
-                      Services {project.serviceCount}/{project.serviceLimit}
+                      Service {project.serviceCount}/{project.serviceLimit}
                     </span>
-                    <div className="usage-mini-track bg-[#23212b] h-[4px] rounded-[9999px] overflow-hidden [&>div]:h-full [&>div]:rounded-[9999px] [&>div]:bg-[var(--color-accent)]" aria-hidden="true">
+                    <div
+                      className="usage-mini-track h-[3px] rounded-[2px] overflow-hidden bg-[var(--color-surface-raised)]"
+                      aria-hidden="true"
+                    >
                       <div
+                        className={`h-full rounded-[2px] ${
+                          project.serviceLimit > 0 && project.serviceCount >= project.serviceLimit
+                            ? "bg-[var(--color-danger)]"
+                            : "bg-accent"
+                        }`}
                         style={{
                           width: `${calculatePercent(project.serviceCount, project.serviceLimit)}%`,
                         }}
                       />
                     </div>
                   </div>
-                  <div className="usage-project-metric min-w-0 [&>span]:block [&>span]:mb-[5px] [&>span]:text-[11px] [&>span]:text-[var(--color-ink-muted)] [&>span]:[font-family:var(--font-console-mono)] [&>span]:tabular-nums">
+                  <div className="usage-project-metric min-w-0 [&>span]:block [&>span]:mb-[6px] [&>span]:text-[12px] [&>span]:tabular-nums [&>span]:text-ink-muted">
                     <span>
-                      Databases {project.databaseCount}/{project.databaseLimit}
+                      Database {project.databaseCount}/{project.databaseLimit}
                     </span>
-                    <div className="usage-mini-track bg-[#23212b] h-[4px] rounded-[9999px] overflow-hidden [&>div]:h-full [&>div]:rounded-[9999px] [&>div]:bg-[var(--color-accent)]" aria-hidden="true">
+                    <div
+                      className="usage-mini-track h-[3px] rounded-[2px] overflow-hidden bg-[var(--color-surface-raised)]"
+                      aria-hidden="true"
+                    >
                       <div
+                        className={`h-full rounded-[2px] ${
+                          project.databaseLimit > 0 &&
+                          project.databaseCount >= project.databaseLimit
+                            ? "bg-[var(--color-danger)]"
+                            : "bg-accent"
+                        }`}
                         style={{
                           width: `${calculatePercent(project.databaseCount, project.databaseLimit)}%`,
                         }}
@@ -407,20 +483,24 @@ export default function UsagePage() {
             </div>
           </section>
 
-          <section className="mb-[26px]" aria-labelledby="services-usage-heading">
+          <section className="mb-[24px]" aria-labelledby="services-usage-heading">
             <div className={usageSectionHeadClass}>
-              <h2 id="services-usage-heading">Service resource breakdown</h2>
-              <span>{usageData.services.length} services</span>
+              <h2 id="services-usage-heading">Rincian sumber daya Service</h2>
+              <span>{usageData.services.length} Service</span>
             </div>
             <p className="mt-[-4px] mb-[10px] mx-0 text-[12px] leading-[1.5] text-ink-muted">
-              Measured CPU, memory and disk for each deployed container, grouped by project.
+              CPU, memori, dan disk terukur untuk tiap container yang di-deploy, dikelompokkan per
+              Project.
             </p>
-            <div className="bg-surface border border-surface-raised rounded-card overflow-x-auto">
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-x-auto">
               {usageData.services.length === 0 ? (
                 <div className="py-[40px] px-[20px] text-center">
-                  <p className="text-[14px] font-semibold text-ink-bright mt-0 mb-[6px] mx-0">No deployed services</p>
+                  <p className="text-[14px] font-medium text-ink mt-0 mb-[6px] mx-0">
+                    Belum ada Service yang di-deploy
+                  </p>
                   <p className="max-w-[460px] my-0 mx-auto text-[12px] leading-[1.5] text-ink-muted">
-                    Deploy a service from a project to start measuring container compute and memory.
+                    Deploy Service dari sebuah Project untuk mulai mengukur komputasi dan memori
+                    container.
                   </p>
                 </div>
               ) : (
@@ -429,7 +509,7 @@ export default function UsagePage() {
                     <tr>
                       <th scope="col">Service</th>
                       <th scope="col">CPU</th>
-                      <th scope="col">Memory</th>
+                      <th scope="col">Memori</th>
                       <th scope="col">Volume</th>
                       <th scope="col">Status</th>
                     </tr>
@@ -437,14 +517,22 @@ export default function UsagePage() {
                   {serviceGroups.map((group) => (
                     <tbody key={group.id}>
                       <tr className="usage-group-row">
-                        <th colSpan={5} scope="rowgroup" className="px-[14px] py-[9px] bg-[#131217] border-b border-[var(--color-surface-raised)] font-normal text-left">
-                          <span className="text-[12px] font-semibold text-ink-console">{group.name}</span>
-                          <span className="ml-[8px] text-[11px] [font-family:var(--font-console-mono)] text-ink-muted">{group.items.length}</span>
+                        <th
+                          colSpan={5}
+                          scope="rowgroup"
+                          className="px-[16px] py-[8px] bg-[var(--color-console)] border-b border-[var(--color-border)] font-normal text-left"
+                        >
+                          <span className="text-[12px] font-medium text-ink-console">
+                            {group.name}
+                          </span>
+                          <span className="ml-[8px] text-[11px] tabular-nums text-ink-muted">
+                            {group.items.length}
+                          </span>
                           <Link
                             href={`/dashboard/projects/${group.id}`}
-                            className="text-accent hover:text-[#6ee7b7] ml-[12px] text-[11px]"
+                            className="text-accent hover:text-ink ml-[12px] text-[12px]"
                           >
-                            Open project
+                            Buka Project
                           </Link>
                         </th>
                       </tr>
@@ -453,12 +541,12 @@ export default function UsagePage() {
                           <td>
                             <Link
                               href={`/dashboard/services/${service.id}`}
-                              className="usage-row-name text-[13px] font-semibold text-ink-bright"
+                              className="text-[13px] font-medium text-ink transition-colors hover:text-accent"
                             >
                               {service.name}
                             </Link>
                           </td>
-                          <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-bright [&_span]:text-[var(--color-ink-muted)]">
+                          <td className="usage-number text-[12px] tabular-nums text-ink-console [&_span]:text-ink-muted">
                             {service.cpuUsage.toFixed(2)}
                             {canSeeLimitDetail ? (
                               <span> / {service.cpuLimit} vCPU</span>
@@ -466,30 +554,29 @@ export default function UsagePage() {
                               <span> vCPU</span>
                             )}
                           </td>
-                          <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-bright [&_span]:text-[var(--color-ink-muted)]">
+                          <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-console [&_span]:text-ink-muted">
                             {formatMb(service.memoryUsageMb)}
                             {canSeeLimitDetail ? (
                               <span> / {formatMb(service.memoryLimitMb)}</span>
                             ) : null}
                           </td>
-                          <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-bright [&_span]:text-[var(--color-ink-muted)]">
+                          <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-console [&_span]:text-ink-muted">
                             {formatMb(service.volumeUsageMb)}
                             {canSeeLimitDetail ? (
                               <span> / {formatMb(service.volumeLimitMb)}</span>
                             ) : null}
                           </td>
                           <td>
-                            <span
-                              className={`usage-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                                service.status === "running"
-                                  ? "bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-                                  : service.status === "failed"
-                                    ? "bg-[#2d1419] border border-[#4d222a] text-[#fda4af]"
-                                    : "bg-[#2a2012] border border-[#48381c] text-[var(--color-warning)]"
-                              }`}
-                            >
-                              <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                              <span>{service.status.replace("_", " ")}</span>
+                            <span className="usage-status-pill inline-flex items-center gap-[6px] text-[12px] text-ink-muted">
+                              <span
+                                className={`h-[6px] w-[6px] rounded-[50%] ${
+                                  statusToneFillClass[
+                                    presentationOf(SERVICE_STATUS, service.status).tone
+                                  ]
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>{presentationOf(SERVICE_STATUS, service.status).label}</span>
                             </span>
                           </td>
                         </tr>
@@ -502,28 +589,28 @@ export default function UsagePage() {
           </section>
 
           {usageData.databases.length > 0 ? (
-            <section className="mb-[26px]" aria-labelledby="databases-usage-heading">
+            <section className="mb-[24px]" aria-labelledby="databases-usage-heading">
               <div className={usageSectionHeadClass}>
-                <h2 id="databases-usage-heading">Database storage</h2>
-                <span>{usageData.databases.length} databases</span>
+                <h2 id="databases-usage-heading">Penyimpanan Database</h2>
+                <span>{usageData.databases.length} Database</span>
               </div>
               <p className="mt-[-4px] mb-[10px] mx-0 text-[12px] leading-[1.5] text-ink-muted">
-                Measured storage used by each database in this organization.
+                Penyimpanan terukur yang dipakai tiap Database di Organization ini.
               </p>
-              <div className="bg-surface border border-surface-raised rounded-card overflow-x-auto">
+              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-x-auto">
                 <table className={usageTableClass}>
                   <thead>
                     <tr>
                       <th scope="col">Database</th>
                       <th scope="col">Project</th>
-                      <th scope="col">Measured storage</th>
+                      <th scope="col">Penyimpanan terukur</th>
                       <th scope="col">Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {usageData.databases.map((database) => (
                       <tr key={database.id}>
-                        <td className="usage-row-name text-[13px] font-semibold text-ink-bright">
+                        <td className="text-[13px] font-medium text-ink">
                           {database.engine === "mysql" ? "MySQL" : "PostgreSQL"} {database.version}
                         </td>
                         <td>
@@ -534,22 +621,33 @@ export default function UsagePage() {
                             {database.projectName}
                           </Link>
                         </td>
-                        <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-bright [&_span]:text-[var(--color-ink-muted)]">
+                        <td className="usage-number text-[12px] [font-family:var(--font-console-mono)] tabular-nums text-ink-console [&_span]:text-ink-muted">
                           {formatMb(database.usageMb)}
                           {canSeeLimitDetail ? (
                             <span> / {formatMb(database.storageLimitMb)}</span>
                           ) : null}
                         </td>
                         <td>
-                          <span
-                            className={`usage-status-pill inline-flex items-center gap-[6px] h-[22px] py-0 px-[8px] rounded-[9999px] text-[11px] font-medium ${
-                              database.overQuota
-                                ? "bg-[#2d1419] border border-[#4d222a] text-[#fda4af]"
-                                : "bg-[#0f2e21] border border-[#1d4a36] text-[var(--color-accent)]"
-                            }`}
-                          >
-                            <span className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]" aria-hidden="true" />
-                            <span>{database.overQuota ? "Over quota" : database.status}</span>
+                          <span className="usage-status-pill inline-flex items-center gap-[6px] text-[12px]">
+                            <span
+                              className={`h-[6px] w-[6px] rounded-[50%] ${
+                                database.overQuota
+                                  ? statusToneFillClass.negative
+                                  : statusToneFillClass[
+                                      presentationOf(DATABASE_STATUS, database.status).tone
+                                    ]
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={
+                                database.overQuota ? "text-[var(--color-danger)]" : "text-ink-muted"
+                              }
+                            >
+                              {database.overQuota
+                                ? "Melebihi Quota"
+                                : presentationOf(DATABASE_STATUS, database.status).label}
+                            </span>
                           </span>
                         </td>
                       </tr>
@@ -561,39 +659,39 @@ export default function UsagePage() {
           ) : null}
 
           {canSeeLimitDetail ? (
-            <section className="mb-[26px]" aria-labelledby="limit-detail-heading">
+            <section className="mb-[24px]" aria-labelledby="limit-detail-heading">
               <div className={usageSectionHeadClass}>
-                <h2 id="limit-detail-heading">Platform allocation policy</h2>
+                <h2 id="limit-detail-heading">Kebijakan alokasi platform</h2>
               </div>
-              <div className="bg-surface border border-surface-raised rounded-card overflow-hidden">
+              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-card overflow-hidden">
                 <div className={usagePolicyGridClass}>
                   <div>
-                    <span>CPU cap per service</span>
+                    <span>Batas CPU per Service</span>
                     <strong>{usageData.limits.cpuPerService} vCPU</strong>
                   </div>
                   <div>
-                    <span>Memory cap per service</span>
+                    <span>Batas memori per Service</span>
                     <strong>{formatMb(usageData.limits.memoryMbPerService)}</strong>
                   </div>
                   <div>
-                    <span>Volume cap per service</span>
+                    <span>Batas Volume per Service</span>
                     <strong>{formatMb(usageData.limits.volumeMbPerService)}</strong>
                   </div>
                   <div>
-                    <span>Database storage cap</span>
+                    <span>Batas penyimpanan Database</span>
                     <strong>{formatMb(usageData.limits.databaseStorageMb)}</strong>
                   </div>
                   <div>
-                    <span>Build concurrency</span>
-                    <strong>{usageData.limits.buildConcurrencyPerNode} jobs / node</strong>
+                    <span>Konkurensi build</span>
+                    <strong>{usageData.limits.buildConcurrencyPerNode} job / node</strong>
                   </div>
                   <div>
-                    <span>Log retention</span>
-                    <strong>{usageData.limits.logRetentionDays} days</strong>
+                    <span>Retensi log</span>
+                    <strong>{usageData.limits.logRetentionDays} hari</strong>
                   </div>
                 </div>
-                <div className="bg-[#131217] py-[12px] px-[18px] border-t border-t-surface-raised text-[12px] text-ink-muted">
-                  Values above are the platform limits applied to this organization.
+                <div className="bg-[var(--color-console)] py-[12px] px-[20px] border-t border-[var(--color-border)] text-[12px] leading-[1.5] text-ink-muted">
+                  Nilai di atas adalah batas platform yang berlaku untuk Organization ini.
                 </div>
               </div>
             </section>
@@ -601,8 +699,8 @@ export default function UsagePage() {
 
           {usageData.capturedAt ? (
             <p className="flex items-center gap-[7px] mt-[4px] mb-[24px] mx-0 text-[12px] text-ink-muted">
-              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-              Last measured {formatDateTime(usageData.capturedAt)}.
+              <Clock className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              Terakhir diukur {formatDateTime(usageData.capturedAt)}.
             </p>
           ) : null}
         </>

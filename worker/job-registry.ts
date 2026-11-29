@@ -1,4 +1,4 @@
-import type { JobRow } from "../lib/platform/deployments.ts";
+import type { JobRow } from "../lib/platform/jobs.ts";
 
 export type JobOutcome = "succeeded" | "failed" | "cancelled";
 
