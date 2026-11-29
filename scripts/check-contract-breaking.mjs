@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const CONTRACT_PATH = "contracts/agent.openapi.yaml";
+const BREAKING_IGNORE_PATH = "contracts/agent.breaking-ignore.txt";
 const OASDIFF_VERSION = "v1.35.0";
 
 const baseRef = process.env.CONTRACT_BASE_REF;
@@ -37,6 +38,8 @@ try {
       "breaking",
       "--fail-on",
       "ERR",
+      "--err-ignore",
+      BREAKING_IGNORE_PATH,
       baseFile,
       CONTRACT_PATH,
     ],
