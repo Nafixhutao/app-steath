@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
 import { capabilities } from "@/lib/capabilities";
-import { useResource, getError } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import {
   listOrganizationCustomDomains,
   addServiceCustomDomain,
@@ -80,18 +81,21 @@ export default function DomainsPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [newHostname, setNewHostname] = useState("");
-  const [busyAdd, setBusyAdd] = useState(false);
-  const [addError, setAddError] = useState("");
+  const addAction = useAction();
+  const busyAdd = addAction.busy;
+  const addError = addAction.error;
 
   const [instructionsDomain, setInstructionsDomain] =
     useState<OrganizationCustomDomainSummary | null>(null);
   const [deletingDomain, setDeletingDomain] = useState<OrganizationCustomDomainSummary | null>(
     null,
   );
-  const [busyDelete, setBusyDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const deleteAction = useAction();
+  const busyDelete = deleteAction.busy;
+  const deleteError = deleteAction.error;
 
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const verifyAction = useAction();
+  const verifyingId = verifyAction.pending;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Load custom domains
@@ -163,68 +167,66 @@ export default function DomainsPage() {
     e.preventDefault();
     if (!selectedServiceId || !newHostname.trim()) return;
 
-    setBusyAdd(true);
-    setAddError("");
-    try {
-      const created = await addServiceCustomDomain(selectedServiceId, newHostname.trim());
-      setAddModalOpen(false);
-      setNewHostname("");
-      setSelectedServiceId("");
-      toast.success("Domain ditambahkan", `Record DNS untuk ${created.hostname} sudah dibuat.`);
-      await customDomainsResource.refresh();
-      // Auto open instructions modal for newly added domain
-      const updated = await listOrganizationCustomDomains();
-      const match = updated.find((d) => d.id === created.id);
-      if (match) {
-        setInstructionsDomain(match);
-      }
-    } catch (err) {
-      setAddError(getError(err));
-    } finally {
-      setBusyAdd(false);
-    }
+    await addAction.run(
+      async () => {
+        const created = await addServiceCustomDomain(selectedServiceId, newHostname.trim());
+        // Auto open instructions modal for newly added domain.
+        const updated = await listOrganizationCustomDomains();
+        return { created, match: updated.find((d) => d.id === created.id) };
+      },
+      {
+        key: "add",
+        success: ({ created }) => ({
+          title: "Domain ditambahkan",
+          description: `Record DNS untuk ${created.hostname} sudah dibuat.`,
+        }),
+        refresh: customDomainsResource.refresh,
+        onSuccess: ({ match }) => {
+          setAddModalOpen(false);
+          setNewHostname("");
+          setSelectedServiceId("");
+          if (match) setInstructionsDomain(match);
+        },
+      },
+    );
   }
 
   async function handleVerify(domain: OrganizationCustomDomainSummary) {
-    setVerifyingId(domain.id);
-    try {
-      const result = await verifyServiceCustomDomain(domain.serviceId);
-      await customDomainsResource.refresh();
-      if (result.status === "active") {
-        toast.success(
-          "Domain terverifikasi",
-          `${domain.hostname} aktif dengan sertifikat TLS yang sudah terbit.`,
-        );
-        if (instructionsDomain?.id === domain.id) {
-          setInstructionsDomain({ ...domain, ...result });
+    await verifyAction.run(() => verifyServiceCustomDomain(domain.serviceId), {
+      key: domain.id,
+      refresh: customDomainsResource.refresh,
+      success: (result) =>
+        result.status === "active"
+          ? {
+              title: "Domain terverifikasi",
+              description: `${domain.hostname} aktif dengan sertifikat TLS yang sudah terbit.`,
+            }
+          : undefined,
+      onSuccess: (result) => {
+        if (result.status === "active") {
+          if (instructionsDomain?.id === domain.id) {
+            setInstructionsDomain({ ...domain, ...result });
+          }
+        } else {
+          toast.error(
+            "Verifikasi tertunda",
+            result.lastError || "Record DNS belum terbaca oleh resolver.",
+          );
         }
-      } else {
-        toast.error(
-          "Verifikasi tertunda",
-          result.lastError || "Record DNS belum terbaca oleh resolver.",
-        );
-      }
-    } catch (err) {
-      toast.error("Verifikasi gagal", getError(err));
-    } finally {
-      setVerifyingId(null);
-    }
+      },
+      onError: (message) => toast.error("Verifikasi gagal", message),
+    });
   }
 
   async function handleDeleteDomain() {
     if (!deletingDomain) return;
-    setBusyDelete(true);
-    setDeleteError("");
-    try {
-      await deleteServiceCustomDomain(deletingDomain.serviceId);
-      toast.success("Domain dihapus", `${deletingDomain.hostname} sudah diputus.`);
-      setDeletingDomain(null);
-      await customDomainsResource.refresh();
-    } catch (err) {
-      setDeleteError(getError(err));
-    } finally {
-      setBusyDelete(false);
-    }
+    const target = deletingDomain;
+    await deleteAction.run(() => deleteServiceCustomDomain(target.serviceId), {
+      key: "delete",
+      success: { title: "Domain dihapus", description: `${target.hostname} sudah diputus.` },
+      refresh: customDomainsResource.refresh,
+      onSuccess: () => setDeletingDomain(null),
+    });
   }
 
   return (
@@ -259,7 +261,7 @@ export default function DomainsPage() {
               type="button"
               className="supabase-btn-green"
               onClick={() => {
-                setAddError("");
+                addAction.clearError();
                 if (availableServices.length > 0) {
                   setSelectedServiceId(availableServices[0].id);
                 }
@@ -440,7 +442,7 @@ export default function DomainsPage() {
                     type="button"
                     className="supabase-btn-green"
                     onClick={() => {
-                      setAddError("");
+                      addAction.clearError();
                       if (availableServices.length > 0) {
                         setSelectedServiceId(availableServices[0].id);
                       }

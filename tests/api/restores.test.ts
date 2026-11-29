@@ -1,10 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -23,115 +22,15 @@ type RestoreSummary = import("@/lib/platform/restores").RestoreSummary;
 let auth: Auth;
 let restores: RestoresModule;
 
-type AgentRequest = {
-  method: string;
-  path: string;
-  search: string;
-  contentType: string | string[] | undefined;
-  body: string;
-};
-
-/**
- * A fake Node Agent. It records every lifecycle and Restore call so the tests
- * can assert which Services were stopped and what artifact was sent.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: AgentRequest[];
-  failRestores: boolean;
-  reset(): void;
-};
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    failRestores: false,
-    reset() {
-      agent.requests = [];
-      agent.failRestores = false;
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const body = await readBody(request);
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({
-    method: request.method ?? "GET",
-    path: url.pathname,
-    search: url.search,
-    contentType: request.headers["content-type"],
-    body,
-  });
-
-  if (request.method === "POST" && url.pathname.startsWith("/v1/restores/")) {
-    if (agent.failRestores) {
-      response.writeHead(500, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "restore_failed" }));
-      return;
-    }
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ restoreId: url.pathname.split("/").pop(), status: "completed" }));
-    return;
-  }
-
-  const lifecycleMatch = /^\/v1\/services\/([^/]+)\/(stop|start|restart)$/.exec(url.pathname);
-  if (lifecycleMatch && request.method === "POST") {
-    const action = lifecycleMatch[2];
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        serviceId: decodeURIComponent(lifecycleMatch[1]),
-        status: action === "stop" ? "stopped" : "running",
-        containerId: "container-1",
-        hostname: "app.example.test",
-      }),
-    );
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** Fails the Restore call when a test wants the failure path. */
+let failRestores = false;
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  failRestores = false;
+}
 let localDir: string;
 
 beforeAll(async () => {
@@ -141,7 +40,21 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/restores/:restoreId", ({ params }) =>
+    failRestores
+      ? { status: 500, body: { error: "restore_failed" } }
+      : { body: { restoreId: params.restoreId, status: "completed" } },
+  );
+  agent.post("/v1/services/:serviceId/:action", ({ params }) => ({
+    body: {
+      serviceId: params.serviceId,
+      status: params.action === "stop" ? "stopped" : "running",
+      containerId: "container-1",
+      hostname: "app.example.test",
+    },
+  }));
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -163,9 +76,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
   if (localDir) {
     await rm(localDir, { recursive: true, force: true });
   }
@@ -422,7 +333,7 @@ async function serviceStatuses(): Promise<Record<string, string>> {
 describe("Restore Backup", () => {
   it("restores a Database, stopping and starting every Service in the Project", async () => {
     const backup = await createCompletedBackup("database", fixture.databaseId, "database-dump");
-    agent.reset();
+    resetAgent();
 
     const response = await restoreRequest(fixture.owner.cookie, backup.id, {
       confirmation: backup.targetName,
@@ -468,9 +379,9 @@ describe("Restore Backup", () => {
     const sent = agent.requests.filter((entry) => entry.path.startsWith("/v1/restores/"));
     expect(sent).toHaveLength(1);
     expect(sent[0].method).toBe("POST");
-    expect(sent[0].contentType).toBe("application/octet-stream");
-    expect(sent[0].body).toBe("database-dump");
-    const query = new URLSearchParams(sent[0].search);
+    expect(sent[0].headers["content-type"]).toBe("application/octet-stream");
+    expect(sent[0].rawBody).toBe("database-dump");
+    const query = sent[0].query;
     expect(query.get("targetType")).toBe("database");
     expect(query.get("targetId")).toBe(fixture.databaseId);
 
@@ -503,7 +414,7 @@ describe("Restore Backup", () => {
 
   it("restores a Volume, stopping only the Service that owns it", async () => {
     const backup = await createCompletedBackup("volume", fixture.volumeName, "volume-archive");
-    agent.reset();
+    resetAgent();
 
     const response = await restoreRequest(fixture.owner.cookie, backup.id, {
       confirmation: backup.targetName,
@@ -533,8 +444,8 @@ describe("Restore Backup", () => {
 
     const sent = agent.requests.filter((entry) => entry.path.startsWith("/v1/restores/"));
     expect(sent).toHaveLength(1);
-    expect(sent[0].body).toBe("volume-archive");
-    const query = new URLSearchParams(sent[0].search);
+    expect(sent[0].rawBody).toBe("volume-archive");
+    const query = sent[0].query;
     expect(query.get("targetType")).toBe("volume");
     expect(query.get("targetId")).toBe(fixture.volumeName);
 
@@ -544,8 +455,8 @@ describe("Restore Backup", () => {
 
   it("records a failed Restore, starts the Services again, and keeps the data", async () => {
     const backup = await createCompletedBackup("database", fixture.databaseId, "corrupt-dump");
-    agent.reset();
-    agent.failRestores = true;
+    resetAgent();
+    failRestores = true;
 
     const response = await restoreRequest(fixture.owner.cookie, backup.id, {
       confirmation: backup.targetName,

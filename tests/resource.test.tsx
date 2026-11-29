@@ -44,7 +44,7 @@ describe("useResource", () => {
     const { result } = renderHook(() => useResource(async () => Promise.reject("boom"), []));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe("Permintaan tidak bisa diselesaikan.");
+    expect(result.current.error).toBe("Terjadi kesalahan yang tidak terduga.");
   });
 
   it("discards a slow response that resolves after a newer request", async () => {
@@ -121,6 +121,6 @@ describe("useResource", () => {
 describe("getError", () => {
   it("prefers the Error message and answers a fallback otherwise", () => {
     expect(getError(new Error("boom"))).toBe("boom");
-    expect(getError("nope")).toBe("Permintaan tidak bisa diselesaikan.");
+    expect(getError("nope")).toBe("Terjadi kesalahan yang tidak terduga.");
   });
 });

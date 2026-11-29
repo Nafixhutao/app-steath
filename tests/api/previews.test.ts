@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -16,68 +15,8 @@ type Auth = (typeof import("@/lib/auth"))["auth"];
 
 let auth: Auth;
 
-/**
- * A fake Node Agent that answers the one lifecycle call the expiry pass makes.
- * Creating a Preview only queues a Deployment, so no Build is needed here.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  stops: string[];
-};
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = { server: createServer(() => undefined), baseUrl: "", stops: [] };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  await readBody(request);
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  // POST /v1/services/{id}/stop
-  if (request.method === "POST" && /^\/v1\/services\/[^/]+\/stop$/.test(url.pathname)) {
-    const serviceId = decodeURIComponent(url.pathname.split("/")[3] as string);
-    agent.stops.push(serviceId);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ serviceId, status: "stopped" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** Records the Service ids the expiry pass stops through the Node Agent. */
+const stops: string[] = [];
 
 let agent: FakeAgent;
 
@@ -88,7 +27,12 @@ beforeAll(async () => {
   process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/services/:serviceId/stop", ({ params }) => {
+    stops.push(params.serviceId);
+    return { body: { serviceId: params.serviceId, status: "stopped" } };
+  });
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -96,9 +40,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -355,6 +297,9 @@ describe("Preview environments", () => {
 
   it("stops a Preview when its lifetime ends", async () => {
     await sendHeartbeat();
+    const { expirePreviews } = await import("@/lib/platform/previews");
+    // The expiry pass is global, so clear anything a previous run left expired.
+    await expirePreviews();
 
     const owner = await signUp(uniqueName("prevexp") + "@example.test", uniqueName("prevexp"));
     const project = await createProject(owner.cookie, "Preview Expiry");
@@ -372,10 +317,9 @@ describe("Preview environments", () => {
       [preview.id],
     );
 
-    const { expirePreviews } = await import("@/lib/platform/previews");
     const stopped = await expirePreviews();
     expect(stopped).toBe(1);
-    expect(agent.stops).toContain(preview.id);
+    expect(stops).toContain(preview.id);
 
     const rows = await queryRows<{ status: string }>(
       'SELECT "status" FROM "service" WHERE "id" = $1',

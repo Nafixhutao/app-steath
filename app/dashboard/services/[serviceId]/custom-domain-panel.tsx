@@ -8,7 +8,8 @@ import {
   verifyServiceCustomDomain,
   type CustomDomainSummary,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { CERTIFICATE_STATUS, CUSTOM_DOMAIN_STATUS, statusToneFillClass } from "@/lib/status";
 import { SupabaseModal } from "@/components/supabase-modal";
@@ -49,42 +50,33 @@ export function CustomDomainPanel({
   serviceId: string;
   canManage: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const busy = action.busy;
   const [adding, setAdding] = useState(false);
   const [hostname, setHostname] = useState("");
-  // Add, verify, and delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const actionError = action.error;
 
   const domain = useResource(() => getServiceCustomDomain(serviceId), [serviceId]);
   const domainData: CustomDomainSummary | null = domain.data;
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await addServiceCustomDomain(serviceId, hostname.trim());
-      setHostname("");
-      setAdding(false);
-      await domain.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => addServiceCustomDomain(serviceId, hostname.trim()), {
+      key: "add",
+      refresh: domain.refresh,
+      onSuccess: () => {
+        setHostname("");
+        setAdding(false);
+      },
+    });
   }
 
   async function verify() {
-    setBusy(true);
-    setActionError("");
-    try {
+    await action.run(() => verifyServiceCustomDomain(serviceId), {
+      key: "verify",
       // Verify returns the updated domain; adopt it without a round trip.
-      domain.setData(await verifyServiceCustomDomain(serviceId));
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+      onSuccess: (updated) => domain.setData(updated),
+    });
   }
 
   async function remove() {
@@ -92,16 +84,10 @@ export function CustomDomainPanel({
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteServiceCustomDomain(serviceId);
-      domain.setData(null);
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteServiceCustomDomain(serviceId), {
+      key: "delete",
+      onSuccess: () => domain.setData(null),
+    });
   }
 
   return (

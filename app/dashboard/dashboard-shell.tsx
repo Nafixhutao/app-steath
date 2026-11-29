@@ -8,7 +8,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { ToastProvider } from "@/components/toast-context";
 import { OrganizationOnboarding } from "@/components/organization-onboarding";
 import { authClient, useListOrganizations, useSession } from "@/lib/auth-client";
-import { defaultOrganization, defaultUser } from "@/components/identity";
+import { defaultOrganization, defaultUser, resolveActiveOrganization } from "@/components/identity";
 
 export const consoleLayoutClass = [
   "console-layout overflow-x-hidden [@media(max-width:1023px)]:overflow-y-auto",
@@ -82,12 +82,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     // Leaving or deleting an Organization clears the active id. Fall back to a
     // remaining membership instead of rendering the dashboard without context.
     if (!needsActiveOrganization) return;
-    const fallback = organizations?.[0];
+    const fallback = resolveActiveOrganization(organizations, activeOrganizationId);
     if (!fallback) return;
     void authClient.organization.setActive({ organizationId: fallback.id }).then((result) => {
       if (!result.error) router.refresh();
     });
-  }, [needsActiveOrganization, organizations, router]);
+  }, [activeOrganizationId, needsActiveOrganization, organizations, router]);
 
   // The session is unknown during prerendering, so `children` is always rendered
   // and the loading and onboarding states are painted over it instead of

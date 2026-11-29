@@ -27,6 +27,7 @@ import {
   type DatabaseSummary,
 } from "@/lib/databases-client";
 import { getError, useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { DATABASE_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
@@ -106,11 +107,12 @@ export function DatabasePanel({
   onChanged?: () => void;
 }) {
   const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const busy = action.busy;
   const [engine, setEngine] = useState<DatabaseEngine>("postgres");
   const [confirmation, setConfirmation] = useState("");
   const [allowlistDraft, setAllowlistDraft] = useState<string | null>(null);
-  const [actionError, setActionError] = useState("");
+  const actionError = action.error;
   const [revealPrivateUri, setRevealPrivateUri] = useState(false);
   const [revealPublicUri, setRevealPublicUri] = useState(false);
   const [copiedPrivate, setCopiedPrivate] = useState(false);
@@ -204,23 +206,19 @@ export function DatabasePanel({
   }
 
   async function create() {
-    setBusy(true);
-    setActionError("");
-    try {
-      const created = await createProjectDatabase(projectId, { engine });
-      await panel.refresh();
-      onChanged?.();
-      toast.success(
-        `${created.engine === "mysql" ? "MySQL" : "PostgreSQL"} Database dibuat`,
-        created.phpMyAdmin.enabled
+    await action.run(() => createProjectDatabase(projectId, { engine }), {
+      key: "create",
+      success: (created) => ({
+        title: `${created.engine === "mysql" ? "MySQL" : "PostgreSQL"} Database dibuat`,
+        description: created.phpMyAdmin.enabled
           ? "Jaringan privat, storage, dan phpMyAdmin terpasang."
           : "Jaringan privat dan storage terpasang.",
-      );
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+      }),
+      refresh: async () => {
+        await panel.refresh();
+        onChanged?.();
+      },
+    });
   }
 
   async function rotate() {
@@ -232,37 +230,30 @@ export function DatabasePanel({
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await rotateProjectDatabaseCredentials(projectId);
-      await panel.refresh();
-      toast.success(
-        "Kredensial dirotasi",
-        "Deploy ulang Service untuk menyuntikkan DATABASE_URL baru.",
-      );
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => rotateProjectDatabaseCredentials(projectId), {
+      key: "rotate",
+      success: {
+        title: "Kredensial dirotasi",
+        description: "Deploy ulang Service untuk menyuntikkan DATABASE_URL baru.",
+      },
+      refresh: panel.refresh,
+    });
   }
 
   async function remove(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteProjectDatabase(projectId, confirmation);
-      setConfirmation("");
-      await panel.refresh();
-      onChanged?.();
-      toast.success("Database dihapus", "Instance Database dan Volume disk dihapus.");
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteProjectDatabase(projectId, confirmation), {
+      key: "delete",
+      success: {
+        title: "Database dihapus",
+        description: "Instance Database dan Volume disk dihapus.",
+      },
+      refresh: async () => {
+        await panel.refresh();
+        onChanged?.();
+      },
+      onSuccess: () => setConfirmation(""),
+    });
   }
 
   function parseAllowlist(value: string): string[] {
@@ -273,18 +264,15 @@ export function DatabasePanel({
   }
 
   async function enableProxy() {
-    setBusy(true);
-    setActionError("");
-    try {
-      await enableProjectDatabaseProxy(projectId, parseAllowlist(allowlist));
-      await panel.refresh();
-      setAllowlistDraft(null);
-      toast.success("Proxy publik aktif", "Port publik aktif dengan penegakan TLS.");
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => enableProjectDatabaseProxy(projectId, parseAllowlist(allowlist)), {
+      key: "enable-proxy",
+      success: {
+        title: "Proxy publik aktif",
+        description: "Port publik aktif dengan penegakan TLS.",
+      },
+      refresh: panel.refresh,
+      onSuccess: () => setAllowlistDraft(null),
+    });
   }
 
   async function disableProxy() {
@@ -292,17 +280,11 @@ export function DatabasePanel({
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await disableProjectDatabaseProxy(projectId);
-      await panel.refresh();
-      toast.success("Proxy publik nonaktif", "Endpoint publik dicabut.");
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => disableProjectDatabaseProxy(projectId), {
+      key: "disable-proxy",
+      success: { title: "Proxy publik nonaktif", description: "Endpoint publik dicabut." },
+      refresh: panel.refresh,
+    });
   }
 
   if (loading) {

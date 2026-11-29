@@ -11,7 +11,7 @@ import {
 } from "@/features/admin/components/admin-panel";
 import { StatusBadge } from "@/features/admin/components/status-badge";
 import { CopyButton } from "@/components/copy-button";
-import { errorMessage } from "@/components/feedback/error-state";
+import { errorMessage } from "@/lib/error-message";
 import { getError, useResource } from "@/lib/resource";
 import { formatDateTime } from "@/lib/format";
 import {

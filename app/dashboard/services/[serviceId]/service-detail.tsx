@@ -13,7 +13,8 @@ import {
   type ServiceStatus,
   type ServiceSummary,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { DeploymentsPanel } from "./deployments-panel";
 import { EnvironmentPanel } from "./environment-panel";
@@ -79,10 +80,10 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const [tab, setTab] = useState<TabId>("deployments");
   const tabbarRef = useRef<HTMLElement | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [autoDeployBusy, setAutoDeployBusy] = useState(false);
-  // Delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
+  const busy = action.pending === "delete";
+  const autoDeployBusy = action.pending === "auto-deploy";
+  const actionError = action.error;
   // Better Auth stores multiple roles as a comma-separated string; the
   // capability module parses it once and names each question.
   const { canManage, canDeploy } = capabilities(activeMember?.role);
@@ -130,30 +131,21 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
 
   async function toggleAutoDeploy(next: boolean) {
     if (!service) return;
-    setAutoDeployBusy(true);
-    setActionError("");
-    try {
-      const updated = await setServiceAutoDeploy(service.id, next);
-      if (panel.data) panel.setData({ ...panel.data, service: updated });
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setAutoDeployBusy(false);
-    }
+    await action.run(() => setServiceAutoDeploy(service.id, next), {
+      key: "auto-deploy",
+      onSuccess: (updated) => {
+        if (panel.data) panel.setData({ ...panel.data, service: updated });
+      },
+    });
   }
 
   async function remove(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!service) return;
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteService(service.id, confirmation);
-      router.push(`/dashboard/projects/${service.projectId}`);
-    } catch (cause) {
-      setActionError(getError(cause));
-      setBusy(false);
-    }
+    await action.run(() => deleteService(service.id, confirmation), {
+      key: "delete",
+      onSuccess: () => router.push(`/dashboard/projects/${service.projectId}`),
+    });
   }
 
   if (loading) {

@@ -26,6 +26,7 @@ import { getAdminStatus } from "@/lib/admin-client";
 import { authClient, signOut, useListOrganizations, useSession } from "@/lib/auth-client";
 import {
   defaultOrganization,
+  resolveActiveOrganization,
   defaultUser,
   getInitials,
   type OrganizationIdentity,
@@ -114,7 +115,7 @@ export function Sidebar({
   }, [session]);
 
   const activeOrganizationId = session?.session.activeOrganizationId;
-  const activeOrganization = organizations?.find((item) => item.id === activeOrganizationId);
+  const activeOrganization = resolveActiveOrganization(organizations, activeOrganizationId);
   const sidebarOrganization: OrganizationIdentity = activeOrganization
     ? { name: activeOrganization.name }
     : organization;

@@ -10,6 +10,7 @@ import {
   type EnvironmentVariableSummary,
 } from "@/lib/services-client";
 import { getError, useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { SupabaseModal } from "@/components/supabase-modal";
 import { recordsTableClass } from "@/components/records-table";
@@ -61,11 +62,11 @@ export function EnvironmentPanel({
   serviceId: string;
   needsRedeploy: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const busy = action.busy;
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
-  // Save, remove, and reveal failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const actionError = action.error;
 
   const environment = useResource(
     useCallback(async () => {
@@ -81,42 +82,36 @@ export function EnvironmentPanel({
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft) return;
-    setBusy(true);
-    setActionError("");
-    try {
-      if (draft.mode === "create") {
-        await createEnvironmentVariable(serviceId, { key: draft.key, value: draft.value });
-      } else if (draft.variableId) {
-        await updateEnvironmentVariable(serviceId, draft.variableId, {
-          key: draft.key,
-          ...(draft.valueTouched ? { value: draft.value } : {}),
-        });
-      }
-      setDraft(null);
-      await environment.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    const current = draft;
+    await action.run(
+      async () => {
+        if (current.mode === "create") {
+          await createEnvironmentVariable(serviceId, { key: current.key, value: current.value });
+        } else if (current.variableId) {
+          await updateEnvironmentVariable(serviceId, current.variableId, {
+            key: current.key,
+            ...(current.valueTouched ? { value: current.value } : {}),
+          });
+        }
+      },
+      {
+        key: "save",
+        refresh: environment.refresh,
+        onSuccess: () => setDraft(null),
+      },
+    );
   }
 
   async function remove(variable: EnvironmentVariableSummary) {
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteEnvironmentVariable(serviceId, variable.id);
-      setRevealed((current) => (current?.id === variable.id ? null : current));
-      await environment.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteEnvironmentVariable(serviceId, variable.id), {
+      key: `remove:${variable.id}`,
+      refresh: environment.refresh,
+      onSuccess: () => setRevealed((current) => (current?.id === variable.id ? null : current)),
+    });
   }
 
   async function reveal(variable: EnvironmentVariableSummary) {
-    setActionError("");
+    action.clearError();
     // Revealing again collapses the value, so a secret is never left on screen.
     if (revealed?.id === variable.id) {
       setRevealed(null);
@@ -127,7 +122,7 @@ export function EnvironmentPanel({
       const result = await revealEnvironmentVariable(serviceId, variable.id);
       setRevealed({ id: result.id, value: result.value });
     } catch (cause) {
-      setActionError(getError(cause));
+      action.setError(getError(cause));
     }
   }
 

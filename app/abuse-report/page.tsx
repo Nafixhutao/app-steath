@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { getError } from "@/lib/resource";
+import { request } from "@/lib/platform/http";
 
 export default function AbuseReportPage() {
   const [message, setMessage] = useState("");
@@ -11,18 +13,14 @@ export default function AbuseReportPage() {
     setMessage("");
     const form = new FormData(event.currentTarget);
     try {
-      const response = await fetch("/api/abuse-reports", {
+      await request("/api/abuse-reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(form)),
+        body: Object.fromEntries(form),
       });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error?.message ?? "Gagal mengirim laporan. Coba lagi.");
       event.currentTarget.reset();
       setMessage("Terima kasih. Laporan Anda sudah dikirim untuk ditinjau.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Gagal mengirim laporan. Coba lagi.");
+      setMessage(getError(error));
     } finally {
       setBusy(false);
     }

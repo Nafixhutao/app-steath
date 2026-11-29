@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { transportError, request } from "@/lib/platform/http";
+import { request } from "@/lib/platform/http";
+import { errorMessage } from "@/lib/error-message";
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -87,9 +88,9 @@ describe("request", () => {
   });
 });
 
-describe("transportError", () => {
+describe("errorMessage", () => {
   it("prefers the Error message and answers a fallback otherwise", () => {
-    expect(transportError(new Error("boom"))).toBe("boom");
-    expect(transportError("nope")).toBe("The request could not be completed.");
+    expect(errorMessage(new Error("boom"))).toBe("boom");
+    expect(errorMessage("nope")).toBe("Terjadi kesalahan yang tidak terduga.");
   });
 });

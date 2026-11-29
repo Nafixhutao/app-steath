@@ -3,38 +3,11 @@
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// The network-error classifier and message mapper, ported verbatim from
-// stealth-forge's `components/feedback/error-state` (the ApiError branches
-// collapse into the message the admin client throws).
+import { errorMessage } from "@/lib/error-message";
 
-const NETWORK_ERROR_PATTERN =
-  /failed to fetch|networkerror|load failed|network request failed|fetch failed|the operation was aborted/i;
-
-/** Maps any thrown value to the message its surface renders. */
-export function errorMessage(error: unknown) {
-  if (
-    error instanceof TypeError ||
-    (error instanceof Error && NETWORK_ERROR_PATTERN.test(error.message))
-  ) {
-    return "Gagal menghubungi API Stealth. Periksa koneksi Anda lalu coba lagi.";
-  }
-  if (error instanceof Error) {
-    if (error.message.startsWith("401"))
-      return "Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.";
-    if (error.message.startsWith("403")) return "Anda tidak punya izin untuk melihat resource ini.";
-    if (error.message.startsWith("404")) return "Resource ini tidak ditemukan.";
-    if (error.message.startsWith("409"))
-      return `Perubahan ini bertentangan dengan status resource saat ini. ${error.message}`;
-    if (error.message.startsWith("400") || error.message.startsWith("422"))
-      return `API menolak permintaan ini. ${error.message}`;
-    if (error.message.startsWith("429"))
-      return "API sedang membatasi permintaan. Coba lagi sebentar lagi.";
-    if (error.message.includes("500"))
-      return "API Stealth mengalami kesalahan server yang tidak terduga. Coba lagi sebentar lagi.";
-    return error.message;
-  }
-  return error instanceof Error ? error.message : "Terjadi kesalahan yang tidak terduga.";
-}
+// Kept as a re-export because `features/admin` imports the mapper from this
+// component; the single implementation lives in `lib/error-message`.
+export { errorMessage };
 
 /** The bordered error card with its retry button, ported from stealth-forge. */
 export function ErrorState({

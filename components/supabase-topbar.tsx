@@ -22,7 +22,7 @@ import {
   useListOrganizations,
   useSession,
 } from "@/lib/auth-client";
-import { getInitials } from "@/components/identity";
+import { getInitials, resolveActiveOrganization } from "@/components/identity";
 import { UserAvatar } from "@/components/user-avatar";
 import { useToast } from "@/components/toast-context";
 
@@ -70,8 +70,9 @@ export function SupabaseTopbar({ onOpenSearch }: { onOpenSearch?: () => void }) 
   const pathname = usePathname();
   const { toast } = useToast();
   const { data: session } = useSession();
-  const { data: activeOrg } = useActiveOrganization();
+  const { data: selectedOrg } = useActiveOrganization();
   const { data: organizations } = useListOrganizations();
+  const activeOrg = resolveActiveOrganization(organizations, selectedOrg?.id);
 
   const isOrgsPage = pathname === "/dashboard/organizations";
   const [orgDropdownOpen, setOrgDropdownOpen] = useState(false);

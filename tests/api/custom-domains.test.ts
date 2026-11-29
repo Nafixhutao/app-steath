@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { type AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -16,103 +15,17 @@ type Auth = (typeof import("@/lib/auth"))["auth"];
 
 let auth: Auth;
 
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string }>;
-  services: Map<string, "running" | "stopped">;
-  routes: Map<string, string>;
-  reset(): void;
-};
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    services: new Map<string, "running" | "stopped">(),
-    routes: new Map<string, string>(),
-    reset() {
-      agent.requests = [];
-      agent.services = new Map<string, "running" | "stopped">();
-      agent.routes = new Map<string, string>();
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  await readBody(request);
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname });
-
-  const hostnameMatch = url.pathname.match(/^\/v1\/services\/([^/]+)\/hostnames\/([^/]+)$/);
-  if (hostnameMatch) {
-    const serviceId = decodeURIComponent(hostnameMatch[1]);
-    const hostname = decodeURIComponent(hostnameMatch[2]);
-    const status = agent.services.get(serviceId);
-
-    if (request.method === "PUT") {
-      if (!status) {
-        response.writeHead(404, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: { code: "service_not_running" } }));
-        return;
-      }
-      if (status !== "running") {
-        response.writeHead(409, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: { code: "service_not_running" } }));
-        return;
-      }
-      agent.routes.set(hostname, serviceId);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ serviceId, hostname, routed: true }));
-      return;
-    }
-
-    if (request.method === "DELETE") {
-      agent.routes.delete(hostname);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ serviceId, hostname, routed: false }));
-      return;
-    }
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** The Service statuses and hostname routes the fake Agent knows about. */
+const services = new Map<string, "running" | "stopped">();
+const routes = new Map<string, string>();
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  services.clear();
+  routes.clear();
+}
 
 beforeAll(async () => {
   process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
@@ -121,7 +34,21 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.put("/v1/services/:serviceId/hostnames/:hostname", ({ params }) => {
+    const status = services.get(params.serviceId);
+    if (!status) return { status: 404, body: { error: { code: "service_not_running" } } };
+    if (status !== "running") {
+      return { status: 409, body: { error: { code: "service_not_running" } } };
+    }
+    routes.set(params.hostname, params.serviceId);
+    return { body: { serviceId: params.serviceId, hostname: params.hostname, routed: true } };
+  });
+  agent.delete("/v1/services/:serviceId/hostnames/:hostname", ({ params }) => {
+    routes.delete(params.hostname);
+    return { body: { serviceId: params.serviceId, hostname: params.hostname, routed: false } };
+  });
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -129,9 +56,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -325,7 +250,7 @@ async function queryRows<T extends Record<string, unknown>>(
 
 describe("Custom Domain", () => {
   it("adds one Custom Domain per Service and rejects a second", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdowner") + "@example.test", uniqueName("cdowner"));
     const project = await createProject(owner.cookie, "Custom Domain");
     const service = await createService(owner.cookie, project.id, "Web App");
@@ -363,7 +288,7 @@ describe("Custom Domain", () => {
   });
 
   it("rejects a hostname another Service already uses", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(
       uniqueName("cdconflict") + "@example.test",
       uniqueName("cdconflict"),
@@ -396,7 +321,7 @@ describe("Custom Domain", () => {
   });
 
   it("lets members read the domain but never change it", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdroles") + "@example.test", uniqueName("cdroles"));
     const project = await createProject(owner.cookie, "Custom Domain Roles");
     const service = await createService(owner.cookie, project.id, "Role App");
@@ -427,12 +352,12 @@ describe("Custom Domain", () => {
   });
 
   it("verifies the TXT record, routes the hostname, and allows its certificate", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdverify") + "@example.test", uniqueName("cdverify"));
     const project = await createProject(owner.cookie, "Custom Domain Verify");
     const service = await createService(owner.cookie, project.id, "Verify App");
     const hostname = `verify.${uniqueName("example")}.com`;
-    agent.services.set(service.id, "running");
+    services.set(service.id, "running");
 
     const added = await customDomainRequest(owner.cookie, service.id, {
       method: "POST",
@@ -458,7 +383,7 @@ describe("Custom Domain", () => {
       expect(body.verifiedAt).not.toBeNull();
       expect(body.lastError).toBeNull();
 
-      expect(agent.routes.get(hostname)).toBe(service.id);
+      expect(routes.get(hostname)).toBe(service.id);
       expect((await askRequest(AGENT_TOKEN, hostname)).status).toBe(200);
       expect((await askRequest(AGENT_TOKEN, service.platformHostname)).status).toBe(200);
 
@@ -476,12 +401,12 @@ describe("Custom Domain", () => {
   });
 
   it("records a failed verification and leaves the Platform Subdomain serving", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdfail") + "@example.test", uniqueName("cdfail"));
     const project = await createProject(owner.cookie, "Custom Domain Failure");
     const service = await createService(owner.cookie, project.id, "Failure App");
     const hostname = `fail-${RUN_ID}.invalid`;
-    agent.services.set(service.id, "running");
+    services.set(service.id, "running");
 
     const added = await customDomainRequest(owner.cookie, service.id, {
       method: "POST",
@@ -513,7 +438,7 @@ describe("Custom Domain", () => {
       expect((await askRequest(AGENT_TOKEN, service.platformHostname)).status).toBe(200);
 
       // No Custom Domain route was programmed and nothing was deleted.
-      expect(agent.routes.has(hostname)).toBe(false);
+      expect(routes.has(hostname)).toBe(false);
       expect(agent.requests.some((request) => request.method === "DELETE")).toBe(false);
       expect((await askRequest(AGENT_TOKEN, hostname)).status).toBe(403);
 
@@ -531,12 +456,12 @@ describe("Custom Domain", () => {
   });
 
   it("deletes the domain, its route, and its certificate status", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cddelete") + "@example.test", uniqueName("cddelete"));
     const project = await createProject(owner.cookie, "Custom Domain Delete");
     const service = await createService(owner.cookie, project.id, "Delete App");
     const hostname = `delete.${uniqueName("example")}.com`;
-    agent.services.set(service.id, "running");
+    services.set(service.id, "running");
 
     const added = await customDomainRequest(owner.cookie, service.id, {
       method: "POST",
@@ -562,7 +487,7 @@ describe("Custom Domain", () => {
 
     const removed = await customDomainRequest(owner.cookie, service.id, { method: "DELETE" });
     expect(removed.status).toBe(200);
-    expect(agent.routes.has(hostname)).toBe(false);
+    expect(routes.has(hostname)).toBe(false);
     expect((await askRequest(AGENT_TOKEN, hostname)).status).toBe(403);
 
     const read = await customDomainRequest(owner.cookie, service.id);
@@ -580,7 +505,7 @@ describe("Custom Domain", () => {
   });
 
   it("only allows registered hostnames through the certificate ask endpoint", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdask") + "@example.test", uniqueName("cdask"));
     const project = await createProject(owner.cookie, "Custom Domain Ask");
     const service = await createService(owner.cookie, project.id, "Ask App");
@@ -602,7 +527,7 @@ describe("Custom Domain", () => {
   });
 
   it("never exposes another organization's Service", async () => {
-    agent.reset();
+    resetAgent();
     const owner = await signUp(uniqueName("cdorg") + "@example.test", uniqueName("cdorg"));
     const other = await signUp(uniqueName("cdother") + "@example.test", uniqueName("cdother"));
     const project = await createProject(owner.cookie, "Custom Domain Organization");

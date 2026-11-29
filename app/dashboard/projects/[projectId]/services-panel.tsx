@@ -22,8 +22,8 @@ import {
 } from "@/lib/services-client";
 import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { QUOTAS } from "@/lib/platform/quota-limits";
-import { getError, useResource } from "@/lib/resource";
-import { useToast } from "@/components/toast-context";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { ModalDialog } from "@/components/supabase-modal";
 
 import {
@@ -59,13 +59,13 @@ export function ServicesPanel({
   canManage: boolean;
   onChanged?: () => void;
 }) {
-  const { toast } = useToast();
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ServiceSummary | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
+  const busy = action.busy;
+  const actionError = action.error;
 
   const limit = QUOTAS.servicesPerProject;
 
@@ -80,48 +80,49 @@ export function ServicesPanel({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      const createdName = form.name.trim();
-      await createService(projectId, {
-        name: createdName,
-        repoUrl: form.repoUrl.trim(),
-        branch: form.branch.trim() || undefined,
-        dockerfilePath: form.dockerfilePath.trim() || undefined,
-        containerPort: form.containerPort.trim() ? Number(form.containerPort) : undefined,
-        healthPath: form.healthPath.trim() || undefined,
-      });
-      setForm(EMPTY_FORM);
-      setModalOpen(false);
-      toast.success("Service dibuat", `"${createdName}" sedang di-deploy.`);
-      await panel.refresh();
-      onChanged?.();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    const createdName = form.name.trim();
+    await action.run(
+      () =>
+        createService(projectId, {
+          name: createdName,
+          repoUrl: form.repoUrl.trim(),
+          branch: form.branch.trim() || undefined,
+          dockerfilePath: form.dockerfilePath.trim() || undefined,
+          containerPort: form.containerPort.trim() ? Number(form.containerPort) : undefined,
+          healthPath: form.healthPath.trim() || undefined,
+        }),
+      {
+        key: "create",
+        success: { title: "Service dibuat", description: `"${createdName}" sedang di-deploy.` },
+        refresh: async () => {
+          await panel.refresh();
+          onChanged?.();
+        },
+        onSuccess: () => {
+          setForm(EMPTY_FORM);
+          setModalOpen(false);
+        },
+      },
+    );
   }
 
   async function handleDelete(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!deleteTarget) return;
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteService(deleteTarget.id, deleteConfirm);
-      toast.success("Service dihapus", `"${deleteTarget.name}" sudah dihapus.`);
-      setDeleteTarget(null);
-      setDeleteConfirm("");
-      await panel.refresh();
-      onChanged?.();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    const target = deleteTarget;
+    await action.run(() => deleteService(target.id, deleteConfirm), {
+      key: `delete:${target.id}`,
+      success: { title: "Service dihapus", description: `"${target.name}" sudah dihapus.` },
+      refresh: async () => {
+        await panel.refresh();
+        onChanged?.();
+      },
+      onSuccess: () => {
+        setDeleteTarget(null);
+        setDeleteConfirm("");
+      },
+    });
   }
 
   return (
@@ -140,7 +141,7 @@ export function ServicesPanel({
             type="button"
             className="supabase-btn-green"
             onClick={() => {
-              setActionError("");
+              action.clearError();
               setModalOpen(true);
             }}
             disabled={atLimit || busy}

@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -18,116 +17,17 @@ let auth: Auth;
 
 type FakeServiceUsage = { cpuUsage: number; memoryUsageMb: number; volumeUsageMb: number };
 
-/**
- * A fake Node Agent that only answers the endpoints this test needs: the usage
- * report the Control Plane records, and the Database provisioning call.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string }>;
-  services: Map<string, FakeServiceUsage>;
-  databases: Map<string, number>;
-  reset(): void;
-};
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    services: new Map<string, FakeServiceUsage>(),
-    databases: new Map<string, number>(),
-    reset() {
-      agent.requests = [];
-      agent.services = new Map<string, FakeServiceUsage>();
-      agent.databases = new Map<string, number>();
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  await readBody(request);
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname });
-
-  if (request.method === "GET" && url.pathname === "/v1/usage") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        capturedAt: new Date().toISOString(),
-        services: [...agent.services.entries()].map(([serviceId, usage]) => ({
-          serviceId,
-          ...usage,
-        })),
-        databases: [...agent.databases.entries()].map(([databaseName, usageMb]) => ({
-          databaseName,
-          usageMb,
-        })),
-      }),
-    );
-    return;
-  }
-
-  const databaseMatch = /^\/v1\/databases\/([^/]+)$/.exec(url.pathname);
-  if (databaseMatch && request.method === "PUT") {
-    const databaseId = decodeURIComponent(databaseMatch[1]);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        databaseId,
-        status: "running",
-        healthy: true,
-        usageMb: 0,
-        overQuota: false,
-      }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/health") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** The per-Service and per-Database usage the fake reports back. */
+const services = new Map<string, FakeServiceUsage>();
+const databases = new Map<string, number>();
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  services.clear();
+  databases.clear();
+}
 
 beforeAll(async () => {
   process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
@@ -136,7 +36,27 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.get("/v1/usage", () => ({
+    body: {
+      capturedAt: new Date().toISOString(),
+      services: [...services.entries()].map(([serviceId, usage]) => ({ serviceId, ...usage })),
+      databases: [...databases.entries()].map(([databaseName, usageMb]) => ({
+        databaseName,
+        usageMb,
+      })),
+    },
+  }));
+  agent.put("/v1/databases/:databaseId", ({ params }) => ({
+    body: {
+      databaseId: params.databaseId,
+      status: "running",
+      healthy: true,
+      usageMb: 0,
+      overQuota: false,
+    },
+  }));
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -144,9 +64,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -364,7 +282,7 @@ async function queryRows<T extends Record<string, unknown>>(
 
 describe("Organization usage and Quota", () => {
   it("reports counts, limits, and the usage measured by the node", async () => {
-    agent.reset();
+    resetAgent();
 
     const owner = await signUp(uniqueName("useowner") + "@example.test", uniqueName("useowner"));
     const project = await createProject(owner.cookie, "Usage Project");
@@ -376,11 +294,11 @@ describe("Organization usage and Quota", () => {
       (await databaseResponse.json()) as { data: { id: string; databaseName: string } }
     ).data;
 
-    agent.services.set(first.id, { cpuUsage: 0.25, memoryUsageMb: 128, volumeUsageMb: 40 });
-    agent.services.set(second.id, { cpuUsage: 0.5, memoryUsageMb: 256, volumeUsageMb: 60 });
+    services.set(first.id, { cpuUsage: 0.25, memoryUsageMb: 128, volumeUsageMb: 40 });
+    services.set(second.id, { cpuUsage: 0.5, memoryUsageMb: 256, volumeUsageMb: 60 });
     // A Database is a schema inside a shared server, so the Agent reports usage
     // under the schema name it created rather than the Database id.
-    agent.databases.set(database.databaseName, 200);
+    databases.set(database.databaseName, 200);
 
     const usage = await usageBody(owner.cookie);
 
@@ -456,13 +374,13 @@ describe("Organization usage and Quota", () => {
   });
 
   it("stores one snapshot batch per refresh and shows the newest measurement", async () => {
-    agent.reset();
+    resetAgent();
 
     const owner = await signUp(uniqueName("usesnap") + "@example.test", uniqueName("usesnap"));
     const project = await createProject(owner.cookie, "Snapshot Project");
     const service = await createService(owner.cookie, project.id, "Snapshot App");
 
-    agent.services.set(service.id, { cpuUsage: 0.1, memoryUsageMb: 64, volumeUsageMb: 10 });
+    services.set(service.id, { cpuUsage: 0.1, memoryUsageMb: 64, volumeUsageMb: 10 });
 
     const first = await usageBody(owner.cookie);
     expect(first.totals).toEqual({ cpu: 0.1, memoryMb: 64, volumeMb: 10, databaseMb: 0 });
@@ -488,7 +406,7 @@ describe("Organization usage and Quota", () => {
     expect(rows[0].capturedAt.toISOString()).toBe(first.capturedAt);
 
     // The next measurement replaces what the dashboard shows; history stays.
-    agent.services.set(service.id, { cpuUsage: 0.4, memoryUsageMb: 200, volumeUsageMb: 30 });
+    services.set(service.id, { cpuUsage: 0.4, memoryUsageMb: 200, volumeUsageMb: 30 });
 
     const second = await usageBody(owner.cookie);
     expect(second.totals).toEqual({ cpu: 0.4, memoryMb: 200, volumeMb: 30, databaseMb: 0 });
@@ -504,7 +422,7 @@ describe("Organization usage and Quota", () => {
   });
 
   it("lets a member read the Organization Quota", async () => {
-    agent.reset();
+    resetAgent();
 
     const owner = await signUp(uniqueName("usemember") + "@example.test", uniqueName("usemember"));
     const project = await createProject(owner.cookie, "Member Usage");

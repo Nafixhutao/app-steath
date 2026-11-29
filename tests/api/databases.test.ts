@@ -1,7 +1,7 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { isIP, type AddressInfo } from "node:net";
+import { isIP } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -31,56 +31,11 @@ type FakeProxy = {
   allowlist: string[];
 };
 
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  databases: Map<string, FakeDatabase>;
-  proxies: Map<string, FakeProxy>;
-  nextProxyPort: number;
-  logLines: string[];
-  reset(): void;
-};
+const LOG_LINES = ["Cloning into 'src'...", "Successfully built image"];
 
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    databases: new Map<string, FakeDatabase>(),
-    proxies: new Map<string, FakeProxy>(),
-    nextProxyPort: 20000,
-    logLines: ["Cloning into 'src'...", "Successfully built image"],
-    reset() {
-      agent.requests = [];
-      agent.databases = new Map<string, FakeDatabase>();
-      agent.proxies = new Map<string, FakeProxy>();
-      agent.nextProxyPort = 20000;
-      agent.logLines = ["Cloning into 'src'...", "Successfully built image"];
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
+/** The Database and proxy state the fake Agent reports back. */
+const databases = new Map<string, FakeDatabase>();
+const proxies = new Map<string, FakeProxy>();
 
 function databaseState(databaseId: string, database: FakeDatabase) {
   return {
@@ -121,194 +76,13 @@ function canonicalizeAllowlist(values: string[]): string[] {
   return [...normalized].sort();
 }
 
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  if (request.method === "POST" && url.pathname === "/v1/builds") {
-    const buildId = String(body?.buildId);
-    response.writeHead(202, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({ buildId, status: "running", startedAt: new Date().toISOString() }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+$/.test(url.pathname)) {
-    const buildId = decodeURIComponent(url.pathname.split("/").pop() as string);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        buildId,
-        status: "succeeded",
-        imageRef: `stealth/service-test:${buildId}`,
-        commitSha: "a".repeat(40),
-        finishedAt: new Date().toISOString(),
-      }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+\/logs$/.test(url.pathname)) {
-    response.writeHead(200, { "content-type": "application/x-ndjson" });
-    for (const [index, message] of agent.logLines.entries()) {
-      response.write(
-        `${JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() })}\n`,
-      );
-    }
-    response.end();
-    return;
-  }
-
-  if (request.method === "POST" && url.pathname === "/v1/deployments") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        deploymentId: String(body?.deploymentId ?? ""),
-        serviceId: String(body?.serviceId ?? ""),
-        status: "running",
-      }),
-    );
-    return;
-  }
-
-  // Database endpoints: the agent owns the container and reports its health.
-  const proxyMatch = /^\/v1\/databases\/([^/]+)\/proxy$/.exec(url.pathname);
-  if (proxyMatch) {
-    const databaseId = decodeURIComponent(proxyMatch[1]);
-    const database = agent.databases.get(databaseId);
-    if (!database) {
-      response.writeHead(404, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "database_not_found" }));
-      return;
-    }
-
-    // A shared server listens on one port for every tenant, so the Agent refuses
-    // to publish a listener at all. It tears down a leftover from the previous
-    // per-Database model first, which is what the fake mirrors.
-    if (request.method === "PUT") {
-      const requested = Array.isArray(body?.allowlist)
-        ? (body.allowlist as unknown[]).map((entry) => String(entry))
-        : [];
-      if (canonicalizeAllowlist(requested).length === 0) {
-        response.writeHead(400, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: "invalid_database_proxy_request" }));
-        return;
-      }
-
-      agent.proxies.delete(databaseId);
-      response.writeHead(409, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "database_proxy_disabled" }));
-      return;
-    }
-
-    if (request.method === "GET") {
-      const proxy = agent.proxies.get(databaseId);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify(
-          proxy
-            ? { databaseId, enabled: true, port: proxy.port, allowlist: proxy.allowlist }
-            : { databaseId, enabled: false, allowlist: [] },
-        ),
-      );
-      return;
-    }
-
-    if (request.method === "DELETE") {
-      const removed = agent.proxies.delete(databaseId);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ databaseId, removed }));
-      return;
-    }
-  }
-
-  const rotateMatch = /^\/v1\/databases\/([^/]+)\/rotate$/.exec(url.pathname);
-  if (rotateMatch && request.method === "POST") {
-    const databaseId = decodeURIComponent(rotateMatch[1]);
-    const database = agent.databases.get(databaseId);
-    if (!database) {
-      response.writeHead(404, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "database_not_found" }));
-      return;
-    }
-    database.password = String(body?.password ?? "");
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify(databaseState(databaseId, database)));
-    return;
-  }
-
-  const databaseMatch = /^\/v1\/databases\/([^/]+)$/.exec(url.pathname);
-  if (databaseMatch) {
-    const databaseId = decodeURIComponent(databaseMatch[1]);
-
-    if (request.method === "PUT") {
-      agent.databases.set(databaseId, {
-        status: "running",
-        healthy: true,
-        usageMb: 0,
-        overQuota: false,
-        password: String(body?.password ?? ""),
-        engine: body?.engine === "mysql" ? "mysql" : "postgres",
-        phpMyAdminHostname: body?.phpMyAdminHostname ? String(body.phpMyAdminHostname) : null,
-      });
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(databaseState(databaseId, agent.databases.get(databaseId)!)));
-      return;
-    }
-
-    const database = agent.databases.get(databaseId);
-    if (request.method === "GET") {
-      if (!database) {
-        response.writeHead(404, { "content-type": "application/json" });
-        response.end(JSON.stringify({ error: "database_not_found" }));
-        return;
-      }
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(databaseState(databaseId, database)));
-      return;
-    }
-
-    if (request.method === "DELETE") {
-      const removed = agent.databases.delete(databaseId);
-      agent.proxies.delete(databaseId);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ databaseId, removed }));
-      return;
-    }
-  }
-
-  if (request.method === "DELETE" && /^\/v1\/services\/[^/]+$/.test(url.pathname)) {
-    const serviceId = decodeURIComponent(url.pathname.split("/").pop() as string);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ serviceId, status: "absent" }));
-    return;
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/health") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
-
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  databases.clear();
+  proxies.clear();
+}
 
 beforeAll(async () => {
   // A fixed 32-byte key so the encryption under test is deterministic.
@@ -318,7 +92,105 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/builds", ({ body }) => ({
+    status: 202,
+    body: {
+      buildId: String(body?.buildId),
+      status: "running",
+      startedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId", ({ params }) => ({
+    body: {
+      buildId: params.buildId,
+      status: "succeeded",
+      imageRef: `stealth/service-test:${params.buildId}`,
+      commitSha: "a".repeat(40),
+      finishedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId/logs", () => ({
+    contentType: "application/x-ndjson",
+    text: LOG_LINES.map((message, index) =>
+      JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() }),
+    ).join("\n"),
+  }));
+  agent.post("/v1/deployments", ({ body }) => ({
+    body: {
+      deploymentId: String(body?.deploymentId ?? ""),
+      serviceId: String(body?.serviceId ?? ""),
+      status: "running",
+    },
+  }));
+  agent.put("/v1/databases/:databaseId/proxy", ({ params, body }) => {
+    if (!databases.has(params.databaseId)) {
+      return { status: 404, body: { error: "database_not_found" } };
+    }
+    const requested = Array.isArray(body?.allowlist)
+      ? (body.allowlist as unknown[]).map((entry) => String(entry))
+      : [];
+    if (canonicalizeAllowlist(requested).length === 0) {
+      return { status: 400, body: { error: "invalid_database_proxy_request" } };
+    }
+    proxies.delete(params.databaseId);
+    return { status: 409, body: { error: "database_proxy_disabled" } };
+  });
+  agent.get("/v1/databases/:databaseId/proxy", ({ params }) => {
+    if (!databases.has(params.databaseId)) {
+      return { status: 404, body: { error: "database_not_found" } };
+    }
+    const proxy = proxies.get(params.databaseId);
+    return {
+      body: proxy
+        ? {
+            databaseId: params.databaseId,
+            enabled: true,
+            port: proxy.port,
+            allowlist: proxy.allowlist,
+          }
+        : { databaseId: params.databaseId, enabled: false, allowlist: [] },
+    };
+  });
+  agent.delete("/v1/databases/:databaseId/proxy", ({ params }) => {
+    if (!databases.has(params.databaseId)) {
+      return { status: 404, body: { error: "database_not_found" } };
+    }
+    return { body: { databaseId: params.databaseId, removed: proxies.delete(params.databaseId) } };
+  });
+  agent.post("/v1/databases/:databaseId/rotate", ({ params, body }) => {
+    const database = databases.get(params.databaseId);
+    if (!database) return { status: 404, body: { error: "database_not_found" } };
+    database.password = String(body?.password ?? "");
+    return { body: databaseState(params.databaseId, database) };
+  });
+  agent.put("/v1/databases/:databaseId", ({ params, body }) => {
+    const database: FakeDatabase = {
+      status: "running",
+      healthy: true,
+      usageMb: 0,
+      overQuota: false,
+      password: String(body?.password ?? ""),
+      engine: body?.engine === "mysql" ? "mysql" : "postgres",
+      phpMyAdminHostname: body?.phpMyAdminHostname ? String(body.phpMyAdminHostname) : null,
+    };
+    databases.set(params.databaseId, database);
+    return { body: databaseState(params.databaseId, database) };
+  });
+  agent.get("/v1/databases/:databaseId", ({ params }) => {
+    const database = databases.get(params.databaseId);
+    if (!database) return { status: 404, body: { error: "database_not_found" } };
+    return { body: databaseState(params.databaseId, database) };
+  });
+  agent.delete("/v1/databases/:databaseId", ({ params }) => {
+    const removed = databases.delete(params.databaseId);
+    proxies.delete(params.databaseId);
+    return { body: { databaseId: params.databaseId, removed } };
+  });
+  agent.delete("/v1/services/:serviceId", ({ params }) => ({
+    body: { serviceId: params.serviceId, status: "absent" },
+  }));
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -331,9 +203,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -660,7 +530,7 @@ describe("Databases", () => {
     expect(rows[0].encryptedPassword).toMatch(/^v1\./);
     const plaintext = new URL(database.connectionString as string).password;
     expect(rows[0].encryptedPassword).not.toContain(plaintext);
-    expect(agent.databases.get(database.id)?.password).toBe(plaintext);
+    expect(databases.get(database.id)?.password).toBe(plaintext);
 
     // A second Database in the same Project is a Quota error.
     const duplicate = await databaseRequest(owner.cookie, project.id, { method: "POST" });
@@ -851,7 +721,7 @@ describe("Databases", () => {
 
     expect(rotated.connectionString).not.toBe(created.connectionString);
     const newPassword = new URL(rotated.connectionString as string).password;
-    expect(agent.databases.get(created.id)?.password).toBe(newPassword);
+    expect(databases.get(created.id)?.password).toBe(newPassword);
 
     const rows = await queryRows<{ encryptedPassword: string }>(
       'SELECT "encryptedPassword" FROM "database" WHERE "id" = $1',
@@ -897,7 +767,7 @@ describe("Databases", () => {
         (entry) => entry.method === "DELETE" && entry.path === `/v1/databases/${created.id}`,
       ),
     ).toBe(true);
-    expect(agent.databases.has(created.id)).toBe(false);
+    expect(databases.has(created.id)).toBe(false);
     expect(
       await queryRows('SELECT "id" FROM "database" WHERE "projectId" = $1', [project.id]),
     ).toHaveLength(0);
@@ -916,7 +786,7 @@ describe("Databases", () => {
   });
 
   it("injects DATABASE_URL into every Service, reserves the key, and drops it after delete", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("dbinject") + "@example.test", uniqueName("dbinject"));
@@ -934,7 +804,7 @@ describe("Databases", () => {
     const created = ((await createdResponse.json()) as { data: DatabaseBody }).data;
     expect((await getService(owner.organizationId, service.id)).needsRedeploy).toBe(true);
 
-    agent.requests = [];
+    agent.reset();
     const second = await triggerDeployment(owner.cookie, service.id);
     expect(await runJobFor(second.id)).toMatchObject({ status: "running" });
 
@@ -967,7 +837,7 @@ describe("Databases", () => {
     expect(removed.status).toBe(200);
     expect((await getService(owner.organizationId, service.id)).needsRedeploy).toBe(true);
 
-    agent.requests = [];
+    agent.reset();
     const third = await triggerDeployment(owner.cookie, service.id);
     expect(await runJobFor(third.id)).toMatchObject({ status: "running" });
     const thirdBody = deploymentStart(agent)?.body as {
@@ -985,7 +855,7 @@ describe("Databases", () => {
     const createdResponse = await databaseRequest(owner.cookie, project.id, { method: "POST" });
     const created = ((await createdResponse.json()) as { data: DatabaseBody }).data;
 
-    const state = agent.databases.get(created.id)!;
+    const state = databases.get(created.id)!;
     state.usageMb = 900;
     state.healthy = false;
     state.status = "stopped";
@@ -1040,7 +910,7 @@ describe("Databases", () => {
     expect(refused.status).toBe(409);
     const refusal = (await refused.json()) as FailureBody;
     expect(refusal.error.code).toBe("database_proxy_unsupported");
-    expect(agent.proxies.has(created.id)).toBe(false);
+    expect(proxies.has(created.id)).toBe(false);
 
     // The Database read still reports no endpoint.
     const readResponse = await databaseRequest(owner.cookie, project.id);

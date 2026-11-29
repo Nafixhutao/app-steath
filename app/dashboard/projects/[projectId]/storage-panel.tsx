@@ -24,6 +24,7 @@ import {
 } from "@/lib/storage-client";
 import { QUOTAS } from "@/lib/platform/quota-limits";
 import { getError, useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { BUCKET_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
@@ -386,12 +387,13 @@ const EMPTY_FORM = {
 
 export function StoragePanel({ projectId, canManage }: { projectId: string; canManage: boolean }) {
   const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const busy = action.busy;
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<StorageBucketSummary | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
-  const [actionError, setActionError] = useState("");
+  const actionError = action.error;
 
   const panel = useResource(
     useCallback(async () => getProjectStorage(projectId), [projectId]),
@@ -411,46 +413,47 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
     event.preventDefault();
     if (!nameValid || duplicateName) return;
 
-    setBusy(true);
-    setActionError("");
-    try {
-      const created = await createProjectStorageBucket(projectId, {
-        name: form.name.trim(),
-        public: form.public,
-        quotaMb: Number(form.quotaMb),
-      });
-      setForm(EMPTY_FORM);
-      setModalOpen(false);
-      toast.success("Bucket dibuat", `"${created.name}" sedang disiapkan.`);
-      await panel.refresh();
-    } catch (cause) {
-      const message = getError(cause);
-      setActionError(message);
-      toast.error("Gagal membuat Bucket", message);
-    } finally {
-      setBusy(false);
-    }
+    await action.run(
+      () =>
+        createProjectStorageBucket(projectId, {
+          name: form.name.trim(),
+          public: form.public,
+          quotaMb: Number(form.quotaMb),
+        }),
+      {
+        key: "create",
+        success: (created) => ({
+          title: "Bucket dibuat",
+          description: `"${created.name}" sedang disiapkan.`,
+        }),
+        onError: (message) => toast.error("Gagal membuat Bucket", message),
+        refresh: panel.refresh,
+        onSuccess: () => {
+          setForm(EMPTY_FORM);
+          setModalOpen(false);
+        },
+      },
+    );
   }
 
   async function handleDelete(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!deleteTarget) return;
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteProjectStorageBucket(projectId, deleteTarget.id, deleteConfirm);
-      toast.success("Bucket dihapus", `"${deleteTarget.name}" beserta seluruh objeknya dihapus.`);
-      setDeleteTarget(null);
-      setDeleteConfirm("");
-      await panel.refresh();
-    } catch (cause) {
-      const message = getError(cause);
-      setActionError(message);
-      toast.error("Gagal menghapus Bucket", message);
-    } finally {
-      setBusy(false);
-    }
+    const target = deleteTarget;
+    await action.run(() => deleteProjectStorageBucket(projectId, target.id, deleteConfirm), {
+      key: `delete:${target.id}`,
+      success: {
+        title: "Bucket dihapus",
+        description: `"${target.name}" beserta seluruh objeknya dihapus.`,
+      },
+      onError: (message) => toast.error("Gagal menghapus Bucket", message),
+      refresh: panel.refresh,
+      onSuccess: () => {
+        setDeleteTarget(null);
+        setDeleteConfirm("");
+      },
+    });
   }
 
   if (panel.loading) {
@@ -492,7 +495,7 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
             type="button"
             className="supabase-btn-green"
             onClick={() => {
-              setActionError("");
+              action.clearError();
               setForm(EMPTY_FORM);
               setModalOpen(true);
             }}
@@ -535,7 +538,7 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
               type="button"
               className="supabase-btn-green"
               onClick={() => {
-                setActionError("");
+                action.clearError();
                 setModalOpen(true);
               }}
               disabled={atLimit}
@@ -554,7 +557,7 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
               canManage={canManage}
               busy={busy}
               onDelete={(target) => {
-                setActionError("");
+                action.clearError();
                 setDeleteTarget(target);
                 setDeleteConfirm("");
               }}

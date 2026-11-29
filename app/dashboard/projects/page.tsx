@@ -18,9 +18,9 @@ import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
 import { capabilities } from "@/lib/capabilities";
 import { createProject, listProjects, type ProjectSummary } from "@/lib/projects-client";
 import { QUOTAS } from "@/lib/platform/quota-limits";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { MAX_SLUG_LENGTH, slugify } from "@/lib/slug";
-import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
 
 import {
@@ -48,7 +48,6 @@ export const projectsListTableClass = [
 ].join(" ");
 
 export default function ProjectsPage() {
-  const { toast } = useToast();
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
@@ -63,8 +62,9 @@ export default function ProjectsPage() {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState("");
+  const action = useAction();
+  const busy = action.busy;
+  const formError = action.error;
 
   const projects = useResource(() => listProjects(), [organizationId], {
     enabled: Boolean(organizationId),
@@ -89,22 +89,17 @@ export default function ProjectsPage() {
 
   async function handleCreateProject(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setFormError("");
-    try {
-      const createdName = name.trim();
-      await createProject({ name: createdName, slug: slug.trim() || undefined });
-      setName("");
-      setSlug("");
-      setSlugEdited(false);
-      setModalOpen(false);
-      toast.success("Project dibuat", `"${createdName}" siap dipakai.`);
-      await projects.refresh();
-    } catch (cause) {
-      setFormError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    const createdName = name.trim();
+    await action.run(() => createProject({ name: createdName, slug: slug.trim() || undefined }), {
+      refresh: projects.refresh,
+      success: { title: "Project dibuat", description: `"${createdName}" siap dipakai.` },
+      onSuccess: () => {
+        setName("");
+        setSlug("");
+        setSlugEdited(false);
+        setModalOpen(false);
+      },
+    });
   }
 
   const usageRows = [
@@ -219,7 +214,7 @@ export default function ProjectsPage() {
             type="button"
             className={createProjectCtaClass}
             onClick={() => {
-              setFormError("");
+              action.clearError();
               setModalOpen(true);
             }}
             disabled={!canManage || atLimit}

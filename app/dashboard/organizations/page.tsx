@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, X, Loader2 } from "lucide-react";
 import { authClient, useListOrganizations } from "@/lib/auth-client";
-import { useToast } from "@/components/toast-context";
 import { useGsapEntrance } from "@/lib/animation/use-gsap-entrance";
 import { ModalDialog } from "@/components/supabase-modal";
+import { useAction } from "@/components/use-action";
 
 import {
   modalCloseClass,
@@ -31,15 +31,16 @@ function OrgHexIcon() {
 
 export default function OrganizationsPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const { data: organizations, isPending } = useListOrganizations();
+  const action = useAction();
 
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [orgName, setOrgName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  // Switching keys by Organization id; creating uses its own key.
+  const switchingId = action.pending === "create" ? null : action.pending;
+  const busy = action.pending === "create";
+  const error = action.error;
 
   const orgList = useMemo(() => organizations ?? [], [organizations]);
 
@@ -55,20 +56,15 @@ export default function OrganizationsPage() {
   ]);
 
   async function handleSelectOrg(orgId: string) {
-    setSwitchingId(orgId);
-    setError("");
-    try {
-      const result = await authClient.organization.setActive({ organizationId: orgId });
-      if (result.error) {
-        setError(result.error.message ?? "Gagal mengganti Organization. Coba lagi.");
-        setSwitchingId(null);
-        return;
-      }
-      router.push("/dashboard/projects");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Gagal mengganti Organization. Coba lagi.");
-      setSwitchingId(null);
-    }
+    await action.run(
+      async () => {
+        const result = await authClient.organization.setActive({ organizationId: orgId });
+        if (result.error) {
+          throw new Error(result.error.message ?? "Gagal mengganti Organization. Coba lagi.");
+        }
+      },
+      { key: orgId, onSuccess: () => router.push("/dashboard/projects") },
+    );
   }
 
   async function handleCreateOrg(e: React.FormEvent) {
@@ -82,34 +78,31 @@ export default function OrganizationsPage() {
       .replace(/^-|-$/g, "");
 
     if (!trimmed || !slug) {
-      setError("Masukkan nama Organization yang valid.");
+      action.setError("Masukkan nama Organization yang valid.");
       return;
     }
 
-    setBusy(true);
-    setError("");
-
-    try {
-      const result = await authClient.organization.create({
-        name: trimmed,
-        slug: `${slug}-${crypto.randomUUID().slice(0, 8)}`,
-      });
-
-      if (result.error) {
-        setError(result.error.message || "Gagal membuat Organization. Coba lagi.");
-        setBusy(false);
-        return;
-      }
-
-      setModalOpen(false);
-      setOrgName("");
-      toast.success("Organization dibuat", `"${trimmed}" siap dipakai.`);
-      // Navigate to projects
-      router.push("/dashboard/projects");
-    } catch {
-      setError("Gagal membuat Organization. Coba lagi.");
-      setBusy(false);
-    }
+    await action.run(
+      async () => {
+        const result = await authClient.organization.create({
+          name: trimmed,
+          slug: `${slug}-${crypto.randomUUID().slice(0, 8)}`,
+        });
+        if (result.error) {
+          throw new Error(result.error.message || "Gagal membuat Organization. Coba lagi.");
+        }
+      },
+      {
+        key: "create",
+        success: { title: "Organization dibuat", description: `"${trimmed}" siap dipakai.` },
+        onSuccess: () => {
+          setModalOpen(false);
+          setOrgName("");
+          // Navigate to projects
+          router.push("/dashboard/projects");
+        },
+      },
+    );
   }
 
   return (
@@ -148,7 +141,7 @@ export default function OrganizationsPage() {
             type="button"
             className="supabase-btn-green"
             onClick={() => {
-              setError("");
+              action.clearError();
               setModalOpen(true);
             }}
           >

@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -16,205 +15,21 @@ type Auth = (typeof import("@/lib/auth"))["auth"];
 
 let auth: Auth;
 
-/**
- * A fake Node Agent. It speaks the same contract as the Go agent but records the
- * requests instead of building, so the Control Plane state machine can be tested
- * without Docker. Each test chooses whether the Build succeeds or fails.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  failBuild: boolean;
-  /** Build ids whose Build the fake reports as cancelled. */
-  cancelledBuilds: Set<string>;
-  /** Set when a cancel request reaches the agent. */
-  cancels: Array<{ deploymentId: string; body?: unknown }>;
-  logLines: string[];
-  buildStarted: Promise<void>;
-  reset(): void;
-};
+const LOG_LINES = ["Cloning into 'src'...", "Step 1/3 : FROM busybox", "Successfully built image"];
 
-async function startFakeAgent(): Promise<FakeAgent> {
-  let signalStarted: () => void = () => undefined;
-  let buildStarted = new Promise<void>((resolve) => {
-    signalStarted = resolve;
-  });
-
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    failBuild: false,
-    cancelledBuilds: new Set<string>(),
-    cancels: [],
-    logLines: ["Cloning into 'src'...", "Step 1/3 : FROM busybox", "Successfully built image"],
-    buildStarted,
-    reset() {
-      agent.requests = [];
-      agent.failBuild = false;
-      agent.cancelledBuilds = new Set<string>();
-      agent.cancels = [];
-      agent.logLines = ["Cloning into 'src'...", "Successfully built image"];
-      buildStarted = new Promise<void>((resolve) => {
-        signalStarted = resolve;
-      });
-      agent.buildStarted = buildStarted;
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response, () => signalStarted());
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-  onBuildStarted: () => void,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  // POST /v1/builds
-  if (request.method === "POST" && url.pathname === "/v1/builds") {
-    const buildId = String(body?.buildId);
-    onBuildStarted();
-
-    response.writeHead(202, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        buildId,
-        status: "running",
-        startedAt: new Date().toISOString(),
-      }),
-    );
-    return;
-  }
-
-  // GET /v1/builds/{id}
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+$/.test(url.pathname)) {
-    const buildId = decodeURIComponent(url.pathname.split("/").pop() as string);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify(
-        agent.cancelledBuilds.has(buildId)
-          ? {
-              buildId,
-              status: "cancelled",
-              finishedAt: new Date().toISOString(),
-            }
-          : agent.failBuild
-            ? {
-                buildId,
-                status: "failed",
-                error: "Build failed: process did not complete successfully",
-                finishedAt: new Date().toISOString(),
-              }
-            : {
-                buildId,
-                status: "succeeded",
-                imageRef: `stealth/service-test:${buildId}`,
-                commitSha: "a".repeat(40),
-                finishedAt: new Date().toISOString(),
-              },
-      ),
-    );
-    return;
-  }
-
-  // GET /v1/builds/{id}/logs
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+\/logs$/.test(url.pathname)) {
-    response.writeHead(200, { "content-type": "application/x-ndjson" });
-
-    const lines = agent.failBuild
-      ? [...agent.logLines, "error: failed to solve: process did not complete successfully"]
-      : agent.logLines;
-
-    for (const [index, message] of lines.entries()) {
-      response.write(
-        `${JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() })}\n`,
-      );
-    }
-    response.end();
-    return;
-  }
-
-  // POST /v1/deployments/{id}/cancel
-  if (request.method === "POST" && /^\/v1\/deployments\/[^/]+\/cancel$/.test(url.pathname)) {
-    const deploymentId = decodeURIComponent(url.pathname.split("/")[3] as string);
-    agent.cancels.push({ deploymentId, body });
-    agent.cancelledBuilds.add(deploymentId);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        deploymentId,
-        serviceId: String(body?.serviceId ?? ""),
-        buildCancelled: true,
-        containersRemoved: 1,
-        imageRemoved: true,
-      }),
-    );
-    return;
-  }
-
-  // POST /v1/deployments
-  if (request.method === "POST" && url.pathname === "/v1/deployments") {
-    const deploymentId = String(body?.deploymentId);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        deploymentId,
-        serviceId: String(body?.serviceId ?? ""),
-        status: "running",
-        containerId: `container-${deploymentId}`,
-        hostname: String(body?.hostname ?? ""),
-      }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/health") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+/** Each test chooses whether the Build succeeds, fails, or is cancelled. */
+let failBuild = false;
+const cancelledBuilds = new Set<string>();
+const cancels: Array<{ deploymentId: string; body?: unknown }> = [];
 
 let agent: FakeAgent;
+
+function resetAgent(): void {
+  agent.reset();
+  failBuild = false;
+  cancelledBuilds.clear();
+  cancels.length = 0;
+}
 
 beforeAll(async () => {
   await prepareTestDatabase();
@@ -222,7 +37,72 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = AGENT_TOKEN;
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/builds", ({ body }) => ({
+    status: 202,
+    body: {
+      buildId: String(body?.buildId),
+      status: "running",
+      startedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId", ({ params }) => ({
+    body: cancelledBuilds.has(params.buildId)
+      ? { buildId: params.buildId, status: "cancelled", finishedAt: new Date().toISOString() }
+      : failBuild
+        ? {
+            buildId: params.buildId,
+            status: "failed",
+            error: "Build failed: process did not complete successfully",
+            finishedAt: new Date().toISOString(),
+          }
+        : {
+            buildId: params.buildId,
+            status: "succeeded",
+            imageRef: `stealth/service-test:${params.buildId}`,
+            commitSha: "a".repeat(40),
+            finishedAt: new Date().toISOString(),
+          },
+  }));
+  agent.get("/v1/builds/:buildId/logs", () => {
+    const lines = failBuild
+      ? [...LOG_LINES, "error: failed to solve: process did not complete successfully"]
+      : LOG_LINES;
+    return {
+      contentType: "application/x-ndjson",
+      text: lines
+        .map((message, index) =>
+          JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() }),
+        )
+        .join("\n"),
+    };
+  });
+  agent.post("/v1/deployments/:deploymentId/cancel", ({ params, body }) => {
+    cancels.push({ deploymentId: params.deploymentId, body });
+    cancelledBuilds.add(params.deploymentId);
+    return {
+      body: {
+        deploymentId: params.deploymentId,
+        serviceId: String(body?.serviceId ?? ""),
+        buildCancelled: true,
+        containersRemoved: 1,
+        imageRemoved: true,
+      },
+    };
+  });
+  agent.post("/v1/deployments", ({ body }) => {
+    const deploymentId = String(body?.deploymentId);
+    return {
+      body: {
+        deploymentId,
+        serviceId: String(body?.serviceId ?? ""),
+        status: "running",
+        containerId: `container-${deploymentId}`,
+        hostname: String(body?.hostname ?? ""),
+      },
+    };
+  });
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -230,9 +110,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
@@ -533,7 +411,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("moves a Deployment from queued to deploying when the Build succeeds", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("buildok") + "@example.test", uniqueName("buildok"));
@@ -601,8 +479,8 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("marks a Deployment failed when the Build fails and keeps the Service usable", async () => {
-    agent.reset();
-    agent.failBuild = true;
+    resetAgent();
+    failBuild = true;
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("buildfail") + "@example.test", uniqueName("buildfail"));
@@ -644,7 +522,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("rejects a second Deployment while one is in flight", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("busy") + "@example.test", uniqueName("busy"));
@@ -664,7 +542,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("lets members trigger Deployments but not create Services", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("memowner") + "@example.test", uniqueName("memowner"));
@@ -680,7 +558,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("isolates Deployments between Organizations", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const first = await signUp(uniqueName("depa") + "@example.test", uniqueName("depa"));
@@ -707,7 +585,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("records an AuditEvent for the trigger and requires authentication", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depaudit") + "@example.test", uniqueName("depaudit"));
@@ -741,7 +619,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("lists Deployments for a Service newest first", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("deplist") + "@example.test", uniqueName("deplist"));
@@ -760,7 +638,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("shows the full Deployment history with timings and durations", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depdur") + "@example.test", uniqueName("depdur"));
@@ -796,7 +674,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("redeploys the same commit as a new Deployment", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("deprede") + "@example.test", uniqueName("deprede"));
@@ -838,7 +716,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("rolls back to a stored image without building", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("deproll") + "@example.test", uniqueName("deproll"));
@@ -899,7 +777,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("refuses a rollback to a Deployment that never produced an image", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depnoimg") + "@example.test", uniqueName("depnoimg"));
@@ -918,7 +796,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("cancels a queued Deployment and leaves nothing to build", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depcancel") + "@example.test", uniqueName("depcancel"));
@@ -947,8 +825,8 @@ describe("Deployment Build pipeline", () => {
     expect(body.data.aborted).toMatchObject({ buildCancelled: true, imageRemoved: true });
 
     // The agent was told to abort the right Deployment for the right Service.
-    expect(agent.cancels).toHaveLength(1);
-    expect(agent.cancels[0]).toMatchObject({
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]).toMatchObject({
       deploymentId: deployment.id,
       body: { serviceId: service.id },
     });
@@ -974,7 +852,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("marks the Deployment failed when its Build Job runs out of attempts", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(
@@ -1014,7 +892,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("requeues the Job a dead worker was holding so its Deployment is not stuck", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depstale") + "@example.test", uniqueName("depstale"));
@@ -1051,7 +929,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("closes out a Job that used its last attempt before the worker died", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(
@@ -1092,7 +970,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("cancels a queued Deployment even when the Node Agent cannot be reached", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("depdown") + "@example.test", uniqueName("depdown"));
@@ -1127,7 +1005,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("keeps a running Service serving when a later Deployment is cancelled", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(
@@ -1160,7 +1038,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("rejects a cancel for a Deployment that already finished", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(
@@ -1180,7 +1058,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("limits redeploy and cancel to owners and admins", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(uniqueName("deprole") + "@example.test", uniqueName("deprole"));
@@ -1202,7 +1080,7 @@ describe("Deployment Build pipeline", () => {
   });
 
   it("records an AuditEvent when a Deployment is cancelled", async () => {
-    agent.reset();
+    resetAgent();
     await sendHeartbeat();
 
     const owner = await signUp(

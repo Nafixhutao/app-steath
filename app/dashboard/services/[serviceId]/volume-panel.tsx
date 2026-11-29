@@ -7,7 +7,8 @@ import {
   getServiceVolume,
   type VolumeSummary,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { SupabaseModal } from "@/components/supabase-modal";
 import { recordsTableClass } from "@/components/records-table";
@@ -61,12 +62,10 @@ export function VolumePanel({
   needsRedeploy: boolean;
   canManage: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [mountPath, setMountPath] = useState("/data");
   const [sizeMb, setSizeMb] = useState(1024);
-  // Create and delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
 
   const panel = useResource(
     useCallback(async () => {
@@ -81,17 +80,11 @@ export function VolumePanel({
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await createServiceVolume(serviceId, { mountPath, sizeMb });
-      setCreating(false);
-      await panel.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => createServiceVolume(serviceId, { mountPath, sizeMb }), {
+      key: "create",
+      refresh: panel.refresh,
+      onSuccess: () => setCreating(false),
+    });
   }
 
   async function remove() {
@@ -99,16 +92,10 @@ export function VolumePanel({
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteServiceVolume(serviceId);
-      await panel.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteServiceVolume(serviceId), {
+      key: "delete",
+      refresh: panel.refresh,
+    });
   }
 
   return (
@@ -137,12 +124,12 @@ export function VolumePanel({
         </p>
       ) : null}
 
-      {panel.error || actionError ? (
+      {panel.error || action.error ? (
         <p
           className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {panel.error || actionError}
+          {panel.error || action.error}
         </p>
       ) : null}
 
@@ -190,12 +177,12 @@ export function VolumePanel({
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setCreating(false)}
-                disabled={busy}
+                disabled={action.busy}
               >
                 Batal
               </button>
-              <button type="submit" className="supabase-btn-green" disabled={busy}>
-                {busy ? "Menyimpan…" : "Tambah"}
+              <button type="submit" className="supabase-btn-green" disabled={action.busy}>
+                {action.busy ? "Menyimpan…" : "Tambah"}
               </button>
             </div>
           </form>
@@ -265,7 +252,7 @@ export function VolumePanel({
                         className={dangerLinkButtonClass}
                         type="button"
                         onClick={() => void remove()}
-                        disabled={busy}
+                        disabled={action.busy}
                       >
                         Hapus
                       </button>

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 import { Pool } from "pg";
-import { createServer, type Server } from "node:http";
 
 let pool: Pool;
 let abuse: typeof import("@/lib/platform/abuse");
@@ -9,8 +9,7 @@ const ip = `test-${Math.random().toString(36).slice(2)}`;
 const BASE_URL = "http://localhost:3000";
 let adminCookie = "";
 let adminId = "";
-let fakeAgent: Server;
-const agentRequests: string[] = [];
+let fakeAgent: FakeAgent;
 let agentFailureStatus = 0;
 let authModule: typeof import("@/lib/auth");
 const createdReportIds: string[] = [];
@@ -25,15 +24,13 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET ??= "test-secret-at-least-32-characters-long";
   process.env.AGENT_TOKEN = "test-agent-token";
   process.env.AGENT_NAME = "test-node";
-  fakeAgent = createServer((request, response) => {
-    agentRequests.push(`${request.method} ${request.url}`);
-    response.writeHead(agentFailureStatus || 200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ serviceId: "suspended-service", status: "stopped" }));
-  });
-  await new Promise<void>((resolve) => fakeAgent.listen(0, "127.0.0.1", resolve));
-  const address = fakeAgent.address();
-  if (address && typeof address !== "string")
-    process.env.AGENT_BASE_URL = `http://127.0.0.1:${address.port}`;
+  fakeAgent = new FakeAgent({ authenticate: false });
+  fakeAgent.fallback(() => ({
+    status: agentFailureStatus || 200,
+    body: { serviceId: "suspended-service", status: "stopped" },
+  }));
+  await fakeAgent.start();
+  process.env.AGENT_BASE_URL = fakeAgent.baseUrl;
   authModule = await import("@/lib/auth");
   const signUp = async (email: string, username: string) => {
     const response = await authModule.auth.handler(
@@ -146,7 +143,7 @@ afterAll(async () => {
     }
     await pool.end();
   }
-  if (fakeAgent) await new Promise<void>((resolve) => fakeAgent.close(() => resolve()));
+  if (fakeAgent) await fakeAgent.stop();
 });
 
 describe("public Abuse Reports", () => {
@@ -405,7 +402,7 @@ describe("public Abuse Reports", () => {
       [`s-${id}`],
     );
     expect(stopped.rows[0]).toEqual({ status: "stopped", suspendedFromStatus: null });
-    expect(agentRequests.some((line) => line.endsWith("/start"))).toBe(false);
+    expect(fakeAgent.requests.some((entry) => entry.path.endsWith("/start"))).toBe(false);
     await suspendOrganization(id);
     const orgSuspended = await pool.query(
       'SELECT "suspendedAt" FROM "organization" WHERE "id"=$1',
@@ -424,7 +421,7 @@ describe("public Abuse Reports", () => {
       ]),
     );
     expect(
-      agentRequests.filter((line) => line.includes("/unsuspend")).length,
+      fakeAgent.requests.filter((entry) => entry.path.includes("/unsuspend")).length,
     ).toBeGreaterThanOrEqual(3);
     await pool.query('DELETE FROM "service" WHERE "projectId"=$1', [`p-${id}`]);
     await pool.query('DELETE FROM "project" WHERE "id"=$1', [`p-${id}`]);

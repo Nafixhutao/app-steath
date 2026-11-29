@@ -18,12 +18,12 @@ import {
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
 import { capabilities } from "@/lib/capabilities";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { getBackups, type BackupSummary } from "@/lib/backups-client";
 import { getRestores, requestRestore } from "@/lib/restores-client";
 import { BACKUP_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
-import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
 
 import {
@@ -65,14 +65,14 @@ function targetTypeLabel(targetType: BackupSummary["targetType"]): string {
 type RestoreTarget = Pick<BackupSummary, "id" | "targetType" | "targetName" | "projectName">;
 
 export default function BackupsPage() {
-  const { toast } = useToast();
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
 
   const [target, setTarget] = useState<RestoreTarget | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
+  const action = useAction();
+  const submitting = action.busy;
+  const submitError = action.error;
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -130,35 +130,31 @@ export default function BackupsPage() {
   function beginRestore(backup: BackupSummary) {
     setTarget(backup);
     setConfirmation("");
-    setSubmitError("");
+    action.clearError();
   }
 
   function cancelRestore() {
     setTarget(null);
     setConfirmation("");
-    setSubmitError("");
+    action.clearError();
   }
 
   async function submitRestore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!target) return;
 
-    setSubmitting(true);
-    setSubmitError("");
-    try {
-      await requestRestore(target.id, confirmation);
-      toast.success(
-        "Pemulihan dijadwalkan",
-        `Pemulihan ${target.targetName} dijadwalkan. Service akan menyala lagi otomatis setelah selesai.`,
-      );
-      setTarget(null);
-      setConfirmation("");
-      await board.refresh();
-    } catch (cause) {
-      setSubmitError(getError(cause));
-    } finally {
-      setSubmitting(false);
-    }
+    await action.run(() => requestRestore(target.id, confirmation), {
+      key: "restore",
+      success: {
+        title: "Pemulihan dijadwalkan",
+        description: `Pemulihan ${target.targetName} dijadwalkan. Service akan menyala lagi otomatis setelah selesai.`,
+      },
+      refresh: board.refresh,
+      onSuccess: () => {
+        setTarget(null);
+        setConfirmation("");
+      },
+    });
   }
 
   return (

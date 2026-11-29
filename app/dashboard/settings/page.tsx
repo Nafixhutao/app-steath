@@ -24,6 +24,8 @@ import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/toast-context";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useGsapEntrance } from "@/lib/animation/use-gsap-entrance";
+import { request } from "@/lib/platform/http";
+import { useAction } from "@/components/use-action";
 
 import { dangerButtonClass, secondaryButtonClass } from "@/components/ui-classes";
 
@@ -42,8 +44,9 @@ export default function SettingsPage() {
 
   const [name, setName] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const action = useAction();
+  const busy = action.busy;
+  const error = action.error;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Better Auth stores multiple roles as a comma-separated string.
@@ -81,55 +84,48 @@ export default function SettingsPage() {
     event.preventDefault();
     if (!organization || !name.trim()) return;
 
-    setBusy(true);
-    setError("");
-
-    try {
-      const result = await authClient.organization.update({
-        organizationId: organization.id,
-        data: { name: name.trim() },
-      });
-
-      if (result.error) {
-        setError(result.error.message ?? "Gagal mengganti nama Organization. Coba lagi.");
-      } else {
-        toast.success("Nama Organization diperbarui", `Nama baru: "${name.trim()}".`);
+    const nextName = name.trim();
+    await action.run(
+      async () => {
+        const result = await authClient.organization.update({
+          organizationId: organization.id,
+          data: { name: nextName },
+        });
+        if (result.error) {
+          throw new Error(result.error.message ?? "Gagal mengganti nama Organization. Coba lagi.");
+        }
         await authClient.getSession({ query: { disableCookieCache: true } });
         router.refresh();
-      }
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Terjadi kesalahan tak terduga. Coba lagi.",
-      );
-    } finally {
-      setBusy(false);
-    }
+      },
+      {
+        key: "rename",
+        success: {
+          title: "Nama Organization diperbarui",
+          description: `Nama baru: "${nextName}".`,
+        },
+      },
+    );
   }
 
   async function handleDeleteOrganization(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!organization) return;
 
-    setBusy(true);
-    setError("");
-
-    try {
-      const response = await fetch("/api/organizations/delete", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ confirmation, organizationId: organization.id }),
-      });
-      const result = (await response.json()) as { error?: { message?: string } };
-      if (!response.ok) {
-        throw new Error(result.error?.message ?? "Gagal menghapus Organization. Coba lagi.");
-      }
-      toast.success("Organization dihapus", "Mengalihkan ke daftar Organization.");
-      setBusy(false);
-      router.push("/dashboard/organizations");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Gagal menghapus Organization. Coba lagi.");
-      setBusy(false);
-    }
+    await action.run(
+      () =>
+        request("/api/organizations/delete", {
+          method: "POST",
+          body: { confirmation, organizationId: organization.id },
+        }),
+      {
+        key: "delete",
+        success: {
+          title: "Organization dihapus",
+          description: "Mengalihkan ke daftar Organization.",
+        },
+        onSuccess: () => router.push("/dashboard/organizations"),
+      },
+    );
   }
 
   async function handleLeaveOrganization() {
@@ -142,28 +138,22 @@ export default function SettingsPage() {
       return;
     }
 
-    setBusy(true);
-    setError("");
-
-    try {
-      const response = await fetch("/api/organizations/leave", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ organizationId: organization.id }),
-      });
-      const result = (await response.json()) as { error?: { message?: string } };
-      if (!response.ok) {
-        throw new Error(result.error?.message ?? "Gagal keluar dari Organization. Coba lagi.");
-      }
-      toast.success("Keluar dari Organization", `Akses ke ${organization.name} sudah dilepas.`);
-      setBusy(false);
-      router.push("/dashboard/organizations");
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Gagal keluar dari Organization. Coba lagi.",
-      );
-      setBusy(false);
-    }
+    const leaving = organization.name;
+    await action.run(
+      () =>
+        request("/api/organizations/leave", {
+          method: "POST",
+          body: { organizationId: organization.id },
+        }),
+      {
+        key: "leave",
+        success: {
+          title: "Keluar dari Organization",
+          description: `Akses ke ${leaving} sudah dilepas.`,
+        },
+        onSuccess: () => router.push("/dashboard/organizations"),
+      },
+    );
   }
 
   return (

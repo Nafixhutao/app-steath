@@ -23,7 +23,8 @@ import {
   updateProject,
   type ProjectSummary,
 } from "@/lib/projects-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { useToast } from "@/components/toast-context";
 import { ServicesPanel } from "./services-panel";
 import { DatabasePanel } from "./database-panel";
@@ -66,11 +67,10 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   const [activeTab, setActiveTab] = useState<ProjectTab>("services");
   const [confirmation, setConfirmation] = useState("");
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const busy = action.busy;
   const [copiedSlug, setCopiedSlug] = useState(false);
-
-  // Rename and delete failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const actionError = action.error;
   // Null means the edit form follows the server values; typing detaches it.
   const [draft, setDraft] = useState<{ name: string; slug: string } | null>(null);
   const { canManage } = capabilities(activeMember?.role);
@@ -97,35 +97,31 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   async function rename(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      const updated = await updateProject(projectId, {
-        name: name.trim(),
-        slug: slug.trim(),
-      });
-      panel.setData(updated);
-      setDraft(null);
-      toast.success("Project diperbarui", "Perubahan nama dan slug tersimpan.");
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(
+      () =>
+        updateProject(projectId, {
+          name: name.trim(),
+          slug: slug.trim(),
+        }),
+      {
+        key: "rename",
+        success: { title: "Project diperbarui", description: "Perubahan nama dan slug tersimpan." },
+        onSuccess: (updated) => {
+          panel.setData(updated);
+          setDraft(null);
+        },
+      },
+    );
   }
 
   async function remove(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteProject(projectId, confirmation);
-      toast.success("Project dihapus", `"${project?.name}" sudah dihapus.`);
-      router.push("/dashboard/projects");
-    } catch (cause) {
-      setActionError(getError(cause));
-      setBusy(false);
-    }
+    const removedName = project?.name;
+    await action.run(() => deleteProject(projectId, confirmation), {
+      key: "delete",
+      success: { title: "Project dihapus", description: `"${removedName}" sudah dihapus.` },
+      onSuccess: () => router.push("/dashboard/projects"),
+    });
   }
 
   if (loading) {

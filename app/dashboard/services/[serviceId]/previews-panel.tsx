@@ -9,7 +9,8 @@ import {
   listPreviews,
   type PreviewEnvironment,
 } from "@/lib/services-client";
-import { getError, useResource } from "@/lib/resource";
+import { useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { SERVICE_STATUS, statusToneClass } from "@/lib/status";
 import { formatDateTime } from "@/lib/format";
 import { SupabaseModal } from "@/components/supabase-modal";
@@ -61,11 +62,10 @@ export function PreviewsPanel({
   isPreview: boolean;
   canManage: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [branch, setBranch] = useState("");
   const [ttlHours, setTtlHours] = useState(DEFAULT_TTL_HOURS);
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
 
   const previews = useResource(
     useCallback(() => listPreviews(serviceId), [serviceId]),
@@ -76,22 +76,22 @@ export function PreviewsPanel({
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      await createPreview(serviceId, {
-        branch: branch.trim() || parentBranch,
-        ttlHours,
-      });
-      setCreating(false);
-      setBranch("");
-      setTtlHours(DEFAULT_TTL_HOURS);
-      await previews.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(
+      () =>
+        createPreview(serviceId, {
+          branch: branch.trim() || parentBranch,
+          ttlHours,
+        }),
+      {
+        key: "create",
+        refresh: previews.refresh,
+        onSuccess: () => {
+          setCreating(false);
+          setBranch("");
+          setTtlHours(DEFAULT_TTL_HOURS);
+        },
+      },
+    );
   }
 
   async function remove(preview: PreviewEnvironment) {
@@ -99,16 +99,10 @@ export function PreviewsPanel({
       return;
     }
 
-    setBusy(true);
-    setActionError("");
-    try {
-      await deleteService(preview.id, preview.name);
-      await previews.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => deleteService(preview.id, preview.name), {
+      key: preview.id,
+      refresh: previews.refresh,
+    });
   }
 
   if (isPreview) return null;
@@ -138,12 +132,12 @@ export function PreviewsPanel({
         dihentikan otomatis saat masa berlakunya habis; barisnya tetap ada agar riwayat terlihat.
       </p>
 
-      {previews.error || actionError ? (
+      {previews.error || action.error ? (
         <p
           className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {previews.error || actionError}
+          {previews.error || action.error}
         </p>
       ) : null}
 
@@ -190,12 +184,12 @@ export function PreviewsPanel({
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setCreating(false)}
-                disabled={busy}
+                disabled={action.busy}
               >
                 Batal
               </button>
-              <button type="submit" className="supabase-btn-green" disabled={busy}>
-                {busy ? "Membuat…" : "Buat Preview"}
+              <button type="submit" className="supabase-btn-green" disabled={action.busy}>
+                {action.busy ? "Membuat…" : "Buat Preview"}
               </button>
             </div>
           </form>
@@ -263,7 +257,7 @@ export function PreviewsPanel({
                             className={dangerLinkButtonClass}
                             type="button"
                             onClick={() => void remove(preview)}
-                            disabled={busy}
+                            disabled={action.busy}
                           >
                             Hapus
                           </button>

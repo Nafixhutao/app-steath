@@ -25,8 +25,10 @@ import {
   useListOrganizations,
 } from "@/lib/auth-client";
 import { getError } from "@/lib/resource";
+import { request } from "@/lib/platform/http";
+import { useAction } from "@/components/use-action";
 import { capabilities, roleLabel } from "@/lib/capabilities";
-import { getInitials } from "@/components/identity";
+import { getInitials, resolveActiveOrganization } from "@/components/identity";
 import { useToast } from "@/components/toast-context";
 import { ModalDialog } from "@/components/supabase-modal";
 
@@ -89,15 +91,18 @@ export default function MembersPage() {
   // Remove Modal State
   const [removeTarget, setRemoveTarget] = useState<MemberRow | null>(null);
 
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const action = useAction();
+  const busy = action.busy;
+  // Loading failures and mutation failures share one banner.
+  const [loadError, setLoadError] = useState("");
+  const error = action.error || loadError;
 
   const organizationId = organization?.id;
   // Better Auth can store more than one role per member as a comma-separated
   // string, so membership checks go through the capability module.
   const { isOwner: isActiveOwner, canManage, canRemoveMembers } = capabilities(activeMember?.role);
   const organizationName =
-    organizations?.find((item) => item.id === organizationId)?.name ?? "Organization ini";
+    resolveActiveOrganization(organizations, organizationId)?.name ?? "Organization ini";
 
   const refreshTicket = useRef(0);
 
@@ -119,7 +124,7 @@ export default function MembersPage() {
       if (ticket !== refreshTicket.current) return;
 
       if (memberResult.error) {
-        setError(memberResult.error.message ?? "Gagal memuat Member. Coba lagi.");
+        setLoadError(memberResult.error.message ?? "Gagal memuat Member. Coba lagi.");
         setLoading(false);
         return;
       }
@@ -140,7 +145,7 @@ export default function MembersPage() {
         );
       }
     } catch (cause) {
-      if (ticket === refreshTicket.current) setError(getError(cause));
+      if (ticket === refreshTicket.current) setLoadError(getError(cause));
     } finally {
       if (ticket === refreshTicket.current) setLoading(false);
     }
@@ -171,27 +176,29 @@ export default function MembersPage() {
   async function invite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!organizationId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await authClient.organization.inviteMember({
-        email: email.trim(),
-        role: inviteRole as "member" | "admin",
-        organizationId,
-      });
+    setLoadError("");
+    await action.run(
+      async () => {
+        const result = await authClient.organization.inviteMember({
+          email: email.trim(),
+          role: inviteRole as "member" | "admin",
+          organizationId,
+        });
 
-      if (result.error) throw result.error;
-      const invitation = result.data as { id: string };
-      const generatedUrl = `${window.location.origin}/invite/${invitation.id}`;
-      setInviteUrl(generatedUrl);
-      setEmail("");
-      toast.success("Undangan dibuat", "Bagikan tautan ke Member tim.");
-      await refresh();
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+        if (result.error) throw result.error;
+        const invitation = result.data as { id: string };
+        return `${window.location.origin}/invite/${invitation.id}`;
+      },
+      {
+        key: "invite",
+        success: { title: "Undangan dibuat", description: "Bagikan tautan ke Member tim." },
+        refresh,
+        onSuccess: (generatedUrl) => {
+          setInviteUrl(generatedUrl);
+          setEmail("");
+        },
+      },
+    );
   }
 
   function copyInvite() {
@@ -206,84 +213,79 @@ export default function MembersPage() {
 
   async function changeRole(memberId: string, role: string) {
     if (!organizationId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/organizations/members/${encodeURIComponent(memberId)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      if (!response.ok) {
-        const result = (await response.json()) as { error?: { message?: string } };
-        setError(result.error?.message ?? "Gagal memperbarui Role. Coba lagi.");
-      } else {
-        toast.success("Role diperbarui", `Role Member diubah ke ${role}.`);
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      () =>
+        request(`/api/organizations/members/${encodeURIComponent(memberId)}`, {
+          method: "PATCH",
+          body: { role },
+        }),
+      {
+        key: `role:${memberId}`,
+        success: { title: "Role diperbarui", description: `Role Member diubah ke ${role}.` },
+        refresh,
+      },
+    );
   }
 
   async function handleRemoveMember() {
     if (!removeTarget) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/organizations/members/${encodeURIComponent(removeTarget.id)}`,
-        { method: "DELETE" },
-      );
-      if (!response.ok) {
-        const result = (await response.json()) as { error?: { message?: string } };
-        setError(result.error?.message ?? "Gagal mencabut akses Member. Coba lagi.");
-      } else {
-        toast.success("Akses dicabut", `${removeTarget.user.email} dikeluarkan dari Organization.`);
-        setRemoveTarget(null);
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    const target = removeTarget;
+    setLoadError("");
+    await action.run(
+      () =>
+        request(`/api/organizations/members/${encodeURIComponent(target.id)}`, {
+          method: "DELETE",
+        }),
+      {
+        key: `remove:${target.id}`,
+        success: {
+          title: "Akses dicabut",
+          description: `${target.user.email} dikeluarkan dari Organization.`,
+        },
+        refresh,
+        onSuccess: () => setRemoveTarget(null),
+      },
+    );
   }
 
   async function cancelInvitation(invitationId: string) {
-    setBusy(true);
-    try {
-      const result = await authClient.organization.cancelInvitation({ invitationId });
-      if (result.error) {
-        setError(result.error.message ?? "Gagal mencabut undangan. Coba lagi.");
-      } else {
-        toast.success("Undangan dicabut", "Tautan undangan sudah tidak berlaku.");
-        await refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      async () => {
+        const result = await authClient.organization.cancelInvitation({ invitationId });
+        if (result.error) {
+          throw new Error(result.error.message ?? "Gagal mencabut undangan. Coba lagi.");
+        }
+      },
+      {
+        key: `cancel:${invitationId}`,
+        success: { title: "Undangan dicabut", description: "Tautan undangan sudah tidak berlaku." },
+        refresh,
+      },
+    );
   }
 
   async function leaveOrganization() {
     if (!window.confirm(`Keluar dari ${organizationName}? Akses ke semua resource akan hilang.`)) {
       return;
     }
-    setBusy(true);
-    try {
-      const response = await fetch("/api/organizations/leave", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ organizationId }),
-      });
-      const result = (await response.json()) as { error?: { message?: string } };
-      if (!response.ok) {
-        setError(result.error?.message ?? "Gagal keluar dari Organization. Coba lagi.");
-      } else {
-        toast.success("Keluar dari Organization", `Akses ke ${organizationName} sudah dilepas.`);
-        router.push("/dashboard/organizations");
-      }
-    } finally {
-      setBusy(false);
-    }
+    setLoadError("");
+    await action.run(
+      () =>
+        request("/api/organizations/leave", {
+          method: "POST",
+          body: { organizationId },
+        }),
+      {
+        key: "leave",
+        success: {
+          title: "Keluar dari Organization",
+          description: `Akses ke ${organizationName} sudah dilepas.`,
+        },
+        onSuccess: () => router.push("/dashboard/organizations"),
+      },
+    );
   }
 
   return (
@@ -314,7 +316,7 @@ export default function MembersPage() {
               type="button"
               className="supabase-btn-green"
               onClick={() => {
-                setError("");
+                setLoadError("");
                 setInviteUrl("");
                 setInviteModalOpen(true);
               }}

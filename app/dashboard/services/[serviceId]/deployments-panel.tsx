@@ -19,6 +19,7 @@ import {
 } from "@/lib/services-client";
 import { DEPLOYMENT_STATUS, statusToneClass } from "@/lib/status";
 import { getError, useResource } from "@/lib/resource";
+import { useAction } from "@/components/use-action";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
 export const deploymentCancelButtonClass = [
@@ -67,10 +68,11 @@ export function DeploymentsPanel({
     selectedRef.current = log;
     setSelected(log);
   }, []);
-  const [busy, setBusy] = useState(false);
-  const [actingOn, setActingOn] = useState<string | null>(null);
-  // Deploy, redeploy, and cancel failures share one slot next to the load error.
-  const [actionError, setActionError] = useState("");
+  const action = useAction();
+  // Deploy owns the toolbar button; every row action owns only its row.
+  const busy = action.pending === "deploy";
+  const actingOn = action.pending === "deploy" ? null : action.pending;
+  const actionError = action.error;
   const [visible, setVisible] = useState(PAGE_SIZE);
 
   const history = useResource(async () => {
@@ -104,16 +106,10 @@ export function DeploymentsPanel({
   }, [active, refreshHistory, updateSelected]);
 
   async function deploy() {
-    setBusy(true);
-    setActionError("");
-    try {
-      await triggerDeployment(serviceId);
-      await history.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await action.run(() => triggerDeployment(serviceId), {
+      key: "deploy",
+      refresh: history.refresh,
+    });
   }
 
   async function toggleLog(deployment: DeploymentSummary) {
@@ -127,49 +123,31 @@ export function DeploymentsPanel({
     updateSelected(null);
     try {
       updateSelected(await getBuildLog(deployment.id));
-      setActionError("");
+      action.clearError();
     } catch (cause) {
-      setActionError(getError(cause));
+      action.setError(getError(cause));
     }
   }
 
   async function redeploy(deployment: DeploymentSummary) {
-    setActingOn(deployment.id);
-    setActionError("");
-    try {
-      await redeployDeployment(deployment.id);
-      await history.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setActingOn(null);
-    }
+    await action.run(() => redeployDeployment(deployment.id), {
+      key: deployment.id,
+      refresh: history.refresh,
+    });
   }
 
   async function rollback(deployment: DeploymentSummary) {
-    setActingOn(deployment.id);
-    setActionError("");
-    try {
-      await rollbackDeployment(deployment.id);
-      await history.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setActingOn(null);
-    }
+    await action.run(() => rollbackDeployment(deployment.id), {
+      key: deployment.id,
+      refresh: history.refresh,
+    });
   }
 
   async function cancel(deployment: DeploymentSummary) {
-    setActingOn(deployment.id);
-    setActionError("");
-    try {
-      await cancelDeployment(deployment.id);
-      await history.refresh();
-    } catch (cause) {
-      setActionError(getError(cause));
-    } finally {
-      setActingOn(null);
-    }
+    await action.run(() => cancelDeployment(deployment.id), {
+      key: deployment.id,
+      refresh: history.refresh,
+    });
   }
 
   const nodeHealthy = node?.status === "healthy";

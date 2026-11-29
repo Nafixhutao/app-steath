@@ -1,7 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareTestDatabase } from "../helpers/database";
+import { FakeAgent } from "../helpers/fake-agent";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password-12345";
@@ -17,137 +16,7 @@ type Auth = (typeof import("@/lib/auth"))["auth"];
 
 let auth: Auth;
 
-/**
- * A fake Node Agent. Like the Deployment tests' fake it records requests instead
- * of building, but it also answers `POST /v1/deployments`, because what this
- * file proves is that the Deployment request carries the decrypted environment.
- */
-type FakeAgent = {
-  server: Server;
-  baseUrl: string;
-  requests: Array<{ method: string; path: string; body?: unknown }>;
-  logLines: string[];
-  reset(): void;
-};
-
-async function startFakeAgent(): Promise<FakeAgent> {
-  const agent: FakeAgent = {
-    server: createServer(() => undefined),
-    baseUrl: "",
-    requests: [],
-    logLines: ["Cloning into 'src'...", "Successfully built image"],
-    reset() {
-      agent.requests = [];
-      agent.logLines = ["Cloning into 'src'...", "Successfully built image"];
-    },
-  };
-
-  agent.server = createServer((request, response) => {
-    void handleAgentRequest(agent, request, response);
-  });
-
-  await new Promise<void>((resolve) => {
-    agent.server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = agent.server.address() as AddressInfo;
-  agent.baseUrl = `http://127.0.0.1:${address.port}`;
-
-  return agent;
-}
-
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function handleAgentRequest(
-  agent: FakeAgent,
-  request: IncomingMessage,
-  response: ServerResponse,
-): Promise<void> {
-  const url = new URL(request.url ?? "/", "http://agent.test");
-  const raw = await readBody(request);
-  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-
-  if (request.headers.authorization !== `Bearer ${AGENT_TOKEN}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: "unauthorized" }));
-    return;
-  }
-
-  agent.requests.push({ method: request.method ?? "GET", path: url.pathname, body });
-
-  // POST /v1/builds
-  if (request.method === "POST" && url.pathname === "/v1/builds") {
-    const buildId = String(body?.buildId);
-
-    response.writeHead(202, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        buildId,
-        status: "running",
-        startedAt: new Date().toISOString(),
-      }),
-    );
-    return;
-  }
-
-  // GET /v1/builds/{id}
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+$/.test(url.pathname)) {
-    const buildId = decodeURIComponent(url.pathname.split("/").pop() as string);
-
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        buildId,
-        status: "succeeded",
-        imageRef: `stealth/service-test:${buildId}`,
-        commitSha: "a".repeat(40),
-        finishedAt: new Date().toISOString(),
-      }),
-    );
-    return;
-  }
-
-  // GET /v1/builds/{id}/logs
-  if (request.method === "GET" && /^\/v1\/builds\/[^/]+\/logs$/.test(url.pathname)) {
-    response.writeHead(200, { "content-type": "application/x-ndjson" });
-
-    for (const [index, message] of agent.logLines.entries()) {
-      response.write(
-        `${JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() })}\n`,
-      );
-    }
-    response.end();
-    return;
-  }
-
-  // POST /v1/deployments
-  if (request.method === "POST" && url.pathname === "/v1/deployments") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        deploymentId: String(body?.deploymentId ?? ""),
-        serviceId: String(body?.serviceId ?? ""),
-        status: "running",
-      }),
-    );
-    return;
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/health") {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-
-  response.writeHead(404, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: "not found" }));
-}
+const LOG_LINES = ["Cloning into 'src'...", "Successfully built image"];
 
 let agent: FakeAgent;
 
@@ -160,7 +29,38 @@ beforeAll(async () => {
   // strength; the values themselves are still sealed with a fresh random IV.
   process.env.ENV_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
-  agent = await startFakeAgent();
+  agent = new FakeAgent();
+  agent.post("/v1/builds", ({ body }) => ({
+    status: 202,
+    body: {
+      buildId: String(body?.buildId),
+      status: "running",
+      startedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId", ({ params }) => ({
+    body: {
+      buildId: params.buildId,
+      status: "succeeded",
+      imageRef: `stealth/service-test:${params.buildId}`,
+      commitSha: "a".repeat(40),
+      finishedAt: new Date().toISOString(),
+    },
+  }));
+  agent.get("/v1/builds/:buildId/logs", () => ({
+    contentType: "application/x-ndjson",
+    text: LOG_LINES.map((message, index) =>
+      JSON.stringify({ sequence: index + 1, message, timestamp: new Date().toISOString() }),
+    ).join("\n"),
+  }));
+  agent.post("/v1/deployments", ({ body }) => ({
+    body: {
+      deploymentId: String(body?.deploymentId ?? ""),
+      serviceId: String(body?.serviceId ?? ""),
+      status: "running",
+    },
+  }));
+  await agent.start();
   process.env.AGENT_BASE_URL = agent.baseUrl;
   process.env.AGENT_NAME = "test-node";
 
@@ -168,9 +68,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (agent) {
-    await new Promise<void>((resolve) => agent.server.close(() => resolve()));
-  }
+  if (agent) await agent.stop();
 });
 
 type SignUpResult = { cookie: string; userId: string; organizationId: string };
