@@ -12,12 +12,10 @@ import {
   AlertTriangle,
   Loader2,
   Globe,
-  Radio,
 } from "lucide-react";
 import {
   createProjectDatabase,
   databaseEngineLabel,
-  databaseStatusLabel,
   deleteProjectDatabase,
   disableProjectDatabaseProxy,
   enableProjectDatabaseProxy,
@@ -26,6 +24,7 @@ import {
   rotateProjectDatabaseCredentials,
   startPhpMyAdminSession,
   type DatabaseEngine,
+  type DatabaseStatus,
   type DatabaseSummary,
 } from "@/lib/databases-client";
 import { getError, useResource } from "@/lib/resource";
@@ -40,17 +39,41 @@ import {
 } from "@/components/ui-classes";
 
 export const squareIconButtonClass = [
-  "bg-[#1f1e26] hover:bg-[#272532] inline-flex items-center justify-center w-[28px] h-[28px]",
-  "rounded-control-sm border border-[#2e2c39] text-[#8e8c99] cursor-pointer",
-  "[transition:all_120ms] hover:text-ink",
+  "bg-[var(--color-surface)] hover:bg-[var(--color-surface-raised)] inline-flex items-center justify-center",
+  "w-[32px] h-[32px] rounded-control-sm border border-[var(--color-border)] text-ink-muted cursor-pointer",
+  "[transition:background-color_120ms,color_120ms,border-color_120ms] hover:text-ink [&:hover:not(:disabled)]:border-[#3e443e]",
 ].join(" ");
+
+const DATABASE_STATUS_LABELS: Record<DatabaseStatus, string> = {
+  provisioning: "Menyiapkan",
+  running: "Berjalan",
+  stopped: "Berhenti",
+  failed: "Gagal",
+};
+
+function databaseStatusTone(status: DatabaseStatus): string {
+  if (status === "running") return "text-accent";
+  if (status === "failed") return "text-[var(--color-danger)]";
+  if (status === "stopped") return "text-ink-muted";
+  return "text-[var(--color-warning)]";
+}
+
+const fieldLabelClass = "mb-[6px] block text-[12.5px]! text-ink-muted!";
+const inputClass = [
+  "w-full h-[36px] py-0 px-[12px] rounded-control border border-[var(--color-border)]",
+  "bg-[var(--color-surface)] text-[13px] text-ink outline-none",
+  "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
+].join(" ");
+const cardClass =
+  "rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden";
+const cardHeaderClass = "border-b border-[var(--color-border)] px-[20px] py-[16px]";
 
 function usageLabel(database: DatabaseSummary): string {
   if (database.usageMb === null) {
-    return "0 MB of " + database.storageLimitMb + " MB";
+    return "0 MB dari " + database.storageLimitMb + " MB";
   }
 
-  return `${database.usageMb} MB of ${database.storageLimitMb} MB`;
+  return `${database.usageMb} MB dari ${database.storageLimitMb} MB`;
 }
 
 /**
@@ -69,15 +92,15 @@ const ENGINE_CHOICES: Array<{
     id: "postgres",
     name: "PostgreSQL",
     version: "16",
-    note: "The default. Full SQL feature set and a public TLS proxy for external clients.",
-    client: "Public proxy",
+    note: "Default. Fitur SQL lengkap dengan proxy TLS publik untuk klien eksternal.",
+    client: "Proxy publik",
   },
   {
     id: "mysql",
     name: "MySQL",
     version: "8",
-    note: "The engine most PHP apps expect.",
-    client: "phpMyAdmin included",
+    note: "Engine yang paling sering dipakai aplikasi PHP.",
+    client: "Termasuk phpMyAdmin",
   },
 ];
 
@@ -136,7 +159,7 @@ export function DatabasePanel({
           setCopiedPublic(true);
           setTimeout(() => setCopiedPublic(false), 2000);
         }
-        toast.success("Copied connection URI", "Ready to paste into your environment.");
+        toast.success("URI koneksi disalin", "Siap ditempel ke Environment Variable.");
       });
     }
   }
@@ -202,10 +225,10 @@ export function DatabasePanel({
       await panel.refresh();
       onChanged?.();
       toast.success(
-        `${created.engine === "mysql" ? "MySQL" : "PostgreSQL"} Database created`,
+        `${created.engine === "mysql" ? "MySQL" : "PostgreSQL"} Database dibuat`,
         created.phpMyAdmin.enabled
-          ? "Private networking, storage, and phpMyAdmin attached."
-          : "Private networking and storage attached.",
+          ? "Jaringan privat, storage, dan phpMyAdmin terpasang."
+          : "Jaringan privat dan storage terpasang.",
       );
     } catch (cause) {
       setActionError(getError(cause));
@@ -217,7 +240,7 @@ export function DatabasePanel({
   async function rotate() {
     if (
       !window.confirm(
-        "Rotate the Database password? Running Services keep the old URL until they are redeployed.",
+        "Rotasi password Database? Service yang berjalan tetap memakai URL lama sampai di-deploy ulang.",
       )
     ) {
       return;
@@ -228,7 +251,10 @@ export function DatabasePanel({
     try {
       await rotateProjectDatabaseCredentials(projectId);
       await panel.refresh();
-      toast.success("Credentials rotated", "Redeploy services to inject new DATABASE_URL.");
+      toast.success(
+        "Kredensial dirotasi",
+        "Deploy ulang Service untuk menyuntikkan DATABASE_URL baru.",
+      );
     } catch (cause) {
       setActionError(getError(cause));
     } finally {
@@ -245,7 +271,7 @@ export function DatabasePanel({
       setConfirmation("");
       await panel.refresh();
       onChanged?.();
-      toast.success("Database deleted", "Database instance and disk volume removed.");
+      toast.success("Database dihapus", "Instance Database dan Volume disk dihapus.");
     } catch (cause) {
       setActionError(getError(cause));
     } finally {
@@ -267,7 +293,7 @@ export function DatabasePanel({
       await enableProjectDatabaseProxy(projectId, parseAllowlist(allowlist));
       await panel.refresh();
       setAllowlistDraft(null);
-      toast.success("Public proxy enabled", "Public port active with TLS enforcement.");
+      toast.success("Proxy publik aktif", "Port publik aktif dengan penegakan TLS.");
     } catch (cause) {
       setActionError(getError(cause));
     } finally {
@@ -276,7 +302,7 @@ export function DatabasePanel({
   }
 
   async function disableProxy() {
-    if (!window.confirm("Disable the public proxy? The public port will be revoked immediately.")) {
+    if (!window.confirm("Nonaktifkan proxy publik? Port publik akan dicabut segera.")) {
       return;
     }
 
@@ -285,7 +311,7 @@ export function DatabasePanel({
     try {
       await disableProjectDatabaseProxy(projectId);
       await panel.refresh();
-      toast.success("Public proxy disabled", "Public endpoint revoked.");
+      toast.success("Proxy publik nonaktif", "Endpoint publik dicabut.");
     } catch (cause) {
       setActionError(getError(cause));
     } finally {
@@ -295,17 +321,17 @@ export function DatabasePanel({
 
   if (loading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-[16px]">
         <div
-          className="bg-surface flex flex-col justify-between p-[16px] rounded-card border border-surface-raised min-h-[120px] h-44"
+          className="min-h-[120px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px]"
           aria-hidden="true"
         >
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-5 w-48 rounded mb-4" />
+          <div className="mb-4 h-5 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
           <div className="grid grid-cols-4 gap-4">
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
           </div>
         </div>
       </div>
@@ -313,50 +339,60 @@ export function DatabasePanel({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-[16px]">
       {redeployNeeded && (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-warning"
+          className="flex items-start gap-[8px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[14px] py-[12px] text-[13px] leading-[1.5] text-ink-console"
           role="status"
         >
-          Database changes are saved but not live yet. Redeploy this project&apos;s Services to
-          apply them.
+          <span
+            className="mt-[6px] h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--color-warning)]"
+            aria-hidden="true"
+          />
+          <span>
+            Perubahan Database tersimpan tetapi belum aktif. Deploy ulang Service di Project ini
+            untuk menerapkannya.
+          </span>
         </div>
       )}
 
       {panel.error || actionError ? (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          className="rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {panel.error || actionError}
+          <span>{panel.error || actionError}</span>
+          {panel.error ? (
+            <span className="mt-[4px] block text-[12px] text-ink-muted">Coba lagi.</span>
+          ) : null}
         </div>
       ) : null}
 
       {!database ? (
         /* Empty State */
-        <div className="bg-surface flex flex-col items-center justify-center py-[56px] px-[24px] rounded-card border border-dashed border-[#262430] text-center">
+        <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-[var(--color-border)] px-[24px] py-[56px] text-center">
           <div
-            className="bg-[#211f29] flex items-center justify-center w-[48px] h-[48px] rounded-card-lg"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)]"
             aria-hidden="true"
           >
-            <Database className="w-8 h-8 text-emerald-400" />
+            <Database className="h-6 w-6 text-accent" strokeWidth={1.5} />
           </div>
-          <h3 className="text-base font-semibold text-white mt-3">No Database in this Project</h3>
-          <p className="text-xs text-zinc-400 max-w-md mt-1">
-            Each project is entitled to one private database. Services inside the project
-            automatically receive a secure <code>DATABASE_URL</code>.
+          <h3 className="mt-[12px] mb-0 text-[14px] font-medium text-ink">
+            Belum ada Database di Project ini
+          </h3>
+          <p className="mt-[4px] mb-0 max-w-[460px] text-[12.5px] leading-[1.5] text-ink-muted">
+            Setiap Project berhak atas satu Database privat. Service di dalam Project otomatis
+            menerima <code className="font-mono text-[11.5px] text-ink-console">DATABASE_URL</code>{" "}
+            yang aman.
           </p>
 
           {canManage && (
             <>
-              <p className="text-[11px] uppercase tracking-wide text-zinc-500 mt-4 mb-2">
-                Choose an engine
-              </p>
+              <p className="mt-[20px] mb-[8px] text-[12px] text-ink-muted">Pilih engine</p>
               <div
-                className="db-engine-choice grid grid-cols-2 [@media(max-width:480px)]:grid-cols-1 gap-[10px] w-full max-w-[520px] mt-[4px] text-left"
+                className="db-engine-choice grid w-full max-w-[520px] grid-cols-2 gap-[10px] text-left [@media(max-width:480px)]:grid-cols-1"
                 role="radiogroup"
-                aria-label="Database engine"
+                aria-label="Engine Database"
               >
                 {ENGINE_CHOICES.map((choice) => {
                   const selected = engine === choice.id;
@@ -366,17 +402,21 @@ export function DatabasePanel({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      className={`db-engine-option flex flex-col gap-[4px] py-[12px] px-[14px] border rounded-card bg-[#131217] text-ink-muted cursor-pointer [transition:border-color_0.15s_ease,background-color_0.15s_ease] [&:hover:not(:disabled)]:border-[#3f3d4b] disabled:cursor-not-allowed disabled:opacity-60 ${selected ? "border-[var(--color-accent)] bg-[rgba(62,207,142,0.07)]" : "border-[#2b2934]"}`}
+                      className={`db-engine-option flex cursor-pointer flex-col gap-[4px] rounded-card border px-[14px] py-[12px] text-left [transition:border-color_150ms,background-color_150ms] disabled:cursor-not-allowed disabled:opacity-60 ${
+                        selected
+                          ? "border-[var(--color-accent)] bg-[var(--color-surface-raised)]"
+                          : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[#3e443e]"
+                      }`}
                       onClick={() => setEngine(choice.id)}
                       disabled={busy}
                     >
-                      <span className="text-[13.5px] font-semibold text-ink-bright">
+                      <span className="text-[13px] font-medium text-ink">
                         {choice.name} {choice.version}
                       </span>
-                      <span className="text-[11.5px] leading-[1.45] text-[#8b8b96]">
+                      <span className="text-[11.5px] leading-[1.45] text-ink-muted">
                         {choice.note}
                       </span>
-                      <span className="self-start mt-[2px] py-[2px] px-[6px] rounded-control-sm bg-[#211f29] text-[10.5px] font-medium text-[#b4b3bd]">
+                      <span className="mt-[2px] self-start text-[11px] text-ink-muted">
                         {choice.client}
                       </span>
                     </button>
@@ -386,21 +426,23 @@ export function DatabasePanel({
 
               <button
                 type="button"
-                className="supabase-btn-green mt-4"
+                className="supabase-btn-green mt-[16px]"
                 onClick={() => void create()}
                 disabled={busy}
               >
                 {busy ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                    Provisioning...
+                    <Loader2
+                      className="mr-[6px] h-4 w-4 animate-spin"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    Membuat…
                   </>
                 ) : (
                   <>
-                    <Database className="w-4 h-4 mr-1.5" />
-                    {engine === "mysql"
-                      ? "Provision MySQL Database"
-                      : "Provision PostgreSQL Database"}
+                    <Database className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    {engine === "mysql" ? "Buat Database MySQL" : "Buat Database PostgreSQL"}
                   </>
                 )}
               </button>
@@ -411,58 +453,52 @@ export function DatabasePanel({
         /* Database Overview */
         <>
           {/* Metrics Overview Card */}
-          <div className="p-[20px] rounded-card bg-surface border border-[var(--color-surface-raised)]">
-            <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[16px]">
-              <div className="flex items-center gap-2.5">
+          <section className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px]">
+            <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[12px]">
+              <div className="flex items-center gap-[10px]">
                 <div
-                  className="bg-[#211f29] flex items-center justify-center w-[32px] h-[32px] rounded-control shrink-0"
+                  className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control bg-[var(--color-surface-raised)]"
                   aria-hidden="true"
                 >
-                  <Database className="w-4 h-4 text-emerald-400" />
+                  <Database className="h-4 w-4 text-accent" strokeWidth={1.5} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3 className="m-0 text-[14px] font-medium text-ink">
                     {databaseEngineLabel(database.engine, database.version)}
                   </h3>
-                  <p className="text-xs text-zinc-500 font-mono">
+                  <p className="mt-[2px] mb-0 font-mono text-[11.5px] text-ink-muted">
                     {database.username}@{database.databaseName}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-[14px]">
                 <span
-                  className={`project-service-status-pill inline-flex items-center gap-[6px] text-[11px] font-medium py-[2px] px-[8px] rounded-control-sm border ${
-                    database.status === "running"
-                      ? "border-[rgba(62,207,142,0.25)] bg-[rgba(62,207,142,0.08)] text-[var(--color-accent)]"
-                      : "border-[rgba(245,158,11,0.25)] bg-[rgba(245,158,11,0.08)] text-[#f59e0b]"
-                  }`}
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${databaseStatusTone(database.status)}`}
                 >
-                  <span
-                    className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]"
-                    aria-hidden="true"
-                  />
-                  {databaseStatusLabel(database.status)}
+                  <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+                  {DATABASE_STATUS_LABELS[database.status] ?? database.status}
                 </span>
                 <span
-                  className={`project-health-badge text-[11px] font-semibold py-[2px] px-[7px] rounded-control-sm ${
-                    database.healthy
-                      ? "border border-[rgba(62,207,142,0.2)] bg-[rgba(62,207,142,0.1)] text-[var(--color-accent)]"
-                      : "border border-[rgba(244,63,94,0.2)] bg-[rgba(244,63,94,0.1)] text-[var(--color-danger)]"
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
+                    database.healthy ? "text-accent" : "text-[var(--color-danger)]"
                   }`}
                 >
-                  {database.healthy ? "Healthy" : "Unavailable"}
+                  <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+                  {database.healthy ? "Sehat" : "Tidak tersedia"}
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-zinc-800/80">
+            <div className="grid grid-cols-1 gap-[16px] border-t border-[var(--color-border)] pt-[16px] sm:grid-cols-3">
               <div className="flex flex-col">
-                <span className="text-[11.5px] text-[#716f7c] mb-[3px]">Disk Storage</span>
-                <span className="text-[13px] font-semibold text-ink">{usageLabel(database)}</span>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden mt-1.5">
+                <span className="mb-[4px] text-[11.5px] text-ink-muted">Penyimpanan disk</span>
+                <span className="font-mono text-[12.5px] tabular-nums text-ink-console">
+                  {usageLabel(database)}
+                </span>
+                <div className="mt-[6px] h-[3px] w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]">
                   <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
+                    className="h-full rounded-full bg-accent [transition:width_300ms_ease]"
                     style={{
                       width: `${Math.min(
                         100,
@@ -474,37 +510,47 @@ export function DatabasePanel({
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[11.5px] text-[#716f7c] mb-[3px]">Network Scope</span>
-                <span className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Private Network</span>
+                <span className="mb-[4px] text-[11.5px] text-ink-muted">Jaringan</span>
+                <span className="flex items-center gap-[6px] text-[13px] font-medium text-ink">
+                  <ShieldCheck
+                    className="h-3.5 w-3.5 text-accent"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Jaringan privat</span>
                 </span>
-                <span className="text-[11px] text-zinc-500 mt-1">
-                  Host: db:{database.engine === "mysql" ? "3306" : "5432"}
+                <span className="mt-[4px] text-[11px] text-ink-muted">
+                  Host{" "}
+                  <span className="font-mono">
+                    db:{database.engine === "mysql" ? "3306" : "5432"}
+                  </span>
                 </span>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[11.5px] text-[#716f7c] mb-[3px]">Created At</span>
-                <span className="text-[13px] font-semibold text-ink text-xs text-zinc-300">
+                <span className="mb-[4px] text-[11.5px] text-ink-muted">Dibuat</span>
+                <span className="text-[12.5px] tabular-nums text-ink-console">
                   {formatDateTime(database.createdAt)}
                 </span>
-                <span className="text-[11px] text-zinc-500 mt-1">Daily backups active</span>
+                <span className="mt-[4px] text-[11px] text-ink-muted">Backup harian aktif</span>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Connection URI Card */}
-          <div className="bg-surface rounded-card border border-surface-raised overflow-hidden">
-            <div className="flex items-center justify-between py-[16px] px-[20px] border-b border-b-[#23212a]">
+          <section className={cardClass}>
+            <div
+              className={`${cardHeaderClass} flex flex-wrap items-center justify-between gap-[12px]`}
+            >
               <div>
-                <h3 className="text-[14.5px] font-semibold text-ink m-0">
-                  Private Connection String
-                </h3>
-                <p className="text-[12px] text-[#716f7c] mt-[3px] mb-0 mx-0">
-                  Reachable directly from services in this project via{" "}
-                  <code>db:{database.engine === "mysql" ? "3306" : "5432"}</code>. Injected
-                  automatically as <code>DATABASE_URL</code>.
+                <h3 className="m-0 text-[14px] font-medium text-ink">Connection string privat</h3>
+                <p className="mt-[4px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                  Bisa diakses langsung dari Service di Project ini lewat{" "}
+                  <code className="font-mono text-[11.5px] text-ink-console">
+                    db:{database.engine === "mysql" ? "3306" : "5432"}
+                  </code>
+                  . Disuntikkan otomatis sebagai{" "}
+                  <code className="font-mono text-[11.5px] text-ink-console">DATABASE_URL</code>.
                 </p>
               </div>
 
@@ -515,57 +561,61 @@ export function DatabasePanel({
                   onClick={() => void rotate()}
                   disabled={busy}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 mr-1 ${busy ? "animate-spin" : ""}`} />
-                  <span>Rotate Password</span>
+                  <RefreshCw
+                    className={`mr-[6px] h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Rotasi password</span>
                 </button>
               )}
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="space-y-[16px] p-[20px]">
               {database.connectionString ? (
-                <div className="bg-[#141318] flex items-center justify-between gap-[10px] py-[10px] px-[14px] rounded-control border border-[#232129]">
-                  <div className="flex-1 font-mono text-xs text-zinc-300 overflow-x-auto select-all">
+                <div className="flex items-center justify-between gap-[10px] rounded-control border border-[var(--color-border)] bg-[var(--color-console)] px-[12px] py-[8px]">
+                  <div className="flex-1 select-all overflow-x-auto font-mono text-[12px] text-ink-console">
                     {revealPrivateUri
                       ? database.connectionString
                       : database.connectionString.replace(/:([^:@]+)@/, ":••••••••@")}
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <div className="flex flex-shrink-0 items-center gap-[6px]">
                     <button
                       type="button"
                       className={squareIconButtonClass}
                       onClick={() => setRevealPrivateUri((prev) => !prev)}
-                      title={revealPrivateUri ? "Hide password" : "Show password"}
-                      aria-label="Toggle password visibility"
+                      title={revealPrivateUri ? "Sembunyikan password" : "Tampilkan password"}
+                      aria-label="Ubah visibilitas password"
                     >
                       {revealPrivateUri ? (
-                        <EyeOff className="w-3.5 h-3.5" />
+                        <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
                       ) : (
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
                       )}
                     </button>
                     <button
                       type="button"
                       className={squareIconButtonClass}
                       onClick={() => copyText(database.connectionString ?? "", "private")}
-                      title="Copy connection string"
-                      aria-label="Copy connection string"
+                      title="Salin connection string"
+                      aria-label="Salin connection string"
                     >
                       {copiedPrivate ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
                       ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                       )}
                     </button>
                   </div>
                 </div>
               ) : (
-                <p className="text-zinc-500 text-xs">
-                  Only an owner or admin can view the private connection string.
+                <p className="m-0 text-[12px] text-ink-muted">
+                  Hanya owner atau admin yang bisa melihat connection string privat ini.
                 </p>
               )}
 
               {database.engine === "postgres" ? (
-                <div className="bg-[#141318] flex flex-col rounded-card border border-[#232129] overflow-hidden">
+                <div className="flex flex-col overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-console)]">
                   <CredentialRow
                     label="Host"
                     value={databaseHost}
@@ -594,56 +644,60 @@ export function DatabasePanel({
                       copied={copiedCredential === "Password"}
                     />
                   ) : (
-                    <div className="db-cred-row [@media(max-width:400px)]:py-[10px] [@media(max-width:400px)]:px-[12px] flex flex-col gap-[4px] py-[12px] px-[14px] min-w-0">
-                      <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
-                        Password
+                    <div className="flex min-w-0 flex-col gap-[4px] px-[14px] py-[12px] [&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--color-border)] [@media(max-width:400px)]:px-[12px] [@media(max-width:400px)]:py-[10px]">
+                      <span className="text-[11.5px] text-ink-muted">Password</span>
+                      <span className="min-w-0 text-[12px] leading-[1.5] text-ink-muted">
+                        Hanya owner atau admin
                       </span>
-                      <div className="flex items-start gap-[10px] min-w-0">
-                        <span className="db-cred-value text-ink min-w-0 text-[14px] leading-[1.5] [overflow-wrap:anywhere] text-[#716f7c] [font-family:inherit]">
-                          Owner or admin only
-                        </span>
-                      </div>
                     </div>
                   )}
                 </div>
               ) : null}
 
               {credentialError && database.engine === "postgres" ? (
-                <p className="text-[11.5px] text-[#ff7a82] mt-[6px]" role="alert">
-                  <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                <p className="mt-0 mb-0 text-[11.5px] text-[#ff8a93]" role="alert">
+                  <AlertTriangle
+                    className="mr-[4px] inline h-3 w-3"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   {credentialError}
                 </p>
               ) : null}
             </div>
-          </div>
+          </section>
 
           {/* phpMyAdmin Card (MySQL only) */}
           {database.phpMyAdmin.enabled ? (
-            <div className="bg-surface rounded-card border border-surface-raised overflow-hidden">
-              <div className="flex items-center justify-between py-[16px] px-[20px] border-b border-b-[#23212a]">
+            <section className={cardClass}>
+              <div
+                className={`${cardHeaderClass} flex flex-wrap items-center justify-between gap-[12px]`}
+              >
                 <div>
-                  <div className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[14.5px] font-semibold text-ink m-0">phpMyAdmin</h3>
+                  <div className="flex items-center gap-[8px]">
+                    <Globe
+                      className="h-4 w-4 text-ink-muted"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <h3 className="m-0 text-[14px] font-medium text-ink">phpMyAdmin</h3>
                   </div>
-                  <p className="text-[12px] text-[#716f7c] mt-[3px] mb-0 mx-0">
-                    A browser client for this Database, served on the Platform Domain over HTTPS. It
-                    reaches MySQL through the private Project network.
+                  <p className="mt-[4px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                    Klien browser untuk Database ini, disajikan di Domain Platform lewat HTTPS. Ia
+                    menjangkau MySQL melalui jaringan privat Project.
                   </p>
                 </div>
                 <span
-                  className={`project-proxy-badge inline-flex items-center text-[11px] font-semibold py-[3px] px-[8px] rounded-control-sm ${
-                    database.phpMyAdmin.ready
-                      ? "border border-[rgba(56,189,248,0.25)] bg-[rgba(56,189,248,0.1)] text-[#38bdf8]"
-                      : "border border-[#282631] bg-[#1e1d25] text-[#716f7c]"
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
+                    database.phpMyAdmin.ready ? "text-accent" : "text-[var(--color-warning)]"
                   }`}
                 >
-                  <Radio className="w-3 h-3 mr-1" />
-                  {database.phpMyAdmin.ready ? "Ready" : "Starting"}
+                  <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+                  {database.phpMyAdmin.ready ? "Siap" : "Memulai"}
                 </span>
               </div>
 
-              <div className="p-5 space-y-4">
+              <div className="space-y-[16px] p-[20px]">
                 {database.phpMyAdmin.url ? (
                   <>
                     <button
@@ -653,21 +707,29 @@ export function DatabasePanel({
                       disabled={pmaSigningIn}
                     >
                       {pmaSigningIn ? (
-                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                        <Loader2
+                          className="mr-[6px] h-4 w-4 animate-spin"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Globe className="w-4 h-4 mr-1.5" />
+                        <Globe className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                       )}
-                      {pmaSigningIn ? "Signing in…" : "Open phpMyAdmin"}
+                      {pmaSigningIn ? "Masuk…" : "Buka phpMyAdmin"}
                     </button>
 
                     {credentialError ? (
-                      <p className="text-[11.5px] text-[#ff7a82] mt-[6px]" role="alert">
-                        <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                      <p className="m-0 text-[11.5px] text-[#ff8a93]" role="alert">
+                        <AlertTriangle
+                          className="mr-[4px] inline h-3 w-3"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                         {credentialError}
                       </p>
                     ) : null}
 
-                    <div className="bg-[#141318] flex flex-col rounded-card border border-[#232129] overflow-hidden">
+                    <div className="flex flex-col overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-console)]">
                       <CredentialRow
                         label="Host"
                         value={databaseHost}
@@ -696,74 +758,72 @@ export function DatabasePanel({
                           copied={copiedCredential === "Password"}
                         />
                       ) : (
-                        <div className="db-cred-row [@media(max-width:400px)]:py-[10px] [@media(max-width:400px)]:px-[12px] flex flex-col gap-[4px] py-[12px] px-[14px] min-w-0">
-                          <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
-                            Password
+                        <div className="flex min-w-0 flex-col gap-[4px] px-[14px] py-[12px] [&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--color-border)] [@media(max-width:400px)]:px-[12px] [@media(max-width:400px)]:py-[10px]">
+                          <span className="text-[11.5px] text-ink-muted">Password</span>
+                          <span className="min-w-0 text-[12px] leading-[1.5] text-ink-muted">
+                            Hanya owner atau admin
                           </span>
-                          <div className="flex items-start gap-[10px] min-w-0">
-                            <span className="db-cred-value text-ink min-w-0 text-[14px] leading-[1.5] [overflow-wrap:anywhere] text-[#716f7c] [font-family:inherit]">
-                              Owner or admin only
-                            </span>
-                          </div>
                         </div>
                       )}
                     </div>
 
-                    <p className="text-[11px] text-zinc-500">
-                      Sign in here only with the credentials above; this page is shared by every
-                      MySQL Database on the platform.
+                    <p className="m-0 text-[11px] leading-[1.5] text-ink-muted">
+                      Masuk di sini hanya dengan kredensial di atas; halaman ini dipakai bersama
+                      oleh setiap Database MySQL di platform.
                     </p>
                   </>
                 ) : (
-                  <p className="text-zinc-500 text-xs">
-                    The phpMyAdmin address is not allocated yet. Redeploy the Database to finish
-                    provisioning.
+                  <p className="m-0 text-[12px] text-ink-muted">
+                    Alamat phpMyAdmin belum dialokasikan. Deploy ulang Database untuk menyelesaikan
+                    penyiapan.
                   </p>
                 )}
               </div>
-            </div>
+            </section>
           ) : null}
 
           {/* Public Proxy Card (PostgreSQL only) */}
           {database.engine === "postgres" ? (
-            <div className="bg-surface rounded-card border border-surface-raised overflow-hidden">
-              <div className="flex items-center justify-between py-[16px] px-[20px] border-b border-b-[#23212a]">
+            <section className={cardClass}>
+              <div
+                className={`${cardHeaderClass} flex flex-wrap items-center justify-between gap-[12px]`}
+              >
                 <div>
-                  <div className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-cyan-400" />
-                    <h3 className="text-[14.5px] font-semibold text-ink m-0">
-                      Public Proxy (External Access)
+                  <div className="flex items-center gap-[8px]">
+                    <Globe
+                      className="h-4 w-4 text-ink-muted"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <h3 className="m-0 text-[14px] font-medium text-ink">
+                      Proxy publik (akses eksternal)
                     </h3>
                   </div>
-                  <p className="text-[12px] text-[#716f7c] mt-[3px] mb-0 mx-0">
+                  <p className="mt-[4px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
                     {database.proxy.enabled
-                      ? `Proxy active on public port ${database.proxy.port}. Encrypted via TLS with strict CIDR allowlist enforcement.`
-                      : "Disabled. This database cannot be reached from outside the private network."}
+                      ? `Proxy aktif di port publik ${database.proxy.port}. Terenkripsi TLS dengan allowlist CIDR ketat.`
+                      : "Nonaktif. Database ini tidak bisa dijangkau dari luar jaringan privat."}
                   </p>
                 </div>
 
                 <span
-                  className={`project-proxy-badge inline-flex items-center text-[11px] font-semibold py-[3px] px-[8px] rounded-control-sm ${
-                    database.proxy.enabled
-                      ? "border border-[rgba(56,189,248,0.25)] bg-[rgba(56,189,248,0.1)] text-[#38bdf8]"
-                      : "border border-[#282631] bg-[#1e1d25] text-[#716f7c]"
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
+                    database.proxy.enabled ? "text-accent" : "text-ink-muted"
                   }`}
                 >
-                  <Radio className="w-3 h-3 mr-1" />
-                  {database.proxy.enabled ? "Active" : "Disabled"}
+                  <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+                  {database.proxy.enabled ? "Aktif" : "Nonaktif"}
                 </span>
               </div>
 
-              <div className="p-5 space-y-4">
+              <div className="space-y-[16px] p-[20px]">
                 {canManage ? (
                   <>
                     <div>
-                      <label
-                        htmlFor="proxy-cidrs-input"
-                        className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px]"
-                      >
-                        Allowlisted CIDRs (one per line, e.g. <code>0.0.0.0/0</code> or{" "}
-                        <code>198.51.100.1/32</code>)
+                      <label htmlFor="proxy-cidrs-input" className={fieldLabelClass}>
+                        Allowlist CIDR (satu per baris, mis.{" "}
+                        <code className="font-mono text-[11.5px]">0.0.0.0/0</code> atau{" "}
+                        <code className="font-mono text-[11.5px]">198.51.100.1/32</code>)
                       </label>
                       <textarea
                         id="proxy-cidrs-input"
@@ -772,18 +832,18 @@ export function DatabasePanel({
                         placeholder="0.0.0.0/0"
                         rows={3}
                         spellCheck={false}
-                        className="project-form-input bg-[#1a1920] w-full h-[38px] py-0 px-[12px] rounded-control text-ink text-[13px]! outline-none [transition:border-color_150ms] font-mono text-xs"
+                        className="w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-[8px] font-mono text-[12px] leading-[1.5] text-ink outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
                       />
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-[8px]">
                       <button
                         type="button"
                         className="supabase-btn-green"
                         onClick={() => void enableProxy()}
                         disabled={busy}
                       >
-                        {database.proxy.enabled ? "Update Allowlist" : "Enable Public Proxy"}
+                        {database.proxy.enabled ? "Perbarui allowlist" : "Aktifkan proxy publik"}
                       </button>
 
                       {database.proxy.enabled && (
@@ -793,34 +853,36 @@ export function DatabasePanel({
                           onClick={() => void disableProxy()}
                           disabled={busy}
                         >
-                          Disable Proxy
+                          Nonaktifkan proxy
                         </button>
                       )}
                     </div>
 
                     {database.proxy.enabled && database.proxy.connectionString && (
-                      <div className="pt-2">
-                        <span className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px] block mb-1.5">
-                          Public Connection URI
+                      <div>
+                        <span className="mb-[6px] block text-[12.5px] text-ink-muted">
+                          URI koneksi publik
                         </span>
-                        <div className="bg-[#141318] flex items-center justify-between gap-[10px] py-[10px] px-[14px] rounded-control border border-[#232129]">
-                          <div className="flex-1 font-mono text-xs text-zinc-300 overflow-x-auto select-all">
+                        <div className="flex items-center justify-between gap-[10px] rounded-control border border-[var(--color-border)] bg-[var(--color-console)] px-[12px] py-[8px]">
+                          <div className="flex-1 select-all overflow-x-auto font-mono text-[12px] text-ink-console">
                             {revealPublicUri
                               ? database.proxy.connectionString
                               : database.proxy.connectionString.replace(/:([^:@]+)@/, ":••••••••@")}
                           </div>
-                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <div className="flex flex-shrink-0 items-center gap-[6px]">
                             <button
                               type="button"
                               className={squareIconButtonClass}
                               onClick={() => setRevealPublicUri((prev) => !prev)}
-                              title={revealPublicUri ? "Hide password" : "Show password"}
-                              aria-label="Toggle public password visibility"
+                              title={
+                                revealPublicUri ? "Sembunyikan password" : "Tampilkan password"
+                              }
+                              aria-label="Ubah visibilitas password publik"
                             >
                               {revealPublicUri ? (
-                                <EyeOff className="w-3.5 h-3.5" />
+                                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
                               ) : (
-                                <Eye className="w-3.5 h-3.5" />
+                                <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
                               )}
                             </button>
                             <button
@@ -829,13 +891,13 @@ export function DatabasePanel({
                               onClick={() =>
                                 copyText(database.proxy.connectionString ?? "", "public")
                               }
-                              title="Copy public connection string"
-                              aria-label="Copy public connection string"
+                              title="Salin connection string publik"
+                              aria-label="Salin connection string publik"
                             >
                               {copiedPublic ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <Check className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
                               ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                                <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                               )}
                             </button>
                           </div>
@@ -844,54 +906,55 @@ export function DatabasePanel({
                     )}
                   </>
                 ) : (
-                  <p className="text-zinc-500 text-xs">
-                    Only an owner or admin can manage the public proxy or view its connection
-                    credentials.
+                  <p className="m-0 text-[12px] text-ink-muted">
+                    Hanya owner atau admin yang bisa mengelola proxy publik atau melihat kredensial
+                    koneksinya.
                   </p>
                 )}
               </div>
-            </div>
+            </section>
           ) : (
-            <div className="bg-surface rounded-card border border-surface-raised overflow-hidden">
-              <div className="flex items-center justify-between py-[16px] px-[20px] border-b border-b-[#23212a]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-cyan-400" />
-                    <h3 className="text-[14.5px] font-semibold text-ink m-0">External Access</h3>
-                  </div>
-                  <p className="text-[12px] text-[#716f7c] mt-[3px] mb-0 mx-0">
-                    A MySQL Database is reached through phpMyAdmin above. The TCP public proxy is
-                    PostgreSQL-only because it forwards a TLS stream MySQL does not speak.
-                  </p>
+            <section className={cardClass}>
+              <div className="px-[20px] py-[16px]">
+                <div className="flex items-center gap-[8px]">
+                  <Globe className="h-4 w-4 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+                  <h3 className="m-0 text-[14px] font-medium text-ink">Akses eksternal</h3>
                 </div>
+                <p className="mt-[4px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                  Database MySQL dijangkau lewat phpMyAdmin di atas. Proxy publik TCP hanya tersedia
+                  untuk PostgreSQL karena ia meneruskan stream TLS yang tidak dipakai MySQL.
+                </p>
               </div>
-            </div>
+            </section>
           )}
 
           {/* Delete Database Danger Zone */}
           {canManage && (
-            <div className="bg-surface rounded-card border border-[rgba(244,63,94,0.25)] overflow-hidden">
-              <div className="bg-[rgba(244,63,94,0.03)] py-[16px] px-[20px] border-b border-b-[rgba(244,63,94,0.15)]">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-400" />
-                  <h3 className="text-[14.5px] font-semibold text-[var(--color-danger)] m-0">
-                    Delete Database
+            <section className="overflow-hidden rounded-card border border-[rgba(239,95,107,0.28)] bg-[var(--color-surface)]">
+              <div className="border-b border-[rgba(239,95,107,0.18)] px-[20px] py-[16px]">
+                <div className="flex items-center gap-[8px]">
+                  <AlertTriangle
+                    className="h-4 w-4 text-[var(--color-danger)]"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <h3 className="m-0 text-[14px] font-medium text-[var(--color-danger)]">
+                    Hapus Database
                   </h3>
                 </div>
-                <p className="text-[12px] text-[#9e9aa8] mt-[4px] mb-0 mx-0">
-                  Permanently deletes the {database.engine === "mysql" ? "MySQL" : "PostgreSQL"}{" "}
-                  container, its phpMyAdmin sidecar if any, volume storage, and all relational data.
-                  This action is irreversible.
+                <p className="mt-[6px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                  Menghapus permanen container{" "}
+                  {database.engine === "mysql" ? "MySQL" : "PostgreSQL"}, sidecar phpMyAdmin bila
+                  ada, penyimpanan Volume, dan seluruh data relasional. Tindakan ini tidak bisa
+                  dibatalkan.
                 </p>
               </div>
 
               <form onSubmit={remove} className="p-[20px]">
                 <div className="max-w-md">
-                  <label
-                    htmlFor="delete-db-confirm-input"
-                    className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px]"
-                  >
-                    Type <strong>{projectName}</strong> to confirm deletion:
+                  <label htmlFor="delete-db-confirm-input" className={fieldLabelClass}>
+                    Ketik <strong className="font-medium text-ink">{projectName}</strong> untuk
+                    konfirmasi
                   </label>
                   <input
                     id="delete-db-confirm-input"
@@ -900,21 +963,21 @@ export function DatabasePanel({
                     placeholder={projectName}
                     autoComplete="off"
                     required
-                    className="project-form-input bg-[#1a1920] w-full h-[38px] py-0 px-[12px] rounded-control text-ink text-[13px]! outline-none [transition:border-color_150ms] border-rose-900/50 focus:border-rose-500"
+                    className={`${inputClass} focus:border-[var(--color-danger)]`}
                   />
                 </div>
 
-                <div className="bg-[#141318] flex items-center justify-end py-[14px] px-[20px] border-t border-t-[rgba(244,63,94,0.15)] mt-[20px]">
+                <div className="mt-[20px] flex items-center justify-end border-t border-[rgba(239,95,107,0.18)] pt-[16px]">
                   <button
                     type="submit"
                     className={dangerButtonClass}
                     disabled={busy || confirmation !== projectName}
                   >
-                    {busy ? "Deleting..." : "Delete Database"}
+                    {busy ? "Menghapus…" : "Hapus Database"}
                   </button>
                 </div>
               </form>
-            </div>
+            </section>
           )}
         </>
       )}

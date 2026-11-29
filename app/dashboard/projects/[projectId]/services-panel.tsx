@@ -42,6 +42,14 @@ const EMPTY_FORM = {
   healthPath: "",
 };
 
+const fieldLabelClass = "mb-[6px] block text-[12.5px]! text-ink-muted!";
+const inputClass = [
+  "h-[36px] w-full py-0 px-[12px] rounded-control border border-[var(--color-border)]",
+  "bg-[var(--color-surface)] text-[13px] text-ink outline-none",
+  "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
+].join(" ");
+const modalChromeClass = "max-w-lg bg-[var(--color-surface)]! border-[var(--color-border)]!";
+
 export function ServicesPanel({
   projectId,
   canManage,
@@ -86,7 +94,7 @@ export function ServicesPanel({
       });
       setForm(EMPTY_FORM);
       setModalOpen(false);
-      toast.success("Service created", `"${createdName}" is deploying.`);
+      toast.success("Service dibuat", `"${createdName}" sedang di-deploy.`);
       await panel.refresh();
       onChanged?.();
     } catch (cause) {
@@ -104,7 +112,7 @@ export function ServicesPanel({
     setActionError("");
     try {
       await deleteService(deleteTarget.id, deleteConfirm);
-      toast.success("Service deleted", `"${deleteTarget.name}" has been removed.`);
+      toast.success("Service dihapus", `"${deleteTarget.name}" sudah dihapus.`);
       setDeleteTarget(null);
       setDeleteConfirm("");
       await panel.refresh();
@@ -117,13 +125,13 @@ export function ServicesPanel({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-[16px]">
       {/* Action Toolbar */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-[12px]">
         <div>
-          <h2 className="text-lg font-semibold text-white">Services</h2>
-          <p className="text-xs text-zinc-400">
-            {services.length} of {limit} Services in this project
+          <h2 className="m-0 text-[14px] font-medium text-ink">Service</h2>
+          <p className="mt-[2px] mb-0 text-[12px] tabular-nums text-ink-muted">
+            {services.length} dari {limit} Service di Project ini
           </p>
         </div>
 
@@ -136,50 +144,53 @@ export function ServicesPanel({
               setModalOpen(true);
             }}
             disabled={atLimit || busy}
-            title={atLimit ? `Limit of ${limit} services reached` : undefined}
+            title={atLimit ? `Kuota ${limit} Service tercapai` : undefined}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>New Service</span>
+            <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>Service baru</span>
           </button>
         )}
       </div>
 
       {panel.error || actionError ? (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          className="rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {panel.error || actionError}
+          <span>{panel.error || actionError}</span>
+          {panel.error ? (
+            <span className="mt-[4px] block text-[12px] text-ink-muted">Coba lagi.</span>
+          ) : null}
         </div>
       ) : null}
 
       {/* Services List / Empty State */}
       {loading ? (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 gap-[12px]">
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="bg-surface flex flex-col justify-between p-[16px] rounded-card border border-surface-raised min-h-[120px] h-28"
+              className="min-h-[120px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px]"
               aria-hidden="true"
             >
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-36 rounded mb-2" />
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-48 rounded mb-4" />
-              <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 w-24 rounded" />
+              <div className="mb-3 h-4 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+              <div className="mb-4 h-3 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+              <div className="h-3 w-24 animate-pulse rounded bg-[var(--color-surface-raised)]" />
             </div>
           ))}
         </div>
       ) : services.length === 0 ? (
-        <div className="bg-surface flex flex-col items-center justify-center py-[56px] px-[24px] rounded-card border border-dashed border-[#262430] text-center">
+        <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-[var(--color-border)] px-[24px] py-[56px] text-center">
           <div
-            className="bg-[#211f29] flex items-center justify-center w-[48px] h-[48px] rounded-card-lg"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)]"
             aria-hidden="true"
           >
-            <Container className="w-8 h-8 text-zinc-500" />
+            <Container className="h-6 w-6 text-ink-muted" strokeWidth={1.5} />
           </div>
-          <h3 className="text-base font-semibold text-white mt-3">No services deployed yet</h3>
-          <p className="text-xs text-zinc-400 max-w-md mt-1 mb-4 text-center">
-            Deploy fullstack Next.js apps, Node.js APIs, or custom Docker containers from any public
-            Git repository.
+          <h3 className="mt-[12px] mb-0 text-[14px] font-medium text-ink">Belum ada Service</h3>
+          <p className="mt-[4px] mb-[20px] max-w-[460px] text-[12.5px] leading-[1.5] text-ink-muted">
+            Deploy aplikasi Next.js fullstack, API Node.js, atau container Docker kustom dari
+            repository Git publik.
           </p>
           {canManage && (
             <button
@@ -188,32 +199,32 @@ export function ServicesPanel({
               onClick={() => setModalOpen(true)}
               disabled={atLimit}
             >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Deploy First Service</span>
+              <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Deploy Service pertama</span>
             </button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 gap-[12px]">
           {services.map((service) => {
             const isLive = service.status === "running";
             return (
-              <div
+              <article
                 key={service.id}
-                className="flex flex-col py-[16px] px-[20px] rounded-card bg-surface border border-surface-raised [transition:border-color_150ms] hover:border-[#34323e]"
+                className="flex min-w-0 flex-col rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[14px] [transition:border-color_150ms] hover:border-[#3e443e]"
               >
-                <div className="flex items-center justify-between flex-wrap gap-[12px]">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-[12px]">
+                  <div className="flex min-w-0 items-center gap-[10px]">
                     <div
-                      className="bg-[#211f29] flex items-center justify-center w-[32px] h-[32px] rounded-control shrink-0"
+                      className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control bg-[var(--color-surface-raised)]"
                       aria-hidden="true"
                     >
-                      <Container className="w-4 h-4 text-emerald-400" />
+                      <Container className="h-4 w-4 text-accent" strokeWidth={1.5} />
                     </div>
                     <div className="min-w-0">
                       <Link
                         href={`/dashboard/services/${service.id}`}
-                        className="text-ink hover:text-accent text-[14.5px] font-semibold! no-underline [transition:color_150ms]"
+                        className="block truncate text-[14px] font-medium text-ink no-underline [transition:color_150ms] hover:text-accent"
                       >
                         {service.name}
                       </Link>
@@ -221,24 +232,22 @@ export function ServicesPanel({
                         href={service.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[#716f7c] hover:text-ink-console inline-flex items-center gap-[4px] text-[12px] [font-family:monospace] no-underline mt-[2px]"
+                        className="mt-[2px] inline-flex items-center gap-[4px] font-mono text-[11.5px] text-ink-muted no-underline [transition:color_120ms] hover:text-ink-console"
                       >
-                        <span>{service.platformHostname}</span>
-                        <ExternalLink className="w-3 h-3" />
+                        <span className="truncate">{service.platformHostname}</span>
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                       </a>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-[12px]">
                     <span
-                      className={`project-service-status-pill inline-flex items-center gap-[6px] text-[11px] font-medium py-[2px] px-[8px] rounded-control-sm border ${
-                        isLive
-                          ? "border-[rgba(62,207,142,0.25)] bg-[rgba(62,207,142,0.08)] text-[var(--color-accent)]"
-                          : "border-[rgba(245,158,11,0.25)] bg-[rgba(245,158,11,0.08)] text-[#f59e0b]"
+                      className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
+                        isLive ? "text-accent" : "text-[var(--color-warning)]"
                       }`}
                     >
                       <span
-                        className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]"
+                        className="h-[6px] w-[6px] rounded-full bg-current"
                         aria-hidden="true"
                       />
                       {serviceStatusLabel(service.status)}
@@ -252,39 +261,40 @@ export function ServicesPanel({
                           setDeleteTarget(service);
                           setDeleteConfirm("");
                         }}
-                        title={`Delete ${service.name}`}
-                        aria-label={`Delete ${service.name}`}
+                        title={`Hapus ${service.name}`}
+                        aria-label={`Hapus ${service.name}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center flex-wrap gap-[16px] mt-[14px] pt-[12px] border-t border-t-[#211f27] text-[12px] text-[#8e8c99]">
-                  <span className="flex items-center gap-[5px]">
-                    <GitBranch className="w-3.5 h-3.5 text-zinc-500" />
-                    <span>{service.branch}</span>
+                <div className="mt-[12px] flex flex-wrap items-center gap-[16px] border-t border-[var(--color-border)] pt-[10px] text-[11.5px] text-ink-muted">
+                  <span className="flex items-center gap-[6px]">
+                    <GitBranch className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-mono">{service.branch}</span>
                   </span>
-                  <span className="flex items-center gap-[5px]">
-                    <Server className="w-3.5 h-3.5 text-zinc-500" />
-                    <span>port {service.containerPort}</span>
+                  <span className="flex items-center gap-[6px]">
+                    <Server className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-mono tabular-nums">:{service.containerPort}</span>
                   </span>
-                  <span className="flex items-center gap-[5px]">
-                    <Cpu className="w-3.5 h-3.5 text-zinc-500" />
-                    <span>
+                  <span className="flex items-center gap-[6px]">
+                    <Cpu className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-mono tabular-nums">
                       {service.cpuLimit} vCPU · {service.memoryLimitMb} MB
                     </span>
                   </span>
 
                   <Link
                     href={`/dashboard/services/${service.id}`}
-                    className="text-[#8e8c99] hover:text-accent ml-auto text-[12px] font-medium no-underline [transition:color_150ms]"
+                    className="ml-auto inline-flex items-center gap-[4px] text-[12px] font-medium text-ink-console no-underline [transition:color_150ms] hover:text-accent"
                   >
-                    Manage Service &rarr;
+                    Kelola
+                    <span aria-hidden="true">→</span>
                   </Link>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -295,51 +305,47 @@ export function ServicesPanel({
         <ModalDialog
           labelledBy="create-service-title"
           onClose={() => setModalOpen(false)}
-          className="max-w-lg"
+          className={modalChromeClass}
         >
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <h2 id="create-service-title">Create a new service</h2>
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] px-[20px] py-[16px]">
+            <h2 id="create-service-title" className="m-0 text-[15px] font-medium text-ink">
+              Service baru
+            </h2>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setModalOpen(false)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={submit}>
-            <div className="supabase-modal-body space-y-3.5">
-              <p className="text-sm text-zinc-400 mb-4">
-                Each service builds from a public Git repository and runs as an isolated Docker
-                container with its own subdomain.
+            <div className="space-y-[16px] p-[20px]">
+              <p className="m-0 text-[12.5px] leading-[1.5] text-ink-muted">
+                Setiap Service di-build dari repository Git publik dan berjalan sebagai container
+                Docker terisolasi dengan subdomain sendiri.
               </p>
               <div>
-                <label
-                  htmlFor="service-name-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Service Name
+                <label htmlFor="service-name-input" className={fieldLabelClass}>
+                  Nama Service
                 </label>
                 <input
                   id="service-name-input"
                   value={form.name}
                   maxLength={80}
                   required
-                  placeholder="e.g. web-frontend"
+                  placeholder="mis. web-frontend"
                   onChange={(e) => update("name", e.target.value)}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className={inputClass}
                   autoFocus
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="repo-url-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Git Repository URL (public HTTPS)
+                <label htmlFor="repo-url-input" className={fieldLabelClass}>
+                  URL repository Git (HTTPS publik)
                 </label>
                 <input
                   id="repo-url-input"
@@ -348,36 +354,30 @@ export function ServicesPanel({
                   required
                   placeholder="https://github.com/org/repo"
                   onChange={(e) => update("repoUrl", e.target.value)}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className={inputClass}
                 />
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
-                  No Dockerfile needed: static sites and Node.js/Next.js projects are detected
-                  automatically. Pasting a folder URL (…/tree/main/app) builds just that folder.
+                <p className="mt-[6px] mb-0 text-[11.5px] leading-[1.5] text-ink-muted">
+                  Dockerfile tidak wajib: situs statis dan Project Node.js/Next.js dideteksi
+                  otomatis. Menempel URL folder (…/tree/main/app) hanya mem-build folder itu.
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-[12px]">
                 <div>
-                  <label
-                    htmlFor="branch-input"
-                    className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                  >
-                    Git Branch
+                  <label htmlFor="branch-input" className={fieldLabelClass}>
+                    Branch Git
                   </label>
                   <input
                     id="branch-input"
                     value={form.branch}
                     placeholder="main"
                     onChange={(e) => update("branch", e.target.value)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label
-                    htmlFor="port-input"
-                    className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                  >
-                    Container Port
+                  <label htmlFor="port-input" className={fieldLabelClass}>
+                    Port container
                   </label>
                   <input
                     id="port-input"
@@ -385,53 +385,47 @@ export function ServicesPanel({
                     inputMode="numeric"
                     placeholder="3000"
                     onChange={(e) => update("containerPort", e.target.value)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                    className={`${inputClass} font-mono tabular-nums`}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-[12px]">
                 <div>
-                  <label
-                    htmlFor="dockerfile-input"
-                    className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                  >
-                    Dockerfile Path (Optional)
+                  <label htmlFor="dockerfile-input" className={fieldLabelClass}>
+                    Path Dockerfile (opsional)
                   </label>
                   <input
                     id="dockerfile-input"
                     value={form.dockerfilePath}
                     placeholder="Dockerfile"
                     onChange={(e) => update("dockerfilePath", e.target.value)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono text-xs"
+                    className={`${inputClass} font-mono text-[12px]`}
                   />
                 </div>
                 <div>
-                  <label
-                    htmlFor="health-input"
-                    className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                  >
-                    Health Check Path (Optional)
+                  <label htmlFor="health-input" className={fieldLabelClass}>
+                    Path health check (opsional)
                   </label>
                   <input
                     id="health-input"
                     value={form.healthPath}
                     placeholder="/health"
                     onChange={(e) => update("healthPath", e.target.value)}
-                    className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono text-xs"
+                    className={`${inputClass} font-mono text-[12px]`}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="supabase-modal-footer">
+            <div className="flex items-center justify-end gap-[8px] border-t border-[var(--color-border)] px-[20px] py-[14px]">
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setModalOpen(false)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
@@ -440,11 +434,15 @@ export function ServicesPanel({
               >
                 {busy ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    Creating...
+                    <Loader2
+                      className="mr-[6px] h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    Membuat…
                   </>
                 ) : (
-                  "Create service"
+                  "Buat Service"
                 )}
               </button>
             </div>
@@ -454,61 +452,65 @@ export function ServicesPanel({
 
       {/* Modal: Delete Service Confirmation */}
       {deleteTarget && (
-        <ModalDialog labelledBy="delete-service-dialog-title" onClose={() => setDeleteTarget(null)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px] border-rose-900/40">
-            <div className="flex items-center gap-2 text-rose-400">
-              <AlertTriangle className="w-4 h-4" />
-              <h2 id="delete-service-dialog-title">Delete Service</h2>
+        <ModalDialog
+          labelledBy="delete-service-dialog-title"
+          onClose={() => setDeleteTarget(null)}
+          className={modalChromeClass}
+        >
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] px-[20px] py-[16px]">
+            <div className="flex items-center gap-[8px] text-[var(--color-danger)]">
+              <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <h2 id="delete-service-dialog-title" className="m-0 text-[15px] font-medium">
+                Hapus Service
+              </h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setDeleteTarget(null)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={handleDelete}>
-            <div className="supabase-modal-body space-y-3">
-              <p className="text-xs text-zinc-300">
-                This action will permanently stop container execution and delete all deployments for{" "}
-                <strong className="text-white">{deleteTarget.name}</strong>.
+            <div className="space-y-[16px] p-[20px]">
+              <p className="m-0 text-[12.5px] leading-[1.5] text-ink-muted">
+                Tindakan ini menghentikan container secara permanen dan menghapus semua Deployment
+                untuk <strong className="font-medium text-ink">{deleteTarget.name}</strong>.
               </p>
               <div>
-                <label
-                  htmlFor="delete-service-confirm-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Type <strong>{deleteTarget.name}</strong> to confirm:
+                <label htmlFor="delete-service-confirm-input" className={fieldLabelClass}>
+                  Ketik <strong className="font-medium text-ink">{deleteTarget.name}</strong> untuk
+                  konfirmasi
                 </label>
                 <input
                   id="delete-service-confirm-input"
                   value={deleteConfirm}
                   onChange={(e) => setDeleteConfirm(e.target.value)}
                   placeholder={deleteTarget.name}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] border-rose-900/50 focus:border-rose-500"
+                  className={`${inputClass} focus:border-[var(--color-danger)]`}
                   autoFocus
                 />
               </div>
             </div>
 
-            <div className="supabase-modal-footer">
+            <div className="flex items-center justify-end gap-[8px] border-t border-[var(--color-border)] px-[20px] py-[14px]">
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setDeleteTarget(null)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
                 className={dangerButtonClass}
                 disabled={busy || deleteConfirm !== deleteTarget.name}
               >
-                {busy ? "Deleting..." : "Delete Service"}
+                {busy ? "Menghapus…" : "Hapus Service"}
               </button>
             </div>
           </form>

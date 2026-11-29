@@ -24,10 +24,10 @@ export function InvitationFallback() {
   return (
     <main className="invitation-page grid place-items-center min-h-[100dvh] p-[24px] bg-console text-ink-console">
       <section
-        className="invitation-panel w-[min(100%,440px)] p-[28px] border border-[#322f37] rounded-card-lg bg-[#19171c]"
+        className="invitation-panel w-[min(100%,440px)] rounded-card-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-[28px] text-[13.5px] text-ink-muted"
         role="status"
       >
-        Checking invitation...
+        Memeriksa undangan…
       </section>
     </main>
   );

@@ -13,7 +13,6 @@ import {
   Database,
   Layers,
   ArrowUpRight,
-  Circle,
 } from "lucide-react";
 import { useActiveMember, useActiveOrganization } from "@/lib/auth-client";
 import { createProject, listProjects, type ProjectSummary } from "@/lib/projects-client";
@@ -31,24 +30,19 @@ import {
 } from "@/components/ui-classes";
 
 export const createProjectCtaClass = [
-  "inline-flex items-center gap-[8px] min-h-[38px] py-[8px] px-[18px] rounded-card border-0",
-  "bg-[var(--color-info)]",
-  "[background-image:linear-gradient(180deg,var(--color-info)_0%,#056dff_100%)]",
-  "[box-shadow:inset_0_1px_0_0_rgba(255,255,255,0.25),0_1px_3px_rgba(0,0,0,0.3),0_0_0_1px_#045ede]",
-  "text-ink text-[13.5px]! font-medium! cursor-pointer whitespace-nowrap",
-  "[transition:background-color_150ms_ease,border-color_150ms_ease,box-shadow_150ms_ease,transform_100ms_ease]",
-  "[&:hover:not(:disabled)]:[background-image:linear-gradient(180deg,#4d92ff_0%,#0d73ff_100%)]",
-  "[&:hover:not(:disabled)]:[box-shadow:inset_0_1px_0_0_rgba(255,255,255,0.35),0_2px_6px_rgba(0,0,0,0.35),0_0_0_1px_#056dff]",
-  "[&:hover:not(:disabled)]:text-ink [&:active:not(:disabled)]:translate-y-[1]",
-  "disabled:opacity-[0.5] disabled:cursor-not-allowed disabled:transform-none",
-  "disabled:[box-shadow:none]",
+  "inline-flex items-center gap-[8px] min-h-[36px] py-[8px] px-[14px] rounded-control border-0",
+  "bg-[var(--color-accent)] text-[#07130d] text-[13px]! font-medium! cursor-pointer whitespace-nowrap",
+  "[transition:background-color_150ms_ease,transform_100ms_ease]",
+  "[&:hover:not(:disabled)]:bg-[var(--color-accent-hover)]",
+  "[&:active:not(:disabled)]:scale-[0.99]",
+  "disabled:opacity-[0.45] disabled:cursor-not-allowed",
 ].join(" ");
 
 export const projectsListTableClass = [
-  "supabase-projects-list-table w-full text-[13px] text-left [&_th]:px-[16px] [&_th]:py-[10px]",
-  "[&_th]:bg-[#141318] [&_th]:text-[#716f7c] [&_th]:font-medium [&_th]:text-[12px]",
-  "[&_th]:border-b [&_th]:border-[var(--color-surface-raised)] [&_td]:px-[16px]",
-  "[&_td]:py-[12px] [&_td]:border-b [&_td]:border-[#1f1e25] [&_td]:text-[#c9c7d2]",
+  "w-full text-left text-[13px] [&_th]:px-[16px] [&_th]:py-[10px]",
+  "[&_th]:bg-[var(--color-surface)] [&_th]:text-ink-muted [&_th]:font-normal [&_th]:text-[12px]",
+  "[&_th]:border-b [&_th]:border-[var(--color-border)] [&_td]:px-[16px]",
+  "[&_td]:py-[12px] [&_td]:border-b [&_td]:border-[var(--color-border)] [&_td]:text-ink-console",
   "[&_tr:last-child>td]:border-b-0 [&_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
 ].join(" ");
 
@@ -57,8 +51,6 @@ export default function ProjectsPage() {
   const { data: organization } = useActiveOrganization();
   const { data: activeMember } = useActiveMember();
   const organizationId = organization?.id;
-  // Better Auth stores multiple roles as a comma-separated string, so check the
-  // parsed set rather than the raw value.
   const canManage =
     activeMember?.role
       .split(",")
@@ -69,7 +61,6 @@ export default function ProjectsPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "empty">("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
-  // Create Project Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -83,7 +74,6 @@ export default function ProjectsPage() {
   const projectList: ProjectSummary[] = useMemo(() => projects.data ?? [], [projects.data]);
   const atLimit = projectList.length >= limit;
 
-  // Total DBs and services in organization
   const totalDatabases = useMemo(
     () => projectList.reduce((acc, p) => acc + (p.databaseCount || 0), 0),
     [projectList],
@@ -110,7 +100,7 @@ export default function ProjectsPage() {
       setSlug("");
       setSlugEdited(false);
       setModalOpen(false);
-      toast.success("Project created", `"${createdName}" is ready.`);
+      toast.success("Project dibuat", `"${createdName}" siap dipakai.`);
       await projects.refresh();
     } catch (cause) {
       setFormError(getError(cause));
@@ -119,44 +109,65 @@ export default function ProjectsPage() {
     }
   }
 
+  const usageRows = [
+    { label: "Egress", value: "0 / 5 GB", percent: 0 },
+    {
+      label: "Ukuran Database",
+      value: `${totalDatabases > 0 ? totalDatabases * 10 : 0} / 500 MB`,
+      percent: Math.min(100, Math.round(((totalDatabases * 10) / 500) * 100)),
+    },
+    { label: "Pengguna aktif bulanan", value: "0 / 50.000", percent: 0 },
+    { label: "Penyimpanan file", value: "0 / 1 GB", percent: 0 },
+    { label: "Log ingestion", value: "0 / 1 GB", percent: 0 },
+    { label: "Log query", value: "0 / 100 GB", percent: 0 },
+  ];
+
   return (
-    <div className="pt-[28px] pb-[60px] px-[36px] max-w-[1400px] mx-auto w-full">
-      <div className="mb-[20px]">
-        <h1 className="text-[26px]! font-semibold! tracking-[-0.02em]! text-ink m-0">Projects</h1>
-      </div>
+    <div className="mx-auto w-full max-w-[1440px] px-[32px] pb-[64px] pt-[32px] [@media(max-width:640px)]:px-[20px] [@media(max-width:640px)]:pt-[24px]">
+      <header className="mb-[24px] flex flex-wrap items-end justify-between gap-[12px]">
+        <div>
+          <h1 className="m-0 text-[24px]! font-semibold! tracking-[-0.01em]! text-ink">Project</h1>
+          <p className="mt-[4px] text-[13px] text-ink-muted">
+            Semua Project dan Service di Organization ini.
+          </p>
+        </div>
+        <span className="text-[12px] text-ink-muted tabular-nums">
+          {projectList.length} / {limit} Project
+        </span>
+      </header>
 
       {projects.error ? (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error mb-4"
+          className="dashboard-alert is-error mb-[16px] rounded-card border border-[#8f3d48] bg-[#321a20] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
           {projects.error}
         </div>
       ) : null}
 
-      {/* Toolbar matching Image 2 */}
-      <div className="flex items-center justify-between flex-wrap gap-[12px] mb-[24px]">
-        <div className="flex items-center gap-[10px] flex-wrap">
-          <div className="supabase-project-search relative flex items-center w-[240px]">
+      <div className="mb-[24px] flex flex-wrap items-center justify-between gap-[12px]">
+        <div className="flex flex-wrap items-center gap-[8px]">
+          <div className="relative flex w-[240px] items-center">
             <Search
-              className="absolute left-[10px] w-4 h-4 text-zinc-500 pointer-events-none"
+              className="pointer-events-none absolute left-[10px] h-4 w-4 text-ink-muted"
+              strokeWidth={1.5}
               aria-hidden="true"
             />
             <input
               type="search"
-              placeholder="Search for a project"
+              placeholder="Cari Project"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="supabase-project-search-input bg-surface w-full h-[34px] py-0 pr-[28px] pl-[32px] rounded-control border border-[#282631] text-ink-console text-[13px]! outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
+              className="h-[34px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] py-0 pl-[32px] pr-[28px] text-[13px]! text-ink-console outline-none transition-colors focus:border-[var(--color-accent)]"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-[8px] bg-transparent border-0 text-[#716f7c] cursor-pointer p-[2px] flex"
-                aria-label="Clear search"
+                className="absolute right-[8px] flex cursor-pointer border-0 bg-transparent p-[2px] text-ink-muted hover:text-ink"
+                aria-label="Hapus pencarian"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             )}
           </div>
@@ -166,103 +177,90 @@ export default function ProjectsPage() {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "empty")}
               className={filterSelectClass}
-              aria-label="Filter by project status"
+              aria-label="Filter status Project"
             >
-              <option value="all">Status: All</option>
-              <option value="active">Status: Active</option>
-              <option value="empty">Status: Empty</option>
+              <option value="all">Status: Semua</option>
+              <option value="active">Status: Aktif</option>
+              <option value="empty">Status: Kosong</option>
             </select>
             <ChevronDown
-              className="absolute right-[8px] w-[14px] h-[14px] text-[#716f7c] pointer-events-none"
+              className="pointer-events-none absolute right-[8px] h-[14px] w-[14px] text-ink-muted"
+              strokeWidth={1.5}
               aria-hidden="true"
             />
           </div>
 
-          <div className="relative flex items-center">
-            <span className="inline-flex items-center h-[34px] py-0 px-[12px] rounded-control border border-[#282631] bg-surface text-[#8e8c99] text-[13px] select-none">
-              Sorted by name
-            </span>
-          </div>
+          <span className="inline-flex h-[34px] select-none items-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] text-[13px] text-ink-muted">
+            Urut: nama
+          </span>
         </div>
 
-        <div className="flex items-center gap-[10px]">
-          <div className="bg-surface flex items-center border border-[#282631] rounded-control p-[2px]">
+        <div className="flex items-center gap-[8px]">
+          <div className="flex items-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] p-[2px]">
             <button
               type="button"
-              className={`supabase-view-btn flex items-center justify-center w-[28px] h-[28px] rounded-control-sm bg-transparent border-0 cursor-pointer [transition:color_150ms,background-color_150ms] ${viewMode === "grid" ? "bg-[#282632] text-[var(--color-ink)]" : "text-[#716f7c] hover:text-ink-console"}`}
+              className={`flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-control-sm border-0 transition-colors ${viewMode === "grid" ? "bg-[var(--color-surface-raised)] text-ink" : "bg-transparent text-ink-muted hover:text-ink-console"}`}
               onClick={() => setViewMode("grid")}
-              aria-label="Grid view"
-              title="Grid view"
+              aria-label="Tampilan grid"
+              title="Tampilan grid"
             >
-              <LayoutGrid className="w-4 h-4" />
+              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} />
             </button>
             <button
               type="button"
-              className={`supabase-view-btn flex items-center justify-center w-[28px] h-[28px] rounded-control-sm bg-transparent border-0 cursor-pointer [transition:color_150ms,background-color_150ms] ${viewMode === "list" ? "bg-[#282632] text-[var(--color-ink)]" : "text-[#716f7c] hover:text-ink-console"}`}
+              className={`flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-control-sm border-0 transition-colors ${viewMode === "list" ? "bg-[var(--color-surface-raised)] text-ink" : "bg-transparent text-ink-muted hover:text-ink-console"}`}
               onClick={() => setViewMode("list")}
-              aria-label="List view"
-              title="List view"
+              aria-label="Tampilan daftar"
+              title="Tampilan daftar"
             >
-              <List className="w-4 h-4" />
+              <List className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <button
             type="button"
-            className="supabase-btn-green"
+            className={createProjectCtaClass}
             onClick={() => {
               setFormError("");
               setModalOpen(true);
             }}
             disabled={!canManage || atLimit}
-            title={atLimit ? `Limit of ${limit} projects reached` : undefined}
+            title={atLimit ? `Batas ${limit} Project tercapai` : undefined}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>New project</span>
+            <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>Project baru</span>
           </button>
         </div>
       </div>
 
-      {/* Two Column Layout matching Image 2 */}
-      <div className="supabase-projects-layout grid gap-[24px] grid-cols-[1fr_340px] [align-items:start] [@media(max-width:1024px)]:grid-cols-1">
-        {/* Left / Main Column */}
+      <div className="grid grid-cols-[1fr_320px] items-start gap-[24px] [@media(max-width:1024px)]:grid-cols-1">
         <div className="min-w-0">
           {projects.loading ? (
-            <div className="supabase-projects-grid grid gap-[16px] grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[16px]">
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="bg-surface flex flex-col justify-between p-[16px] rounded-card border border-surface-raised min-h-[120px]"
+                  className="flex min-h-[112px] flex-col justify-between rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px]"
                   aria-hidden="true"
                 >
-                  <div className="flex items-start gap-[12px]">
-                    <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] w-8 h-8 rounded-md" />
-                    <div className="flex-1 space-y-2">
-                      <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 rounded w-3/4" />
-                      <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 rounded w-1/2" />
-                    </div>
+                  <div className="space-y-2">
+                    <div className="h-4 w-3/4 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-[var(--color-surface-raised)]" />
                   </div>
-                  <div className="flex items-center gap-[12px] mt-[16px] pt-[12px] border-t border-t-[#232129] mt-4 pt-3 border-t border-zinc-800">
-                    <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 rounded w-16" />
-                    <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-3 rounded w-16" />
-                  </div>
+                  <div className="mt-[16px] h-3 w-24 animate-pulse rounded bg-[var(--color-surface-raised)]" />
                 </div>
               ))}
             </div>
           ) : projectList.length === 0 ? (
-            /* Create a project Hero Box matching Image 2 */
-            <div className="flex flex-col items-center justify-center text-center py-[64px] px-[32px] rounded-card bg-[#151419] border border-[#24222b]">
-              <div
-                className="flex items-center justify-center mb-[16px] text-[#6a6877]"
+            <div className="flex flex-col items-center justify-center rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[32px] py-[64px] text-center">
+              <Boxes
+                className="mb-[16px] h-7 w-7 text-ink-muted"
+                strokeWidth={1.5}
                 aria-hidden="true"
-              >
-                <Boxes className="w-10 h-10 text-zinc-400" />
-              </div>
-              <h2 className="text-[18px] font-semibold text-ink mt-0 mb-[6px] mx-0">
-                Create a project
-              </h2>
-              <p className="text-[13px] text-[#83818e] mb-[20px]">
-                Launch a complete backend built on Postgres.
+              />
+              <h2 className="m-0 mb-[6px] text-[16px] font-medium text-ink">Belum ada Project</h2>
+              <p className="mb-[20px] text-[13px] text-ink-muted">
+                Satu Project menampung Service, Database, dan Domain untuk satu aplikasi.
               </p>
               <button
                 type="button"
@@ -270,13 +268,15 @@ export default function ProjectsPage() {
                 onClick={() => setModalOpen(true)}
                 disabled={!canManage || atLimit}
               >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>New project</span>
+                <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                <span>Project baru</span>
               </button>
             </div>
           ) : filteredProjects.length === 0 ? (
-            <div className="supabase-empty-filter-state">
-              <p className="text-zinc-400">No projects match the query &ldquo;{search}&rdquo;.</p>
+            <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[24px] py-[40px] text-center">
+              <p className="text-[13px] text-ink-console">
+                Tidak ada Project yang cocok dengan &ldquo;{search}&rdquo;.
+              </p>
               <button
                 type="button"
                 className={spacedSecondaryButtonClass}
@@ -285,62 +285,63 @@ export default function ProjectsPage() {
                   setStatusFilter("all");
                 }}
               >
-                Reset filters
+                Reset filter
               </button>
             </div>
           ) : viewMode === "grid" ? (
-            /* Grid View */
-            <div className="supabase-projects-grid grid gap-[16px] grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[16px]">
               {filteredProjects.map((project) => (
                 <Link
                   key={project.id}
                   href={`/dashboard/projects/${project.id}`}
-                  className="supabase-project-card group bg-surface hover:bg-[#1a1920] flex flex-col justify-between p-[16px] rounded-card border border-surface-raised no-underline [transition:border-color_150ms,background-color_150ms] min-h-[120px] hover:border-[#373441]"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px] no-underline transition-colors hover:border-[#3e443e] hover:bg-[var(--color-surface-raised)]"
                 >
-                  <div className="flex items-start gap-[12px]">
-                    <div className="flex items-center justify-center w-[32px] h-[32px] rounded-control bg-[#211f27] shrink-0">
-                      <span className="font-bold text-sm text-emerald-400">
-                        {project.name.slice(0, 1).toUpperCase()}
-                      </span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="truncate text-[15px] font-semibold text-ink m-0">
+                  <div className="flex items-start justify-between gap-[12px]">
+                    <div className="min-w-0">
+                      <h3 className="m-0 truncate text-[14px] font-medium text-ink">
                         {project.name}
                       </h3>
-                      <p className="truncate text-[12px] text-[#716f7c] [font-family:monospace] mt-[2px] mb-0 mx-0">
+                      <p className="m-0 mt-[2px] truncate font-mono text-[12px] text-ink-muted">
                         {project.slug}
                       </p>
                     </div>
                     <ArrowUpRight
-                      className="supabase-card-arrow w-[16px] h-[16px] text-[#555360] [transition:color_150ms,transform_150ms] group-hover:text-[var(--color-accent)] group-hover:[transform:translate(2px,-2px)]"
+                      className="mt-[2px] h-4 w-4 flex-none text-ink-muted transition-colors group-hover:text-accent"
+                      strokeWidth={1.5}
                       aria-hidden="true"
                     />
                   </div>
 
-                  <div className="flex items-center gap-[12px] mt-[16px] pt-[12px] border-t border-t-[#232129]">
-                    <span className="flex items-center gap-[5px] text-[12px] text-[#8e8c99]">
-                      <Layers className="w-3.5 h-3.5 text-zinc-500" />
-                      <span>{project.serviceCount} Services</span>
+                  <div className="mt-[16px] flex items-center gap-[12px] border-t border-[var(--color-border)] pt-[10px] text-[12px] text-ink-muted">
+                    <span className="flex items-center gap-[5px]">
+                      <Layers className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      {project.serviceCount} Service
                     </span>
-                    <span className="flex items-center gap-[5px] text-[12px] text-[#8e8c99]">
-                      <Database className="w-3.5 h-3.5 text-zinc-500" />
-                      <span>{project.databaseCount} DB</span>
+                    <span className="flex items-center gap-[5px]">
+                      <Database className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      {project.databaseCount} Database
+                    </span>
+                    <span className="ml-auto flex items-center gap-[5px]">
+                      <span
+                        className={`h-[6px] w-[6px] rounded-full ${project.status === "active" ? "bg-accent" : "bg-[#4a514a]"}`}
+                        aria-hidden="true"
+                      />
+                      {project.status === "active" ? "Aktif" : "Kosong"}
                     </span>
                   </div>
                 </Link>
               ))}
             </div>
           ) : (
-            /* List View */
-            <div className="bg-surface border border-[var(--color-surface-raised)] rounded-card overflow-hidden">
+            <div className="overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
               <table className={projectsListTableClass}>
                 <thead>
                   <tr>
                     <th>Project</th>
-                    <th>Services</th>
+                    <th>Service</th>
                     <th>Database</th>
                     <th>Status</th>
-                    <th className="text-right">Action</th>
+                    <th className="text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -349,39 +350,38 @@ export default function ProjectsPage() {
                       <td>
                         <Link
                           href={`/dashboard/projects/${project.id}`}
-                          className="font-medium text-white hover:text-emerald-400 transition-colors"
+                          className="font-medium text-ink-console transition-colors hover:text-accent"
                         >
                           {project.name}
-                          <small className="block text-zinc-500 font-mono text-xs">
+                          <small className="block font-mono text-[11.5px] text-ink-muted">
                             {project.slug}
                           </small>
                         </Link>
                       </td>
-                      <td>{project.serviceCount}</td>
+                      <td className="tabular-nums">{project.serviceCount}</td>
                       <td>
                         {project.databaseCount > 0
                           ? project.databaseEngine === "mysql"
                             ? "MySQL 8"
                             : "PostgreSQL 16"
-                          : "None"}
+                          : "Tidak ada"}
                       </td>
                       <td>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                        <span className="inline-flex items-center gap-[6px] text-[12px] text-ink-console">
                           <span
-                            className={`w-2 h-2 rounded-full ${
-                              project.status === "active" ? "bg-emerald-400" : "bg-zinc-600"
-                            }`}
+                            className={`h-[6px] w-[6px] rounded-full ${project.status === "active" ? "bg-accent" : "bg-[#4a514a]"}`}
+                            aria-hidden="true"
                           />
-                          {project.status === "active" ? "Active" : "Empty"}
+                          {project.status === "active" ? "Aktif" : "Kosong"}
                         </span>
                       </td>
                       <td className="text-right">
                         <Link
                           href={`/dashboard/projects/${project.id}`}
-                          className="text-xs text-zinc-400 hover:text-white inline-flex items-center gap-1"
+                          className="inline-flex items-center gap-[4px] text-[12px] text-ink-muted no-underline hover:text-ink"
                         >
-                          <span>Open</span>
-                          <ArrowUpRight className="w-3 h-3" />
+                          <span>Buka</span>
+                          <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
                         </Link>
                       </td>
                     </tr>
@@ -392,171 +392,74 @@ export default function ProjectsPage() {
           )}
         </div>
 
-        {/* Right Column: Free Plan Usage Panel matching Image 2 */}
-        <aside className="min-w-0" aria-label="Organization resource usage">
-          <div className="bg-[#151419] border border-[#23212a] rounded-card p-[20px]">
-            <div className="flex items-start justify-between gap-[12px] mb-[20px]">
+        <aside className="min-w-0" aria-label="Kuota Organization">
+          <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px]">
+            <div className="mb-[16px] flex items-start justify-between gap-[12px]">
               <div>
-                <h3 className="text-[14px] font-semibold text-ink m-0">Free plan usage</h3>
-                <p className="text-[12px] text-[#716f7c] mt-[2px]">Current billing cycle</p>
+                <h3 className="m-0 text-[13.5px] font-medium text-ink">Kuota Free</h3>
+                <p className="m-0 mt-[2px] text-[12px] text-ink-muted">Siklus berjalan</p>
               </div>
               <button
                 type="button"
-                className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-control bg-[#1c1b22] border border-[#302e3b] text-ink-console text-[12px]! font-medium! cursor-pointer [transition:background-color_150ms,border-color_150ms] whitespace-nowrap hover:bg-[#24232c] hover:border-[#3e3c4b]"
+                className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-control border border-[var(--color-border)] bg-transparent px-[10px] py-[5px] text-[12px]! font-medium! text-ink-console transition-colors hover:bg-[var(--color-surface-raised)]"
               >
-                Upgrade to Pro
+                Upgrade
               </button>
             </div>
 
-            <div className="flex flex-col gap-[12px]">
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">Egress</span>
+            <div className="flex flex-col gap-[14px]">
+              {usageRows.map((row) => (
+                <div key={row.label} className="flex flex-col gap-[6px]">
+                  <div className="flex items-center justify-between text-[12.5px]">
+                    <span className="text-ink-muted">{row.label}</span>
+                    <span className="font-medium text-ink-console tabular-nums">{row.value}</span>
                   </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    0 / 5 GB
-                  </span>
-                </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{ width: "0%" }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">Database size</span>
+                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-300"
+                      style={{ width: `${row.percent}%` }}
+                    />
                   </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    {totalDatabases > 0 ? `${totalDatabases * 10} / 500 MB` : "0 / 500 MB"}
-                  </span>
                 </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{
-                      width: `${Math.min(100, Math.round(((totalDatabases * 10) / 500) * 100))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">Monthly active users</span>
-                  </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    0 / 50,000
-                  </span>
-                </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{ width: "0%" }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">File storage</span>
-                  </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    0 / 1 GB
-                  </span>
-                </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{ width: "0%" }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">Log Ingestion</span>
-                  </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    0 / 1 GB
-                  </span>
-                </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{ width: "0%" }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-[6px] py-[4px] px-[6px] rounded-control [transition:background-color_150ms] hover:bg-[rgba(255,255,255,0.02)]">
-                <div className="flex items-center justify-between text-[13px]">
-                  <div className="flex items-center gap-[8px]">
-                    <Circle className="w-3 h-3 text-zinc-500" />
-                    <span className="text-[#a19fa9]">Log Query</span>
-                  </div>
-                  <span className="text-ink font-medium [font-family:inherit] text-[12px]">
-                    0 / 100 GB
-                  </span>
-                </div>
-                <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
-                    style={{ width: "0%" }}
-                  />
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </aside>
       </div>
 
-      {/* Modal: Create Project */}
       {modalOpen && (
         <ModalDialog labelledBy="create-project-title" onClose={() => setModalOpen(false)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <h2 id="create-project-title">Create a new project</h2>
+          <div className="supabase-modal-header flex items-center justify-between px-[20px] py-[18px]">
+            <h2 id="create-project-title">Project baru</h2>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setModalOpen(false)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={handleCreateProject}>
             <div className="supabase-modal-body">
-              <p className="text-sm text-zinc-400 mb-4">
-                Each project provides an isolated environment for your services and a dedicated
-                PostgreSQL or MySQL database.
+              <p className="mb-4 text-[13px] text-ink-muted">
+                Setiap Project punya environment terisolasi untuk Service dan satu Database
+                PostgreSQL atau MySQL.
               </p>
 
               <div className="mb-4">
                 <label
                   htmlFor="project-name-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
+                  className="mb-[6px] block text-[13px] font-medium text-ink-console"
                 >
-                  Project name
+                  Nama Project
                 </label>
                 <input
                   id="project-name-input"
                   type="text"
                   required
-                  placeholder="e.g. My Next.js Backend"
+                  placeholder="mis. API Toko"
                   maxLength={80}
                   value={name}
                   onChange={(event) => {
@@ -564,7 +467,7 @@ export default function ProjectsPage() {
                     setName(value);
                     if (!slugEdited) setSlug(slugify(value));
                   }}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className="supabase-modal-input h-[38px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-console)] px-[12px] py-0 text-ink outline-none transition-colors focus:border-[var(--color-accent)]"
                   autoFocus
                 />
               </div>
@@ -572,28 +475,30 @@ export default function ProjectsPage() {
               <div>
                 <label
                   htmlFor="project-slug-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
+                  className="mb-[6px] block text-[13px] font-medium text-ink-console"
                 >
-                  Slug identifier
+                  Slug
                 </label>
                 <input
                   id="project-slug-input"
                   type="text"
                   maxLength={MAX_SLUG_LENGTH}
-                  placeholder="my-next-backend"
+                  placeholder="api-toko"
                   value={slug}
                   onChange={(event) => {
                     setSlugEdited(true);
                     setSlug(event.target.value);
                   }}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono text-sm"
+                  className="supabase-modal-input h-[38px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-console)] px-[12px] py-0 font-mono text-[13px] text-ink outline-none transition-colors focus:border-[var(--color-accent)]"
                 />
-                <p className="text-xs text-zinc-500 mt-1">
-                  Used in service domain names and internal routing.
+                <p className="mt-[4px] text-[12px] text-ink-muted">
+                  Dipakai di nama domain Service dan routing internal.
                 </p>
               </div>
 
-              {formError && <p className="text-xs text-rose-400 mt-3">{formError}</p>}
+              {formError && (
+                <p className="mt-3 text-[12px] text-[var(--color-danger)]">{formError}</p>
+              )}
             </div>
 
             <div className="supabase-modal-footer">
@@ -603,10 +508,10 @@ export default function ProjectsPage() {
                 onClick={() => setModalOpen(false)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button type="submit" className="supabase-btn-green" disabled={busy || !name.trim()}>
-                {busy ? "Creating..." : "Create project"}
+                {busy ? "Membuat…" : "Buat Project"}
               </button>
             </div>
           </form>

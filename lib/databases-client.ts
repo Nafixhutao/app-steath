@@ -142,10 +142,10 @@ export function disableProjectDatabaseProxy(projectId: string): Promise<Database
 }
 
 const STATUS_LABELS: Record<DatabaseStatus, string> = {
-  provisioning: "Provisioning",
-  running: "Running",
-  stopped: "Stopped",
-  failed: "Failed",
+  provisioning: "Menyiapkan",
+  running: "Berjalan",
+  stopped: "Berhenti",
+  failed: "Gagal",
 };
 
 const ENGINE_LABELS: Record<DatabaseEngine, string> = {

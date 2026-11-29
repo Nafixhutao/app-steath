@@ -46,6 +46,17 @@ export function redeployDeployment(deploymentId: string): Promise<DeploymentSumm
   );
 }
 
+/**
+ * Starts a past Deployment's image again without rebuilding it. This is the fast
+ * path back to a known-good version; the image has to still be on the node.
+ */
+export function rollbackDeployment(deploymentId: string): Promise<DeploymentSummary> {
+  return request<DeploymentSummary>(
+    `/api/deployments/${encodeURIComponent(deploymentId)}/rollback`,
+    { method: "POST" },
+  );
+}
+
 export type DeploymentCancelResult = {
   deployment: DeploymentSummary;
   aborted: {
@@ -75,10 +86,12 @@ export function listNodes(): Promise<NodeSummary[]> {
 
 export type ServiceRuntimeState = {
   serviceId: string;
-  status: "running" | "stopped" | "absent";
+  status: "running" | "restarting" | "stopped" | "absent";
   containerId: string | null;
   deploymentId: string | null;
   hostname: string | null;
+  /** Docker's automatic restarts; a climbing number means a crash loop. */
+  restartCount: number;
 };
 
 export type ServiceRuntimeAction = "stop" | "start" | "restart";
@@ -116,7 +129,7 @@ export async function streamRuntimeLog(
     const payload = (await response.json().catch(() => ({}))) as {
       error?: { message?: string };
     };
-    throw new Error(payload.error?.message ?? "The runtime log could not be read.");
+    throw new Error(payload.error?.message ?? "Log runtime tidak bisa dibaca.");
   }
 
   const reader = response.body.getReader();
@@ -146,21 +159,23 @@ export async function streamRuntimeLog(
 export function serviceRuntimeLabel(status: ServiceRuntimeState["status"]): string {
   switch (status) {
     case "running":
-      return "Running";
+      return "Berjalan";
+    case "restarting":
+      return "Crash-loop";
     case "stopped":
-      return "Stopped";
+      return "Berhenti";
     default:
-      return "Not deployed";
+      return "Belum di-deploy";
   }
 }
 
 const STATUS_LABELS: Record<DeploymentStatus, string> = {
-  queued: "Queued",
-  building: "Building",
-  deploying: "Deploying",
-  running: "Running",
-  failed: "Failed",
-  cancelled: "Cancelled",
+  queued: "Menunggu",
+  building: "Build",
+  deploying: "Deploy",
+  running: "Berjalan",
+  failed: "Gagal",
+  cancelled: "Dibatalkan",
 };
 
 export function deploymentStatusLabel(status: DeploymentStatus): string {

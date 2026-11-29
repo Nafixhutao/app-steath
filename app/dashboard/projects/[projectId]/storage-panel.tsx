@@ -41,9 +41,9 @@ import {
 } from "@/components/ui-classes";
 
 const STATUS_LABELS: Record<StorageBucketStatus, string> = {
-  provisioning: "Provisioning",
-  ready: "Ready",
-  failed: "Failed",
+  provisioning: "Menyiapkan",
+  ready: "Siap",
+  failed: "Gagal",
 };
 
 /** S3 bucket names: 3–63 characters, lowercase alphanumeric and dashes only. */
@@ -53,6 +53,18 @@ const MAX_QUOTA_MB = QUOTAS.bucketStorageMb;
 const QUOTA_CHOICES = [256, 512, QUOTAS.bucketStorageMb].filter(
   (value, index, values) => value <= QUOTAS.bucketStorageMb && values.indexOf(value) === index,
 );
+
+const copyButtonClass = [
+  credentialToggleClass,
+  "min-w-[32px]! min-h-[32px]! rounded-control-sm",
+].join(" ");
+const fieldLabelClass = "mb-[6px] block text-[12.5px]! text-ink-muted!";
+const inputClass = [
+  "w-full h-[36px] py-0 px-[12px] rounded-control border border-[var(--color-border)]",
+  "bg-[var(--color-surface)] text-[13px] text-ink outline-none",
+  "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
+].join(" ");
+const modalChromeClass = "bg-[var(--color-surface)]! border-[var(--color-border)]!";
 
 /** The API reports a bare hostname; the browser always talks to it over TLS. */
 function endpointBase(endpoint: string): string {
@@ -66,7 +78,7 @@ function bucketUrl(bucket: StorageBucketSummary): string {
 }
 
 function usageLabel(bucket: StorageBucketSummary): string {
-  return bucket.usageMb === null ? "—" : `${bucket.usageMb} MB of ${bucket.quotaMb} MB`;
+  return bucket.usageMb === null ? "—" : `${bucket.usageMb} MB dari ${bucket.quotaMb} MB`;
 }
 
 /** A label/value pair with its own copy button, as in the Database credentials card. */
@@ -79,35 +91,34 @@ function CopyValue({ label, value }: { label: string; value: string }) {
     void navigator.clipboard.writeText(value).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-      toast.success(`${label} copied`);
+      toast.success(`${label} disalin`);
     });
   }
 
   return (
     <div className={credentialRowClass}>
-      <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
+      <span className="flex items-center gap-[8px] text-[11.5px] font-normal text-ink-muted">
         {label}
         {copied ? (
-          <span
-            className="db-cred-copied normal-case text-[10px] font-semibold tracking-[0.02em] text-accent"
-            role="status"
-          >
+          <span className="text-[11px] font-medium text-accent" role="status">
             Tersalin
           </span>
         ) : null}
       </span>
-      <div className="flex items-start gap-[10px] min-w-0">
-        <span className="db-cred-value flex-auto [word-break:break-all] [font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] text-ink min-w-0 text-[14px] leading-[1.5] [overflow-wrap:anywhere] is-mono">
-          {value}
-        </span>
+      <div className="flex min-w-0 items-start gap-[10px]">
+        <span className={credentialValueClass}>{value}</span>
         <button
           type="button"
-          className={credentialToggleClass}
+          className={copyButtonClass}
           onClick={copy}
-          aria-label={`Copy ${label.toLowerCase()}`}
-          title={`Copy ${label.toLowerCase()}`}
+          aria-label={`Salin ${label.toLowerCase()}`}
+          title={`Salin ${label.toLowerCase()}`}
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+          {copied ? (
+            <Check className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+          )}
         </button>
       </div>
     </div>
@@ -133,7 +144,7 @@ function SecretKeyRow({ projectId, bucketId }: { projectId: string; bucketId: st
       setSecret(result.secretKey);
       return result.secretKey;
     } catch (cause) {
-      toast.error("Could not reveal the secret key", getError(cause));
+      toast.error("Gagal menampilkan kunci rahasia", getError(cause));
       return null;
     } finally {
       setLoading(false);
@@ -157,59 +168,68 @@ function SecretKeyRow({ projectId, bucketId }: { projectId: string; bucketId: st
     void navigator.clipboard.writeText(value).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-      toast.success("Secret key copied", "Store it somewhere safe.");
+      toast.success("Kunci rahasia disalin", "Simpan di tempat yang aman.");
     });
   }
 
   return (
     <div className={credentialRowClass}>
-      <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
+      <span className="flex items-center gap-[8px] text-[11.5px] font-normal text-ink-muted">
         Secret key
         {copied ? (
-          <span
-            className="db-cred-copied normal-case text-[10px] font-semibold tracking-[0.02em] text-accent"
-            role="status"
-          >
+          <span className="text-[11px] font-medium text-accent" role="status">
             Tersalin
           </span>
         ) : null}
       </span>
-      <div className="flex items-start gap-[10px] min-w-0">
+      <div className="flex min-w-0 items-start gap-[10px]">
         <span className={credentialValueClass} aria-live="polite">
           {loading ? (
-            <span className="text-[#716f7c] [font-family:inherit]">
-              <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Loading…
+            <span className="text-[12.5px] text-ink-muted">
+              <Loader2
+                className="mr-[6px] inline h-3.5 w-3.5 animate-spin"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              Memuat…
             </span>
           ) : visible && secret ? (
             secret
           ) : secret ? (
             "••••••••••••••••"
           ) : (
-            <span className="text-[#716f7c] [font-family:inherit]">Hidden</span>
+            <span className="text-[12.5px] text-ink-muted">Tersembunyi</span>
           )}
         </span>
       </div>
-      <div className="db-cred-password-actions [@media(max-width:400px)]:w-full flex flex-wrap gap-[8px] mt-[8px]">
+      <div className="mt-[8px] flex flex-wrap gap-[8px] [@media(max-width:400px)]:w-full">
         <button
           type="button"
           className={credentialActionClass}
           onClick={() => void toggle()}
           disabled={loading}
-          aria-label={visible ? "Hide secret key" : "Reveal secret key"}
+          aria-label={visible ? "Sembunyikan secret key" : "Tampilkan secret key"}
         >
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          {visible ? "Hide" : "Reveal"}
+          {visible ? (
+            <EyeOff className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Eye className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          {visible ? "Sembunyikan" : "Tampilkan"}
         </button>
         <button
           type="button"
           className={credentialActionClass}
           onClick={() => void copySecret()}
           disabled={loading}
-          aria-label="Copy secret key"
+          aria-label="Salin secret key"
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-          {copied ? "Tersalin" : "Copy"}
+          {copied ? (
+            <Check className="h-4 w-4 text-accent" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          {copied ? "Tersalin" : "Salin"}
         </button>
       </div>
     </div>
@@ -238,7 +258,7 @@ const s3 = new S3Client({
   forcePathStyle: true, // path-style: /<bucket>/<key>
   credentials: {
     accessKeyId: "${bucket.accessKey}",
-    secretAccessKey: "YOUR_SECRET_KEY", // reveal it above
+    secretAccessKey: "YOUR_SECRET_KEY", // tampilkan di atas
   },
 });
 
@@ -247,47 +267,45 @@ await s3.send(new PutObjectCommand({
   Key: "hello.txt",
   Body: "Hello from S3",
 }));
-${bucket.public ? `// Public buckets allow anonymous reads:\n// ${publicUrl}\n` : ""}`;
+${bucket.public ? `// Bucket publik mengizinkan baca anonim:\n// ${publicUrl}\n` : ""}`;
 
   return (
-    <div className="flex flex-col py-[16px] px-[20px] rounded-card bg-surface border border-surface-raised [transition:border-color_150ms] hover:border-[#34323e]">
-      <div className="flex items-center justify-between flex-wrap gap-[12px]">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <article className="flex min-w-0 flex-col rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[14px] [transition:border-color_150ms] hover:border-[#3e443e]">
+      <div className="flex flex-wrap items-center justify-between gap-[12px]">
+        <div className="flex min-w-0 items-center gap-[10px]">
           <div
-            className="bg-[#211f29] flex items-center justify-center w-[32px] h-[32px] rounded-control shrink-0"
+            className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-control bg-[var(--color-surface-raised)]"
             aria-hidden="true"
           >
-            <HardDrive className="w-4 h-4 text-emerald-400" />
+            <HardDrive className="h-4 w-4 text-accent" strokeWidth={1.5} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-ink hover:text-accent text-[14.5px] font-semibold! no-underline [transition:color_150ms]">
-              {bucket.name}
-            </h3>
-            <span className="text-[#716f7c] hover:text-ink-console inline-flex items-center gap-[4px] text-[12px] [font-family:monospace] no-underline mt-[2px]">
+            <h3 className="m-0 truncate text-[14px] font-medium text-ink">{bucket.name}</h3>
+            <span className="mt-[2px] inline-flex items-center gap-[4px] font-mono text-[11.5px] text-ink-muted">
               {bucket.objectName}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className={`project-proxy-badge inline-flex items-center text-[11px] font-semibold py-[3px] px-[8px] rounded-control-sm ${bucket.public ? "border border-[rgba(56,189,248,0.25)] bg-[rgba(56,189,248,0.1)] text-[#38bdf8]" : "border border-[#282631] bg-[#1e1d25] text-[#716f7c]"}`}
-          >
-            {bucket.public ? <Globe className="w-3 h-3 mr-1" /> : <Lock className="w-3 h-3 mr-1" />}
-            {bucket.public ? "Public" : "Private"}
+        <div className="flex flex-wrap items-center gap-[14px]">
+          <span className="inline-flex items-center gap-[6px] text-[11.5px] text-ink-muted">
+            {bucket.public ? (
+              <Globe className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <Lock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            )}
+            {bucket.public ? "Publik" : "Privat"}
           </span>
           <span
-            className={`project-service-status-pill inline-flex items-center gap-[6px] text-[11px] font-medium py-[2px] px-[8px] rounded-control-sm border ${ready ? "border-[rgba(62,207,142,0.25)] bg-[rgba(62,207,142,0.08)] text-[var(--color-accent)]" : "border-[rgba(245,158,11,0.25)] bg-[rgba(245,158,11,0.08)] text-[#f59e0b]"}`}
+            className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${ready ? "text-accent" : "text-[var(--color-warning)]"}`}
           >
-            <span
-              className="project-status-dot bg-current w-[6px] h-[6px] rounded-[50%]"
-              aria-hidden="true"
-            />
+            <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
             {STATUS_LABELS[bucket.status]}
           </span>
           {bucket.healthy ? null : (
-            <span className="project-health-badge text-[11px] font-semibold py-[2px] px-[7px] rounded-control-sm border border-[rgba(244,63,94,0.2)] bg-[rgba(244,63,94,0.1)] text-[var(--color-danger)]">
-              Unavailable
+            <span className="inline-flex items-center gap-[6px] text-[11.5px] font-medium text-[var(--color-danger)]">
+              <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+              Tidak tersedia
             </span>
           )}
           {canManage ? (
@@ -296,22 +314,24 @@ ${bucket.public ? `// Public buckets allow anonymous reads:\n// ${publicUrl}\n` 
               className={serviceDeleteButtonClass}
               onClick={() => onDelete(bucket)}
               disabled={busy}
-              title={`Delete ${bucket.name}`}
-              aria-label={`Delete ${bucket.name}`}
+              title={`Hapus ${bucket.name}`}
+              aria-label={`Hapus ${bucket.name}`}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           ) : null}
         </div>
       </div>
 
-      <div className="flex items-center flex-wrap gap-[16px] mt-[14px] pt-[12px] border-t border-t-[#211f27] text-[12px] text-[#8e8c99]">
-        <div className="flex flex-col min-w-[150px]">
-          <span className="text-[11.5px] text-[#716f7c] mb-[3px]">Storage used</span>
-          <span className="text-[13px] font-semibold text-ink">{usageLabel(bucket)}</span>
-          <div className="bg-[#211f2a] w-full h-[4px] rounded-[99px] overflow-hidden mt-1.5">
+      <div className="mt-[12px] flex flex-wrap items-center gap-[16px] border-t border-[var(--color-border)] pt-[10px] text-[11.5px] text-ink-muted">
+        <div className="flex min-w-[150px] flex-col">
+          <span className="mb-[4px] text-[11.5px] text-ink-muted">Storage terpakai</span>
+          <span className="font-mono text-[12.5px] tabular-nums text-ink-console">
+            {usageLabel(bucket)}
+          </span>
+          <div className="mt-[6px] h-[3px] w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]">
             <div
-              className="bg-accent h-full rounded-[99px] [transition:width_300ms_ease]"
+              className="h-full rounded-full bg-accent [transition:width_300ms_ease]"
               style={{
                 width: `${
                   bucket.quotaMb > 0
@@ -322,47 +342,46 @@ ${bucket.public ? `// Public buckets allow anonymous reads:\n// ${publicUrl}\n` 
             />
           </div>
         </div>
-        <div className="flex flex-col min-w-[150px]">
-          <span className="text-[11.5px] text-[#716f7c] mb-[3px]">Created At</span>
-          <span className="text-[13px] font-semibold text-ink text-xs text-zinc-300">
+        <div className="flex min-w-[150px] flex-col">
+          <span className="mb-[4px] text-[11.5px] text-ink-muted">Dibuat</span>
+          <span className="text-[12.5px] tabular-nums text-ink-console">
             {formatDateTime(bucket.createdAt)}
           </span>
         </div>
       </div>
 
-      <div className="bg-[#141318] flex flex-col rounded-card border border-[#232129] overflow-hidden mt-4">
+      <div className="mt-[16px] flex flex-col overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-console)]">
         <CopyValue label="Endpoint URL" value={url} />
         <CopyValue label="Access key" value={bucket.accessKey} />
         {canManage ? (
           <SecretKeyRow projectId={bucket.projectId} bucketId={bucket.id} />
         ) : (
           <div className={credentialRowClass}>
-            <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
+            <span className="flex items-center gap-[8px] text-[11.5px] font-normal text-ink-muted">
               Secret key
             </span>
-            <div className="flex items-start gap-[10px] min-w-0">
-              <span className="db-cred-value flex-auto [word-break:break-all] [font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] text-ink min-w-0 text-[14px] leading-[1.5] [overflow-wrap:anywhere] text-[#716f7c] [font-family:inherit]">
-                Owner or admin only
+            <div className="flex min-w-0 items-start gap-[10px]">
+              <span className="min-w-0 text-[12px] leading-[1.5] text-ink-muted">
+                Hanya owner atau admin
               </span>
             </div>
           </div>
         )}
       </div>
 
-      <p className="text-[11px] text-zinc-500 mt-2">
-        Secret keys are stored encrypted at rest and can be revealed at any time by an owner or
-        admin.
+      <p className="mt-[8px] mb-0 text-[11px] leading-[1.5] text-ink-muted">
+        Secret key disimpan terenkripsi dan bisa ditampilkan kapan saja oleh owner atau admin.
       </p>
 
-      <details className="mt-3">
-        <summary className="text-xs text-zinc-400 hover:text-white w-fit">
-          Show AWS SDK (JavaScript) example
+      <details className="mt-[12px]">
+        <summary className="w-fit text-[12px] text-ink-muted hover:text-ink-console">
+          Contoh AWS SDK (JavaScript)
         </summary>
-        <pre className="mt-2 overflow-x-auto rounded-md border border-zinc-800 bg-[#141318] p-3 font-mono text-[11px] leading-relaxed text-zinc-300">
+        <pre className="mt-[8px] overflow-x-auto rounded-control border border-[var(--color-border)] bg-[var(--color-console)] p-[12px] font-mono text-[11px] leading-[1.6] text-ink-console">
           {sdkExample}
         </pre>
       </details>
-    </div>
+    </article>
   );
 }
 
@@ -409,12 +428,12 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
       });
       setForm(EMPTY_FORM);
       setModalOpen(false);
-      toast.success("Bucket created", `"${created.name}" is being provisioned.`);
+      toast.success("Bucket dibuat", `"${created.name}" sedang disiapkan.`);
       await panel.refresh();
     } catch (cause) {
       const message = getError(cause);
       setActionError(message);
-      toast.error("Could not create bucket", message);
+      toast.error("Gagal membuat Bucket", message);
     } finally {
       setBusy(false);
     }
@@ -428,14 +447,14 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
     setActionError("");
     try {
       await deleteProjectStorageBucket(projectId, deleteTarget.id, deleteConfirm);
-      toast.success("Bucket deleted", `"${deleteTarget.name}" and all its objects are gone.`);
+      toast.success("Bucket dihapus", `"${deleteTarget.name}" beserta seluruh objeknya dihapus.`);
       setDeleteTarget(null);
       setDeleteConfirm("");
       await panel.refresh();
     } catch (cause) {
       const message = getError(cause);
       setActionError(message);
-      toast.error("Could not delete bucket", message);
+      toast.error("Gagal menghapus Bucket", message);
     } finally {
       setBusy(false);
     }
@@ -443,15 +462,15 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
 
   if (panel.loading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-[16px]">
         <div
-          className="bg-surface flex flex-col justify-between p-[16px] rounded-card border border-surface-raised min-h-[120px] h-44"
+          className="min-h-[120px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[16px]"
           aria-hidden="true"
         >
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-5 w-48 rounded mb-4" />
+          <div className="mb-4 h-5 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
           <div className="grid grid-cols-1 gap-4">
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
-            <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-12 rounded" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+            <div className="h-12 animate-pulse rounded bg-[var(--color-surface-raised)]" />
           </div>
         </div>
       </div>
@@ -459,13 +478,19 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="space-y-[16px]">
+      <div className="flex flex-wrap items-center justify-between gap-[12px]">
         <div>
-          <h2 className="text-lg font-semibold text-white">Object Storage</h2>
-          <p className="text-xs text-zinc-400">
-            {buckets.length} of {QUOTAS.bucketsPerProject} Buckets in this project
-            {endpoint ? ` · S3 endpoint ${endpoint}` : ""}
+          <h2 className="m-0 text-[14px] font-medium text-ink">Object Storage</h2>
+          <p className="mt-[2px] mb-0 text-[12px] tabular-nums text-ink-muted">
+            {buckets.length} dari {QUOTAS.bucketsPerProject} Bucket di Project ini
+            {endpoint ? (
+              <>
+                {" · "}S3 endpoint <span className="font-mono text-[11.5px]">{endpoint}</span>
+              </>
+            ) : (
+              ""
+            )}
           </p>
         </div>
 
@@ -479,35 +504,38 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
               setModalOpen(true);
             }}
             disabled={atLimit || busy}
-            title={atLimit ? `Limit of ${QUOTAS.bucketsPerProject} buckets reached` : undefined}
+            title={atLimit ? `Kuota ${QUOTAS.bucketsPerProject} Bucket tercapai` : undefined}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>New Bucket</span>
+            <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>Bucket baru</span>
           </button>
         ) : null}
       </div>
 
       {!modalOpen && !deleteTarget && (panel.error || actionError) ? (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          className="rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {panel.error || actionError}
+          <span>{panel.error || actionError}</span>
+          {panel.error ? (
+            <span className="mt-[4px] block text-[12px] text-ink-muted">Coba lagi.</span>
+          ) : null}
         </div>
       ) : null}
 
       {buckets.length === 0 ? (
-        <div className="bg-surface flex flex-col items-center justify-center py-[56px] px-[24px] rounded-card border border-dashed border-[#262430] text-center">
+        <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-[var(--color-border)] px-[24px] py-[56px] text-center">
           <div
-            className="bg-[#211f29] flex items-center justify-center w-[48px] h-[48px] rounded-card-lg"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)]"
             aria-hidden="true"
           >
-            <HardDrive className="w-8 h-8 text-zinc-500" />
+            <HardDrive className="h-6 w-6 text-ink-muted" strokeWidth={1.5} />
           </div>
-          <h3 className="text-base font-semibold text-white mt-3">No buckets yet</h3>
-          <p className="text-xs text-zinc-400 max-w-md mt-1 mb-4 text-center">
-            Create an S3-compatible bucket for uploads, backups, or static assets. Services in this
-            project reach it over the private storage network.
+          <h3 className="mt-[12px] mb-0 text-[14px] font-medium text-ink">Belum ada Bucket</h3>
+          <p className="mt-[4px] mb-[20px] max-w-[460px] text-[12.5px] leading-[1.5] text-ink-muted">
+            Buat Bucket yang kompatibel S3 untuk unggahan, Backup, atau aset statis. Service di
+            Project ini menjangkaunya lewat jaringan Storage privat.
           </p>
           {canManage ? (
             <button
@@ -519,13 +547,13 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
               }}
               disabled={atLimit}
             >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Create First Bucket</span>
+              <Plus className="mr-[6px] h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Buat Bucket pertama</span>
             </button>
           ) : null}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 gap-[12px]">
           {buckets.map((bucket) => (
             <BucketCard
               key={bucket.id}
@@ -544,32 +572,35 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
 
       {/* Modal: Create Bucket */}
       {modalOpen ? (
-        <ModalDialog labelledBy="create-bucket-title" onClose={() => setModalOpen(false)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px]">
-            <h2 id="create-bucket-title">Create a new bucket</h2>
+        <ModalDialog
+          labelledBy="create-bucket-title"
+          onClose={() => setModalOpen(false)}
+          className={modalChromeClass}
+        >
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] px-[20px] py-[16px]">
+            <h2 id="create-bucket-title" className="m-0 text-[15px] font-medium text-ink">
+              Bucket baru
+            </h2>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setModalOpen(false)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={submit}>
-            <div className="supabase-modal-body space-y-3.5">
-              <p className="text-sm text-zinc-400">
-                An S3-compatible bucket on the platform storage node, with its own access key and
-                optional anonymous read access.
+            <div className="space-y-[16px] p-[20px]">
+              <p className="m-0 text-[12.5px] leading-[1.5] text-ink-muted">
+                Bucket kompatibel S3 di node Storage platform, dengan access key sendiri dan akses
+                baca anonim opsional.
               </p>
 
               <div>
-                <label
-                  htmlFor="bucket-name-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Bucket Name
+                <label htmlFor="bucket-name-input" className={fieldLabelClass}>
+                  Nama Bucket
                 </label>
                 <input
                   id="bucket-name-input"
@@ -578,28 +609,26 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
                   maxLength={63}
                   pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
                   required
-                  placeholder="e.g. user-uploads"
+                  placeholder="mis. user-uploads"
                   onChange={(event) => update("name", event.target.value)}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] font-mono text-xs"
+                  className={`${inputClass} font-mono text-[12px]`}
                   autoFocus
                 />
-                <p className="mt-1.5 text-xs text-zinc-500">
-                  3–63 lowercase letters, numbers, or dashes; it cannot start or end with a dash.
+                <p className="mt-[6px] mb-0 text-[11.5px] leading-[1.5] text-ink-muted">
+                  3–63 huruf kecil, angka, atau tanda hubung; tidak boleh diawali atau diakhiri
+                  tanda hubung.
                 </p>
               </div>
 
               <div>
-                <label
-                  htmlFor="bucket-quota-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Storage quota
+                <label htmlFor="bucket-quota-input" className={fieldLabelClass}>
+                  Kuota storage
                 </label>
                 <select
                   id="bucket-quota-input"
                   value={form.quotaMb}
                   onChange={(event) => update("quotaMb", event.target.value)}
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                  className={inputClass}
                 >
                   {QUOTA_CHOICES.map((quota) => (
                     <option key={quota} value={quota}>
@@ -607,42 +636,46 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
                     </option>
                   ))}
                 </select>
-                <p className="mt-1.5 text-xs text-zinc-500">
-                  Maximum {MAX_QUOTA_MB} MB per bucket on this plan.
+                <p className="mt-[6px] mb-0 text-[11.5px] leading-[1.5] text-ink-muted">
+                  Maksimum {MAX_QUOTA_MB} MB per Bucket di paket ini.
                 </p>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-zinc-300">
+              <label className="flex! items-start gap-[10px] text-[12.5px]! font-normal! text-ink-console!">
                 <input
                   type="checkbox"
                   checked={form.public}
                   onChange={(event) => update("public", event.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 accent-emerald-500"
+                  className="mt-[2px] h-3.5 w-3.5 accent-[var(--color-accent)]"
                 />
                 <span>
-                  <strong className="font-medium text-white">Public bucket</strong>
-                  <span className="block text-zinc-500">
-                    Allow anonymous read access to objects.
+                  <span className="block font-medium text-ink">Bucket publik</span>
+                  <span className="block text-[11.5px] leading-[1.5] text-ink-muted">
+                    Izinkan akses baca anonim ke objek.
                   </span>
                 </span>
               </label>
 
               {actionError ? (
-                <p className="text-[11.5px] text-[#ff7a82] mt-[6px]" role="alert">
-                  <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                <p className="m-0 text-[11.5px] text-[#ff8a93]" role="alert">
+                  <AlertTriangle
+                    className="mr-[4px] inline h-3 w-3"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   {actionError}
                 </p>
               ) : null}
             </div>
 
-            <div className="supabase-modal-footer">
+            <div className="flex items-center justify-end gap-[8px] border-t border-[var(--color-border)] px-[20px] py-[14px]">
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setModalOpen(false)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
@@ -651,11 +684,15 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
               >
                 {busy ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    Creating…
+                    <Loader2
+                      className="mr-[6px] h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    Membuat…
                   </>
                 ) : (
-                  "Create bucket"
+                  "Buat Bucket"
                 )}
               </button>
             </div>
@@ -665,34 +702,39 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
 
       {/* Modal: Delete Bucket Confirmation */}
       {deleteTarget ? (
-        <ModalDialog labelledBy="delete-bucket-title" onClose={() => setDeleteTarget(null)}>
-          <div className="supabase-modal-header flex items-center justify-between py-[18px] px-[20px] border-rose-900/40">
-            <div className="flex items-center gap-2 text-rose-400">
-              <AlertTriangle className="w-4 h-4" />
-              <h2 id="delete-bucket-title">Delete bucket</h2>
+        <ModalDialog
+          labelledBy="delete-bucket-title"
+          onClose={() => setDeleteTarget(null)}
+          className={modalChromeClass}
+        >
+          <div className="flex items-center justify-between border-b border-[var(--color-border)] px-[20px] py-[16px]">
+            <div className="flex items-center gap-[8px] text-[var(--color-danger)]">
+              <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <h2 id="delete-bucket-title" className="m-0 text-[15px] font-medium">
+                Hapus Bucket
+              </h2>
             </div>
             <button
               type="button"
               className={modalCloseClass}
               onClick={() => setDeleteTarget(null)}
-              aria-label="Close dialog"
+              aria-label="Tutup dialog"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 
           <form onSubmit={handleDelete}>
-            <div className="supabase-modal-body space-y-3">
-              <p className="text-xs text-zinc-300">
-                This permanently deletes <strong className="text-white">{deleteTarget.name}</strong>{" "}
-                and every object stored in it. This action cannot be undone.
+            <div className="space-y-[16px] p-[20px]">
+              <p className="m-0 text-[12.5px] leading-[1.5] text-ink-muted">
+                Menghapus permanen{" "}
+                <strong className="font-medium text-ink">{deleteTarget.name}</strong> dan seluruh
+                objek di dalamnya. Tindakan ini tidak bisa dibatalkan.
               </p>
               <div>
-                <label
-                  htmlFor="delete-bucket-confirm-input"
-                  className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-                >
-                  Type <strong>{deleteTarget.name}</strong> to confirm:
+                <label htmlFor="delete-bucket-confirm-input" className={fieldLabelClass}>
+                  Ketik <strong className="font-medium text-ink">{deleteTarget.name}</strong> untuk
+                  konfirmasi
                 </label>
                 <input
                   id="delete-bucket-confirm-input"
@@ -700,34 +742,38 @@ export function StoragePanel({ projectId, canManage }: { projectId: string; canM
                   onChange={(event) => setDeleteConfirm(event.target.value)}
                   placeholder={deleteTarget.name}
                   autoComplete="off"
-                  className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms] border-rose-900/50 focus:border-rose-500"
+                  className={`${inputClass} focus:border-[var(--color-danger)]`}
                   autoFocus
                 />
               </div>
 
               {actionError ? (
-                <p className="text-[11.5px] text-[#ff7a82] mt-[6px]" role="alert">
-                  <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                <p className="m-0 text-[11.5px] text-[#ff8a93]" role="alert">
+                  <AlertTriangle
+                    className="mr-[4px] inline h-3 w-3"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   {actionError}
                 </p>
               ) : null}
             </div>
 
-            <div className="supabase-modal-footer">
+            <div className="flex items-center justify-end gap-[8px] border-t border-[var(--color-border)] px-[20px] py-[14px]">
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setDeleteTarget(null)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
                 className={dangerButtonClass}
                 disabled={busy || deleteConfirm !== deleteTarget.name}
               >
-                {busy ? "Deleting…" : "Delete bucket"}
+                {busy ? "Menghapus…" : "Hapus Bucket"}
               </button>
             </div>
           </form>

@@ -8,8 +8,8 @@ import { auth } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/return-to";
 
 export const metadata: Metadata = {
-  title: "Sign in · Stealth Hosting",
-  description: "Sign in to Stealth Hosting to deploy and manage your services.",
+  title: "Masuk · Stealth Hosting",
+  description: "Masuk ke Stealth Hosting untuk men-deploy dan mengelola Service Anda.",
 };
 
 /**

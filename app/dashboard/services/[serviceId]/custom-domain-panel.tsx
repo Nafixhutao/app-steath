@@ -19,14 +19,31 @@ import {
   serviceMetaClass,
 } from "@/components/ui-classes";
 
+const domainTableClass = [
+  recordsTableClass,
+  "[&_thead_th]:border-[var(--color-border)] [&_thead_th]:bg-[var(--color-console)]",
+  "[&_thead_th]:text-[12px] [&_thead_th]:font-normal [&_thead_th]:text-ink-muted",
+  "[&_tbody_td]:border-[var(--color-border)] [&_tbody_td]:text-ink-console",
+  "[&_tbody_tr:hover>td]:bg-[rgba(255,255,255,0.02)]",
+  "[&_td_code]:bg-[var(--color-surface-raised)] [&_td_code]:text-ink-console",
+  "[&_code]:[overflow-wrap:anywhere]",
+].join(" ");
+
+const fieldLabelClass = "mb-[6px] block text-[12.5px] font-medium text-ink-muted";
+const fieldInputClass = [
+  "h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]",
+  "px-[12px] py-0 text-[13px] text-ink-console outline-none",
+  "[transition:border-color_150ms] focus:border-[var(--color-accent)]",
+].join(" ");
+
 function statusLabel(status: CustomDomainSummary["status"]): string {
   switch (status) {
     case "active":
-      return "Active";
+      return "Aktif";
     case "failed":
-      return "Verification failed";
+      return "Verifikasi gagal";
     default:
-      return "Pending verification";
+      return "Menunggu verifikasi";
   }
 }
 
@@ -50,6 +67,12 @@ export function CustomDomainPanel({
 
   const domain = useResource(() => getServiceCustomDomain(serviceId), [serviceId]);
   const domainData: CustomDomainSummary | null = domain.data;
+  const domainTone =
+    domainData?.status === "active"
+      ? "bg-accent"
+      : domainData?.status === "failed"
+        ? "bg-[var(--color-danger)]"
+        : "bg-[var(--color-warning)]";
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,9 +104,7 @@ export function CustomDomainPanel({
   }
 
   async function remove() {
-    if (
-      !window.confirm("Delete this Custom Domain? Its route and certificate status are removed.")
-    ) {
+    if (!window.confirm("Hapus Domain khusus ini? Route dan status sertifikatnya ikut dihapus.")) {
       return;
     }
 
@@ -101,11 +122,11 @@ export function CustomDomainPanel({
 
   return (
     <section
-      className="dashboard-section mt-0 mb-[24px] mx-0 p-[20px] border border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px]"
+      className="dashboard-section m-0 mb-[24px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
       aria-labelledby="custom-domain-heading"
     >
-      <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
-        <h2 id="custom-domain-heading">Custom Domain</h2>
+      <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
+        <h2 id="custom-domain-heading">Domain khusus</h2>
         {canManage && !domainData ? (
           <button
             className="supabase-btn-green"
@@ -113,14 +134,14 @@ export function CustomDomainPanel({
             onClick={() => setAdding(true)}
             disabled={adding}
           >
-            Add Custom Domain
+            Tambah Domain
           </button>
         ) : null}
       </div>
 
       {domain.error || actionError ? (
         <p
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
           {domain.error || actionError}
@@ -128,22 +149,19 @@ export function CustomDomainPanel({
       ) : null}
 
       {adding ? (
-        <SupabaseModal title="Add a custom domain" onClose={() => setAdding(false)}>
+        <SupabaseModal title="Tambah Domain khusus" onClose={() => setAdding(false)}>
           <form onSubmit={add}>
             <div className="supabase-modal-body">
-              <p className="text-sm text-zinc-400 mb-4">
-                Point the hostname at the platform IP, then verify ownership with the TXT record
-                shown after you add it.
+              <p className="mb-4 text-[13px] text-ink-muted">
+                Arahkan hostname ke IP platform, lalu verifikasi kepemilikan dengan record TXT yang
+                muncul setelah ditambahkan.
               </p>
-              <label
-                htmlFor="domain-hostname-input"
-                className="block text-[13px] font-medium text-[#c9c7d2] mb-[6px]"
-              >
+              <label htmlFor="domain-hostname-input" className={fieldLabelClass}>
                 Hostname
               </label>
               <input
                 id="domain-hostname-input"
-                className="supabase-modal-input w-full h-[38px] py-0 px-[12px] rounded-control bg-[#1a1920] text-ink outline-none [transition:border-color_150ms]"
+                className={fieldInputClass}
                 value={hostname}
                 onChange={(event) => setHostname(event.target.value)}
                 autoComplete="off"
@@ -159,10 +177,10 @@ export function CustomDomainPanel({
                 onClick={() => setAdding(false)}
                 disabled={busy}
               >
-                Cancel
+                Batal
               </button>
               <button type="submit" className="supabase-btn-green" disabled={busy}>
-                {busy ? "Saving..." : "Add domain"}
+                {busy ? "Menyimpan…" : "Tambah"}
               </button>
             </div>
           </form>
@@ -171,17 +189,17 @@ export function CustomDomainPanel({
 
       {domain.loading ? (
         <p
-          className="dashboard-table-empty text-[13px] p-[20px] text-[#71717a] text-center"
+          className="dashboard-table-empty p-[20px] text-center text-[13px] text-ink-muted"
           role="status"
         >
-          Loading Custom Domain...
+          Memuat Domain khusus…
         </p>
       ) : !domainData ? (
-        <div className="dashboard-empty-state px-[20px] text-center py-[32px] border border-dashed border-[#3f3f46] rounded-card bg-transparent">
-          <h3>No Custom Domain</h3>
+        <div className="dashboard-empty-state rounded-card border border-dashed border-[var(--color-border)] px-[20px] py-[32px] text-center">
+          <h3>Belum ada Domain khusus</h3>
           <p>
-            A Service can serve one domain you own in addition to its Platform Subdomain. You will
-            prove control with a TXT record before HTTPS is enabled.
+            Service dapat melayani satu domain milik Anda selain Subdomain platform. Kepemilikan
+            dibuktikan dengan record TXT sebelum HTTPS aktif.
           </p>
         </div>
       ) : (
@@ -193,21 +211,24 @@ export function CustomDomainPanel({
             </div>
             <div>
               <dt>Status</dt>
-              <dd>{statusLabel(domainData.status)}</dd>
+              <dd className="inline-flex items-center gap-[6px]">
+                <span className={`h-[6px] w-[6px] rounded-full ${domainTone}`} aria-hidden="true" />
+                {statusLabel(domainData.status)}
+              </dd>
             </div>
             <div>
-              <dt>Certificate</dt>
+              <dt>Sertifikat</dt>
               <dd>
                 {domainData.certificateStatus === "issued"
-                  ? "Issued"
+                  ? "Terbit"
                   : domainData.certificateStatus === "failed"
-                    ? "Not issued"
-                    : "Waiting for verification"}
+                    ? "Belum terbit"
+                    : "Menunggu verifikasi"}
               </dd>
             </div>
             {domainData.verifiedAt ? (
               <div>
-                <dt>Verified</dt>
+                <dt>Diverifikasi</dt>
                 <dd>{formatDateTime(domainData.verifiedAt)}</dd>
               </div>
             ) : null}
@@ -215,7 +236,7 @@ export function CustomDomainPanel({
 
           {domainData.lastError ? (
             <p
-              className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+              className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
               role="alert"
             >
               {domainData.lastError}
@@ -223,60 +244,59 @@ export function CustomDomainPanel({
           ) : null}
 
           <div className="custom-domain-records mt-[20px]">
-            <h3 className="mt-0 mx-0 mb-[4px] text-[#d4d4d8] text-[13px] font-semibold">
-              DNS records
-            </h3>
-            <p className="mt-0 mx-0 mb-[12px] text-[#71717a] text-[12.5px]">
-              Add these records at your DNS provider, then verify. DNS changes can take a while.
+            <h3 className="m-0 mb-[4px] text-[13px] font-medium text-ink-console">Record DNS</h3>
+            <p className="m-0 mb-[12px] text-[12.5px] text-ink-muted">
+              Tambahkan record ini di penyedia DNS Anda, lalu verifikasi. Perubahan DNS dapat
+              memakan waktu.
             </p>
-            <table className={recordsTableClass}>
+            <table className={domainTableClass}>
               <thead>
                 <tr>
-                  <th scope="col">Type</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Value</th>
+                  <th scope="col">Tipe</th>
+                  <th scope="col">Nama</th>
+                  <th scope="col">Nilai</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td data-label="Type">TXT</td>
-                  <td data-label="Name">
-                    <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                  <td data-label="Tipe">TXT</td>
+                  <td data-label="Nama">
+                    <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                       {domainData.instructions.txt.name}
                     </code>
                   </td>
-                  <td data-label="Value" className="svc-cell-wide">
-                    <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                  <td data-label="Nilai" className="svc-cell-wide">
+                    <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                       {domainData.instructions.txt.value}
                     </code>
                   </td>
                 </tr>
                 <tr>
-                  <td data-label="Type">A</td>
-                  <td data-label="Name">
-                    <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                  <td data-label="Tipe">A</td>
+                  <td data-label="Nama">
+                    <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                       {domainData.instructions.a.name}
                     </code>
                   </td>
-                  <td data-label="Value" className="svc-cell-wide">
+                  <td data-label="Nilai" className="svc-cell-wide">
                     {domainData.instructions.a.value ? (
-                      <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                      <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                         {domainData.instructions.a.value}
                       </code>
                     ) : (
-                      <span>Not configured. Use the CNAME instead</span>
+                      <span>Belum dikonfigurasi. Gunakan CNAME sebagai gantinya.</span>
                     )}
                   </td>
                 </tr>
                 <tr>
-                  <td data-label="Type">CNAME</td>
-                  <td data-label="Name">
-                    <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                  <td data-label="Tipe">CNAME</td>
+                  <td data-label="Nama">
+                    <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                       {domainData.instructions.cname.name}
                     </code>
                   </td>
-                  <td data-label="Value" className="svc-cell-wide">
-                    <code className="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px] tabular-nums">
+                  <td data-label="Nilai" className="svc-cell-wide">
+                    <code className="text-[12px] tabular-nums [font-family:var(--font-console-mono)]">
                       {domainData.instructions.cname.value}
                     </code>
                   </td>
@@ -286,14 +306,14 @@ export function CustomDomainPanel({
           </div>
 
           {canManage ? (
-            <div className="deployment-actions">
+            <div className="deployment-actions mt-[16px] flex flex-wrap items-center gap-[8px]">
               <button
                 className={secondaryButtonClass}
                 type="button"
                 onClick={() => void verify()}
                 disabled={busy}
               >
-                {busy ? "Checking..." : "Verify DNS"}
+                {busy ? "Memeriksa…" : "Verifikasi DNS"}
               </button>
               <button
                 className={dangerLinkButtonClass}
@@ -301,7 +321,7 @@ export function CustomDomainPanel({
                 onClick={() => void remove()}
                 disabled={busy}
               >
-                Delete
+                Hapus
               </button>
             </div>
           ) : null}

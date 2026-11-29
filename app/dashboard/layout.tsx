@@ -34,13 +34,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 function DashboardLayoutFallback() {
   return (
-    <div className={consoleLayoutClass}>
+    <div className={consoleLayoutClass} lang="id">
       <div className="dashboard-gate fixed inset-0 z-[60] bg-console">
         <div
-          className="dashboard-loading grid min-h-[100dvh] bg-console text-[#b5b2b9] text-[14px]"
+          className="dashboard-loading grid min-h-[100dvh] bg-console text-[14px] text-ink-muted"
           role="status"
         >
-          Loading your Organization...
+          Memuat Organization…
         </div>
       </div>
     </div>
@@ -71,8 +71,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         setSearchOpen((prev) => !prev);
       }
     }
+    function openSearch() {
+      setSearchOpen(true);
+    }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("stealth:open-search", openSearch);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("stealth:open-search", openSearch);
+    };
   }, []);
 
   useEffect(() => {
@@ -100,7 +107,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
-      <div className={consoleLayoutClass}>
+      <div className={consoleLayoutClass} lang="id">
         <SupabaseTopbar onOpenSearch={() => setSearchOpen(true)} />
 
         {isOrgsPage ? (
@@ -122,7 +129,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             </Suspense>
             <main
               id="dashboard-content"
-              className="[@media(max-width:1023px)]:h-[auto] [@media(max-width:1023px)]:min-h-[calc(100dvh_-_52px)] [@media(max-width:1023px)]:overflow-y-visible flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden [-webkit-overflow-scrolling:touch]"
+              className="[@media(max-width:1023px)]:h-[auto] [@media(max-width:1023px)]:min-h-[calc(100dvh_-_56px)] [@media(max-width:1023px)]:overflow-y-visible flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden [-webkit-overflow-scrolling:touch]"
             >
               {needsOrganization ? <OrganizationOnboarding /> : children}
             </main>
@@ -134,10 +141,10 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         {!ready || signedOut ? (
           <div className="dashboard-gate fixed inset-0 z-[60] bg-console">
             <div
-              className="dashboard-loading grid min-h-[100dvh] bg-console text-[#b5b2b9] text-[14px]"
+              className="dashboard-loading grid min-h-[100dvh] bg-console text-[14px] text-ink-muted"
               role="status"
             >
-              Loading your Organization...
+              Memuat Organization…
             </div>
           </div>
         ) : null}

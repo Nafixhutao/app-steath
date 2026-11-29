@@ -10,6 +10,16 @@ import {
   credentialValueClass,
 } from "@/components/ui-classes";
 
+/** A 32px copy target, as in the rest of the console's credential rows. */
+const copyButtonClass = [
+  credentialToggleClass,
+  "min-w-[32px]! min-h-[32px]! rounded-control-sm",
+].join(" ");
+
+const credentialLabelClass = "flex items-center gap-[8px] text-[11.5px] font-normal text-ink-muted";
+
+const copiedClass = "text-[11px] font-medium text-accent";
+
 /**
  * One label/value pair with its own copy button.
  *
@@ -31,31 +41,30 @@ export function CredentialRow({
 }) {
   return (
     <div className={credentialRowClass}>
-      <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
+      <span className={credentialLabelClass}>
         {label}
         {/* The copied confirmation is written out, not just an icon, so it is
             readable at a glance and announced to a screen reader. */}
         {copied ? (
-          <span
-            className="db-cred-copied normal-case text-[10px] font-semibold tracking-[0.02em] text-accent"
-            role="status"
-          >
+          <span className={copiedClass} role="status">
             Tersalin
           </span>
         ) : null}
       </span>
-      <div className="flex items-start gap-[10px] min-w-0">
-        <span className="db-cred-value flex-auto [word-break:break-all] [font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] text-ink min-w-0 text-[14px] leading-[1.5] [overflow-wrap:anywhere] is-mono">
-          {value}
-        </span>
+      <div className="flex min-w-0 items-start gap-[10px]">
+        <span className={credentialValueClass}>{value}</span>
         <button
           type="button"
-          className={credentialToggleClass}
+          className={copyButtonClass}
           onClick={() => onCopy(label, value)}
-          aria-label={`Copy ${label.toLowerCase()}`}
-          title={`Copy ${label.toLowerCase()}`}
+          aria-label={`Salin ${label.toLowerCase()}`}
+          title={`Salin ${label.toLowerCase()}`}
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+          {copied ? (
+            <Check className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+          )}
         </button>
       </div>
     </div>
@@ -69,8 +78,8 @@ export function CredentialRow({
  * not in the server-rendered HTML, and not in any storage. It is hidden again 15
  * seconds after it is revealed, so a secret left on screen does not stay there.
  *
- * Two explicit buttons rather than one ambiguous icon: "Reveal" shows it,
- * "Copy password" copies it, and either one performs the authenticated fetch on
+ * Two explicit buttons rather than one ambiguous icon: "Tampilkan" shows it,
+ * "Salin password" copies it, and either one performs the authenticated fetch on
  * first use.
  */
 export function PasswordRow({
@@ -127,7 +136,7 @@ export function PasswordRow({
 
       return value;
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not load the password.";
+      const message = cause instanceof Error ? cause.message : "Gagal memuat password. Coba lagi.";
       if (mounted.current) {
         onError(message);
       }
@@ -162,53 +171,62 @@ export function PasswordRow({
 
   return (
     <div className={credentialRowClass}>
-      <span className="flex items-center gap-[8px] text-[10.5px] uppercase tracking-[0.04em] text-[#636170]">
+      <span className={credentialLabelClass}>
         Password
         {copied ? (
-          <span
-            className="db-cred-copied normal-case text-[10px] font-semibold tracking-[0.02em] text-accent"
-            role="status"
-          >
+          <span className={copiedClass} role="status">
             Tersalin
           </span>
         ) : null}
       </span>
-      <div className="flex items-start gap-[10px] min-w-0">
+      <div className="flex min-w-0 items-start gap-[10px]">
         <span className={credentialValueClass} aria-live="polite">
           {loading ? (
-            <span className="text-[#716f7c] [font-family:inherit]">
-              <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Loading…
+            <span className="text-[12.5px] text-ink-muted">
+              <Loader2
+                className="mr-[6px] inline h-3.5 w-3.5 animate-spin"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              Memuat…
             </span>
           ) : visible && password ? (
             password
           ) : password ? (
             "••••••••••••••••"
           ) : (
-            <span className="text-[#716f7c] [font-family:inherit]">Hidden</span>
+            <span className="text-[12.5px] text-ink-muted">Tersembunyi</span>
           )}
         </span>
       </div>
-      <div className="db-cred-password-actions [@media(max-width:400px)]:w-full flex flex-wrap gap-[8px] mt-[8px]">
+      <div className="mt-[8px] flex flex-wrap gap-[8px] [@media(max-width:400px)]:w-full">
         <button
           type="button"
           className={credentialActionClass}
           onClick={() => void reveal()}
           disabled={loading}
-          aria-label={visible ? "Hide password" : "Reveal password"}
+          aria-label={visible ? "Sembunyikan password" : "Tampilkan password"}
         >
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          {visible ? "Hide" : "Reveal"}
+          {visible ? (
+            <EyeOff className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Eye className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          {visible ? "Sembunyikan" : "Tampilkan"}
         </button>
         <button
           type="button"
           className={credentialActionClass}
           onClick={() => void copy()}
           disabled={loading}
-          aria-label="Copy password"
+          aria-label="Salin password"
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-          {copied ? "Tersalin" : "Copy password"}
+          {copied ? (
+            <Check className="h-4 w-4 text-accent" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          {copied ? "Tersalin" : "Salin password"}
         </button>
       </div>
     </div>

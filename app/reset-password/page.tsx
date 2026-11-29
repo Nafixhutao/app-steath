@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { ResetPasswordForm } from "@/components/password-reset-forms";
 
 export const metadata: Metadata = {
-  title: "Set a new password · Stealth Hosting",
-  description: "Choose a new password for your Stealth Hosting account.",
+  title: "Buat kata sandi baru · Stealth Hosting",
+  description: "Pilih kata sandi baru untuk akun Stealth Hosting Anda.",
 };
 
 /**

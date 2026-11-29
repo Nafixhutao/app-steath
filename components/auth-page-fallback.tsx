@@ -6,10 +6,11 @@
 export function AuthPageFallback() {
   return (
     <main
-      className="flex min-h-dvh items-center justify-center bg-[#121014] text-sm text-zinc-400"
+      className="flex min-h-dvh items-center justify-center bg-console text-[13px] text-ink-muted"
       aria-busy="true"
+      role="status"
     >
-      Loading...
+      Memuat…
     </main>
   );
 }

@@ -13,8 +13,8 @@ export async function ServiceGate({ params }: { params: Promise<{ serviceId: str
 export function ServiceGateFallback() {
   return (
     <div className="dashboard-content">
-      <p className="dashboard-table-empty py-[14px] px-0 text-[#9e99a4] text-[13px]" role="status">
-        Loading Service...
+      <p className="dashboard-table-empty px-0 py-[14px] text-[13px] text-ink-muted" role="status">
+        Memuat Service…
       </p>
     </div>
   );

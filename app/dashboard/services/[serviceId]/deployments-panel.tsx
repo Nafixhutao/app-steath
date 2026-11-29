@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RotateCw, ScrollText, X } from "lucide-react";
+import { RotateCw, ScrollText, Undo2, X } from "lucide-react";
 import {
   cancelDeployment,
   deploymentDuration,
@@ -12,6 +12,7 @@ import {
   listDeployments,
   listNodes,
   redeployDeployment,
+  rollbackDeployment,
   triggerDeployment,
   type BuildLog,
   type DeploymentSummary,
@@ -21,24 +22,24 @@ import { getError, useResource } from "@/lib/resource";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
 export const deploymentCancelButtonClass = [
-  "deployment-icon-btn focus-visible:outline-2 focus-visible:outline-[#fafafa]",
-  "focus-visible:outline-offset-[1px] inline-flex w-[28px] h-[28px] items-center justify-center",
-  "border border-transparent rounded-control bg-transparent text-ink-muted cursor-pointer",
-  "[&:hover:not(:disabled)]:bg-[#1c1c20] [&:hover:not(:disabled)]:text-[#fafafa]",
-  "disabled:opacity-[0.4] disabled:cursor-not-allowed is-danger",
+  "deployment-icon-btn inline-flex h-[28px] w-[28px] cursor-pointer items-center justify-center",
+  "rounded-control border border-transparent bg-transparent text-ink-muted",
+  "focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-[1px]",
+  "[&:hover:not(:disabled)]:bg-[rgba(239,95,107,0.1)] [&:hover:not(:disabled)]:text-[var(--color-danger)]",
+  "disabled:cursor-not-allowed disabled:opacity-[0.4] is-danger",
 ].join(" ");
 
 export const deploymentIconButtonClass = [
-  "deployment-icon-btn focus-visible:outline-2 focus-visible:outline-[#fafafa]",
-  "focus-visible:outline-offset-[1px] inline-flex w-[28px] h-[28px] items-center justify-center",
-  "border border-transparent rounded-control bg-transparent text-ink-muted cursor-pointer",
-  "[&:hover:not(:disabled)]:bg-[#1c1c20] [&:hover:not(:disabled)]:text-[#fafafa]",
-  "disabled:opacity-[0.4] disabled:cursor-not-allowed",
+  "deployment-icon-btn inline-flex h-[28px] w-[28px] cursor-pointer items-center justify-center",
+  "rounded-control border border-transparent bg-transparent text-ink-muted",
+  "focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-[1px]",
+  "[&:hover:not(:disabled)]:bg-[var(--color-surface-raised)] [&:hover:not(:disabled)]:text-ink-console",
+  "disabled:cursor-not-allowed disabled:opacity-[0.4]",
 ].join(" ");
 
 const POLL_INTERVAL_MS = 3_000;
 
-/** How many Deployments render before "Show older" is offered. */
+/** How many Deployments render before older Deployments are offered. */
 const PAGE_SIZE = 10;
 
 function shortCommit(sha: string | null): string {
@@ -145,6 +146,19 @@ export function DeploymentsPanel({
     }
   }
 
+  async function rollback(deployment: DeploymentSummary) {
+    setActingOn(deployment.id);
+    setActionError("");
+    try {
+      await rollbackDeployment(deployment.id);
+      await history.refresh();
+    } catch (cause) {
+      setActionError(getError(cause));
+    } finally {
+      setActingOn(null);
+    }
+  }
+
   async function cancel(deployment: DeploymentSummary) {
     setActingOn(deployment.id);
     setActionError("");
@@ -160,16 +174,19 @@ export function DeploymentsPanel({
 
   const nodeHealthy = node?.status === "healthy";
   const latest = deployments[0];
+  // The live container belongs to the newest Deployment that reached `running`,
+  // so that row is the one a rollback must not offer.
+  const liveDeploymentId = deployments.find((deployment) => deployment.status === "running")?.id;
   const visibleDeployments = deployments.slice(0, visible);
   const hiddenCount = deployments.length - visibleDeployments.length;
 
   return (
     <section
-      className="dashboard-section mt-0 mb-[24px] mx-0 p-[20px] border border-[#27272a] rounded-card bg-[#0c0c0d] [@media(max-width:600px)]:p-[16px]"
+      className="dashboard-section m-0 mb-[24px] rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] p-[20px] [@media(max-width:600px)]:p-[16px]"
       aria-labelledby="deployments-heading"
     >
-      <div className="dashboard-section-heading flex min-h-[42px] items-center justify-between border-b border-b-[#322f37]">
-        <h2 id="deployments-heading">Deployments</h2>
+      <div className="dashboard-section-heading flex flex-wrap items-center justify-between gap-[12px]">
+        <h2 id="deployments-heading">Deployment</h2>
         {canDeploy ? (
           <button
             className="supabase-btn-green"
@@ -177,37 +194,42 @@ export function DeploymentsPanel({
             onClick={deploy}
             disabled={busy || !nodeHealthy || (latest ? isDeploymentActive(latest.status) : false)}
           >
-            {busy ? "Starting..." : "Deploy"}
+            {busy ? "Memulai…" : "Deploy"}
           </button>
         ) : null}
       </div>
 
       {node ? (
         <p
-          className={`deployment-node mt-0 mx-0 is-${node.status} flex items-center flex-wrap gap-[4px_8px] w-[fit-content] max-w-[100%] mb-[16px] py-[7px] px-[12px] border rounded-card bg-transparent text-[12.5px] leading-[1.5] ${node.status === "healthy" ? "border-[rgba(0,176,107,0.35)] text-[#00e08c] [&_strong]:text-[#00e08c]" : node.status === "unhealthy" ? "border-[#3f3f46] text-[#f0b366]" : node.status === "unknown" ? "border-[rgba(239,68,68,0.35)] text-[#f87171]" : "border-[#3f3f46] text-[#71717a]"}`}
+          className={`deployment-node m-0 mb-[16px] flex max-w-[100%] flex-wrap items-center gap-[6px_10px] text-[12.5px] leading-[1.5] is-${node.status} ${node.status === "healthy" ? "text-accent" : node.status === "unhealthy" ? "text-[var(--color-warning)]" : node.status === "unknown" ? "text-[var(--color-danger)]" : "text-ink-muted"}`}
         >
-          <span className="deployment-node-name whitespace-nowrap">
-            Node{" "}
-            <strong className="text-[#d4d4d8] font-medium whitespace-nowrap">{node.name}</strong>
+          <span className="deployment-node-name inline-flex items-center gap-[6px] whitespace-nowrap">
+            <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+            <span className="text-ink-muted">Node</span>
+            <strong className="font-medium whitespace-nowrap text-ink-console">{node.name}</strong>
           </span>
           <span className="deployment-node-state font-medium">
-            {nodeHealthy ? "healthy" : "unavailable, Deployments are blocked"}
+            {nodeHealthy ? "sehat" : "tidak tersedia, Deployment diblokir"}
           </span>
           {node.lastSeenAt ? (
-            <span className="deployment-node-time opacity-[0.75]">
-              Last heartbeat {formatDateTime(node.lastSeenAt)}
+            <span className="deployment-node-time text-ink-muted tabular-nums">
+              Heartbeat terakhir {formatDateTime(node.lastSeenAt)}
             </span>
           ) : null}
         </p>
       ) : (
-        <p className="deployment-node mt-0 mx-0 is-unknown flex items-center flex-wrap gap-[4px_8px] w-[fit-content] max-w-[100%] mb-[16px] py-[7px] px-[12px] border border-[rgba(239,68,68,0.35)] rounded-card bg-transparent text-[#f87171] text-[12.5px] leading-[1.5]">
-          No Node Agent has reported in, so Deployments are blocked.
+        <p className="deployment-node m-0 mb-[16px] flex max-w-[100%] flex-wrap items-center gap-[6px_10px] text-[12.5px] leading-[1.5] text-ink-muted is-unknown">
+          <span
+            className="h-[6px] w-[6px] rounded-full bg-current text-[var(--color-danger)]"
+            aria-hidden="true"
+          />
+          Belum ada Node Agent yang melapor, jadi Deployment diblokir.
         </p>
       )}
 
       {history.error || actionError ? (
         <p
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error"
+          className="mb-[16px] rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
           {history.error || actionError}
@@ -216,31 +238,31 @@ export function DeploymentsPanel({
 
       {loading ? (
         <p
-          className="dashboard-table-empty text-[13px] p-[20px] text-[#71717a] text-center"
+          className="dashboard-table-empty p-[20px] text-center text-[13px] text-ink-muted"
           role="status"
         >
-          Loading Deployments...
+          Memuat Deployment…
         </p>
       ) : deployments.length === 0 ? (
-        <div className="dashboard-empty-state px-[20px] text-center py-[32px] border border-dashed border-[#3f3f46] rounded-card bg-transparent">
-          <h3>No Deployments yet</h3>
-          <p>Deploy this Service to build its image from the repository.</p>
+        <div className="dashboard-empty-state rounded-card border border-dashed border-[var(--color-border)] px-[20px] py-[32px] text-center">
+          <h3>Belum ada Deployment</h3>
+          <p>Deploy Service ini untuk membangun image dari repository.</p>
         </div>
       ) : (
-        <div className="overflow-hidden border border-[#27272a] rounded-card bg-[#0c0c0d]">
+        <div className="overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
           <div
-            className="deployment-list-head grid grid-cols-[116px_92px_minmax(0,1fr)_74px_44px_68px] [@media(max-width:720px)]:hidden gap-[12px] py-[9px] px-[14px] border-b border-b-[#27272a] bg-[#111113] text-[#71717a] text-[11px] font-medium tracking-[0.02em] uppercase"
+            className="deployment-list-head grid grid-cols-[116px_92px_minmax(0,1fr)_74px_44px_68px] gap-[12px] border-b border-[var(--color-border)] bg-[var(--color-console)] px-[14px] py-[9px] text-[12px] font-normal text-ink-muted [@media(max-width:720px)]:hidden"
             aria-hidden="true"
           >
             <span>Status</span>
             <span>Commit</span>
-            <span>Started</span>
-            <span>Duration</span>
+            <span>Dimulai</span>
+            <span>Durasi</span>
             <span>Log</span>
-            {canManage ? <span>Actions</span> : null}
+            {canManage ? <span>Aksi</span> : null}
           </div>
 
-          <ul className="m-0 p-0 [list-style:none] [&>li+li]:border-t [&>li+li]:border-t-[#1c1c20]">
+          <ul className="m-0 p-0 [list-style:none] [&>li+li]:border-t [&>li+li]:border-t-[var(--color-border)]">
             {visibleDeployments.map((deployment) => {
               const acting = actingOn === deployment.id;
               const open = expandedId === deployment.id;
@@ -248,43 +270,40 @@ export function DeploymentsPanel({
               const redeployBlocked = acting || isDeploymentActive(latest?.status ?? "running");
               const statusTone =
                 deployment.status === "running"
-                  ? "text-[#00e08c]"
+                  ? "text-accent"
                   : deployment.status === "failed"
-                    ? "text-[#f87171]"
+                    ? "text-[var(--color-danger)]"
                     : ["queued", "building", "deploying"].includes(deployment.status)
-                      ? "text-[#f5a623]"
+                      ? "text-[var(--color-warning)]"
                       : "text-ink-muted";
-              const statusPulse = ["queued", "building", "deploying"].includes(deployment.status)
-                ? "animate-[deployment-pulse_1.4s_ease-in-out_infinite]"
-                : "";
 
               return (
                 <li className="deployment-item" key={deployment.id}>
                   <div
-                    className={`deployment-row grid-cols-[116px_92px_minmax(0,1fr)_74px_44px_68px] [@media(max-width:720px)]:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] [@media(max-width:720px)]:gap-[8px] [@media(max-width:720px)]:min-h-[52px] [@media(max-width:720px)]:py-0 [@media(max-width:720px)]:px-[12px] grid items-center gap-[12px] min-h-[44px] py-0 px-[14px] [transition:background-color_120ms_ease] hover:bg-[#111113]${open ? " bg-[#111113]" : ""}`}
+                    className={`deployment-row grid min-h-[40px] grid-cols-[116px_92px_minmax(0,1fr)_74px_44px_68px] items-center gap-[12px] px-[14px] py-[6px] transition-colors hover:bg-[rgba(255,255,255,0.02)] [@media(max-width:720px)]:min-h-[52px] [@media(max-width:720px)]:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] [@media(max-width:720px)]:gap-[8px] [@media(max-width:720px)]:px-[12px] [@media(max-width:720px)]:py-0${open ? " bg-[rgba(255,255,255,0.02)]" : ""}`}
                   >
                     <span
-                      className={`deployment-status inline-flex items-center gap-[7px] text-[12.5px] font-medium whitespace-nowrap is-${deployment.status} ${statusTone}`}
+                      className={`deployment-status inline-flex items-center gap-[6px] whitespace-nowrap text-[12px] font-medium is-${deployment.status} ${statusTone}`}
                     >
                       <span
-                        className={`deployment-dot w-[7px] h-[7px] rounded-[999px] bg-current [box-shadow:0_0_0_3px_rgb(255_255_255_/_4%)] ${statusPulse}`}
+                        className="deployment-dot h-[6px] w-[6px] rounded-full bg-current"
                         aria-hidden="true"
                       />
                       {deploymentStatusLabel(deployment.status)}
                     </span>
                     <code
-                      className="text-[#d4d4d8] [font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[12px]"
+                      className="text-[12px] text-ink-console [font-family:var(--font-console-mono)]"
                       title={deployment.commitSha ?? "N/A"}
                     >
                       {shortCommit(deployment.commitSha)}
                     </code>
                     <span
-                      className="deployment-when min-w-0 overflow-hidden text-ink-muted text-[12px] text-ellipsis whitespace-nowrap [@media(max-width:720px)]:text-right"
+                      className="deployment-when min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-ink-muted [@media(max-width:720px)]:text-right"
                       title={formatDateTime(deployment.startedAt ?? deployment.createdAt)}
                     >
                       {formatRelative(deployment.startedAt ?? deployment.createdAt)}
                     </span>
-                    <span className="deployment-duration text-ink-muted text-[12px] tabular-nums [@media(max-width:720px)]:hidden">
+                    <span className="deployment-duration text-[12px] text-ink-muted tabular-nums [@media(max-width:720px)]:hidden">
                       {deploymentDuration(deployment) ?? "N/A"}
                     </span>
                     <button
@@ -293,20 +312,32 @@ export function DeploymentsPanel({
                       onClick={() => void toggleLog(deployment)}
                       aria-expanded={open}
                       aria-controls={logId}
-                      aria-label={`${open ? "Hide" : "View"} build log for ${shortCommit(deployment.commitSha)}`}
-                      title={open ? "Hide build log" : "View build log"}
+                      aria-label={`${open ? "Sembunyikan" : "Lihat"} log build untuk ${shortCommit(deployment.commitSha)}`}
+                      title={open ? "Sembunyikan log build" : "Lihat log build"}
                     >
                       <ScrollText size={15} strokeWidth={1.8} aria-hidden="true" />
                     </button>
                     {canManage ? (
-                      <div className="flex gap-[2px] justify-end">
+                      <div className="flex justify-end gap-[2px]">
+                        {deployment.imageRef && deployment.id !== liveDeploymentId ? (
+                          <button
+                            className={deploymentIconButtonClass}
+                            type="button"
+                            onClick={() => void rollback(deployment)}
+                            disabled={redeployBlocked}
+                            aria-label={`Rollback ke ${shortCommit(deployment.commitSha)}`}
+                            title="Rollback ke image ini"
+                          >
+                            <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                          </button>
+                        ) : null}
                         <button
                           className={deploymentIconButtonClass}
                           type="button"
                           onClick={() => void redeploy(deployment)}
                           disabled={redeployBlocked}
-                          aria-label={`Redeploy ${shortCommit(deployment.commitSha)}`}
-                          title="Redeploy"
+                          aria-label={`Deploy ulang ${shortCommit(deployment.commitSha)}`}
+                          title="Deploy ulang"
                         >
                           <RotateCw
                             size={15}
@@ -321,8 +352,8 @@ export function DeploymentsPanel({
                             type="button"
                             onClick={() => void cancel(deployment)}
                             disabled={acting}
-                            aria-label={`Cancel ${shortCommit(deployment.commitSha)}`}
-                            title="Cancel"
+                            aria-label={`Batalkan Deployment ${shortCommit(deployment.commitSha)}`}
+                            title="Batalkan Deployment"
                           >
                             <X size={15} strokeWidth={2} aria-hidden="true" />
                           </button>
@@ -333,7 +364,7 @@ export function DeploymentsPanel({
 
                   {deployment.errorMessage ? (
                     <p
-                      className="deployment-row-error [@media(max-width:720px)]:pt-0 [@media(max-width:720px)]:pb-[9px] [@media(max-width:720px)]:px-[12px] m-0 pt-0 pb-[9px] px-[14px] overflow-hidden text-[#f87171] text-[12px] text-ellipsis whitespace-nowrap"
+                      className="deployment-row-error m-0 overflow-hidden text-ellipsis whitespace-nowrap px-[14px] pb-[9px] pt-0 text-[12px] text-[var(--color-danger)] [@media(max-width:720px)]:px-[12px] [@media(max-width:720px)]:pb-[9px] [@media(max-width:720px)]:pt-0"
                       title={deployment.errorMessage}
                     >
                       {deployment.errorMessage}
@@ -342,20 +373,20 @@ export function DeploymentsPanel({
 
                   {open ? (
                     <div
-                      className="deployment-detail [@media(max-width:720px)]:pt-0 [@media(max-width:720px)]:pb-[12px] [@media(max-width:720px)]:px-[12px] pt-0 pb-[14px] px-[14px] border-t border-t-[#1c1c20] bg-[#111113]"
+                      className="deployment-detail border-t border-[var(--color-border)] px-[14px] pb-[14px] pt-0 [@media(max-width:720px)]:px-[12px] [@media(max-width:720px)]:pb-[12px] [@media(max-width:720px)]:pt-0"
                       id={logId}
                     >
-                      <dl className="deployment-meta flex flex-wrap gap-[6px_24px] m-0 py-[10px] px-0 text-[12px] [&>div]:flex [&>div]:gap-[6px] [&_dt]:text-[#71717a] [&_dd]:m-0 [&_dd]:text-[#d4d4d8] [&_code]:text-[11.5px]">
+                      <dl className="deployment-meta m-0 flex flex-wrap gap-[6px_24px] px-0 py-[10px] text-[12px] [&>div]:flex [&>div]:gap-[6px] [&_code]:text-[11.5px] [&_dd]:m-0 [&_dd]:text-ink-console [&_dt]:text-ink-muted">
                         <div>
-                          <dt>Started</dt>
+                          <dt>Dimulai</dt>
                           <dd>{formatDateTime(deployment.startedAt)}</dd>
                         </div>
                         <div>
-                          <dt>Finished</dt>
+                          <dt>Selesai</dt>
                           <dd>{formatDateTime(deployment.finishedAt)}</dd>
                         </div>
                         <div>
-                          <dt>Duration</dt>
+                          <dt>Durasi</dt>
                           <dd>{deploymentDuration(deployment) ?? "N/A"}</dd>
                         </div>
                         <div>
@@ -365,12 +396,12 @@ export function DeploymentsPanel({
                           </dd>
                         </div>
                       </dl>
-                      <pre className="max-h-[320px] m-0 p-[12px] overflow-auto border border-[#27272a] rounded-control bg-[#09090b] text-[#c8c8ce] [font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-[11.5px] leading-[1.6] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      <pre className="m-0 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-control border border-[var(--color-border)] bg-[var(--color-console)] p-[12px] text-[11.5px] leading-[1.6] text-ink-console [font-family:var(--font-console-mono)] [overflow-wrap:anywhere]">
                         {selected
                           ? selected.lines.length > 0
                             ? selected.lines.join("\n")
-                            : "No Build output yet."
-                          : "Loading build log..."}
+                            : "Belum ada output Build."
+                          : "Memuat log build…"}
                       </pre>
                     </div>
                   ) : null}
@@ -381,11 +412,11 @@ export function DeploymentsPanel({
 
           {hiddenCount > 0 ? (
             <button
-              className="w-full p-[11px] border-t border-t-[#27272a] bg-[#111113] text-ink-muted text-[12px]! cursor-pointer hover:text-[#fafafa]"
+              className="w-full cursor-pointer border-t border-[var(--color-border)] bg-transparent p-[10px] text-[12px] text-ink-muted hover:text-ink-console"
               type="button"
               onClick={() => setVisible((count) => count + PAGE_SIZE)}
             >
-              Show older deployments ({hiddenCount})
+              Deployment sebelumnya ({hiddenCount})
             </button>
           ) : null}
         </div>

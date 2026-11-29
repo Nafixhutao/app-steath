@@ -38,13 +38,24 @@ type ProjectTab = "services" | "database" | "storage" | "settings";
  */
 type ProjectWithStorageCount = ProjectSummary & { storageBucketCount?: number };
 
-/** The engine named in the Project header, or `No Database` when there is none. */
+/** The engine named in the Project header, or `Tanpa Database` when there is none. */
 function databaseLabel(engine: string | null, count: number): string {
   if (count === 0) {
-    return "No Database";
+    return "Tanpa Database";
   }
 
   return engine === "mysql" ? "MySQL 8" : "PostgreSQL 16";
+}
+
+function tabClass(active: boolean): string {
+  return [
+    "inline-flex items-center gap-[8px] h-[38px] py-0 px-[14px] text-[13px] font-medium",
+    "bg-transparent border-0 border-b-2 cursor-pointer",
+    "[transition:color_150ms,border-color_150ms]",
+    active
+      ? "text-ink border-b-[var(--color-accent)]"
+      : "text-ink-muted border-b-transparent hover:text-ink-console",
+  ].join(" ");
 }
 
 export function ProjectDetail({ projectId }: { projectId: string }) {
@@ -82,7 +93,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text).then(() => {
         setCopiedSlug(true);
-        toast.success("Copied slug to clipboard", text);
+        toast.success("Slug disalin", text);
         setTimeout(() => setCopiedSlug(false), 2000);
       });
     }
@@ -99,7 +110,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       });
       panel.setData(updated);
       setDraft(null);
-      toast.success("Project updated", "Name and slug changes saved.");
+      toast.success("Project diperbarui", "Perubahan nama dan slug tersimpan.");
     } catch (cause) {
       setActionError(getError(cause));
     } finally {
@@ -113,7 +124,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
     setActionError("");
     try {
       await deleteProject(projectId, confirmation);
-      toast.success("Project deleted", `"${project?.name}" has been removed.`);
+      toast.success("Project dihapus", `"${project?.name}" sudah dihapus.`);
       router.push("/dashboard/projects");
     } catch (cause) {
       setActionError(getError(cause));
@@ -123,15 +134,15 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full">
-        <div className="project-detail-header-skeleton" aria-label="Loading project">
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-40 rounded mb-4" />
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-8 w-64 rounded mb-2" />
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-4 w-32 rounded" />
+      <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px]">
+        <div className="project-detail-header-skeleton" role="status" aria-label="Memuat Project">
+          <div className="mb-[16px] h-4 w-40 rounded bg-[var(--color-surface-raised)] animate-pulse" />
+          <div className="mb-[8px] h-8 w-64 rounded bg-[var(--color-surface-raised)] animate-pulse" />
+          <div className="h-4 w-32 rounded bg-[var(--color-surface-raised)] animate-pulse" />
         </div>
-        <div className="project-tabs-skeleton mt-6">
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-10 w-80 rounded-lg mb-6" />
-          <div className="bg-[#1f1d27] animate-[supabasePulse_1.5s_cubic-bezier(0.4,0,0.6,1)_infinite] h-64 w-full rounded-xl" />
+        <div className="project-tabs-skeleton mt-[24px]">
+          <div className="mb-[24px] h-10 w-80 rounded-control bg-[var(--color-surface-raised)] animate-pulse" />
+          <div className="h-64 w-full rounded-card bg-[var(--color-surface-raised)] animate-pulse" />
         </div>
       </div>
     );
@@ -139,16 +150,20 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   if (!project) {
     return (
-      <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full">
-        <div className="project-empty-state">
-          <Boxes className="w-12 h-12 text-zinc-600 mb-3" />
-          <h2>Project not found</h2>
-          <p className="text-zinc-400 text-sm mt-1 mb-4">
-            This project does not exist in the active organization or you do not have permission to
-            view it.
+      <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px]">
+        <div className="project-empty-state flex flex-col items-center text-center py-[56px] px-[24px]">
+          <Boxes
+            className="mb-[12px] h-10 w-10 text-ink-muted"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <h2 className="m-0 text-[16px] font-medium text-ink">Project tidak ditemukan</h2>
+          <p className="mt-[6px] mb-[20px] max-w-[460px] text-[13px] leading-[1.5] text-ink-muted">
+            Project ini tidak ada di Organization aktif, atau kamu tidak punya izin untuk
+            melihatnya.
           </p>
           <Link href="/dashboard/projects" className={secondaryButtonClass}>
-            Back to Projects
+            Kembali ke Project
           </Link>
         </div>
       </div>
@@ -156,98 +171,96 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full">
+    <div className="pt-[24px] pb-[64px] px-[32px] max-w-[1300px] my-0 mx-auto w-full [@media(max-width:720px)]:px-[20px] [@media(max-width:720px)]:pb-[48px]">
       {/* Top Header */}
-      <header className="border-b border-[#23222a] pb-0 mb-[24px]">
-        <nav className="flex items-center gap-[8px] text-[13px] mb-[14px]" aria-label="Breadcrumb">
+      <header className="border-b border-[var(--color-border)] mb-[24px]">
+        <nav
+          className="mb-[16px] flex items-center gap-[8px] text-[12.5px]"
+          aria-label="Jejak navigasi"
+        >
           <Link
             href="/dashboard/projects"
-            className="text-[#8e8c99] hover:text-ink-console no-underline [transition:color_150ms]"
+            className="text-ink-muted hover:text-ink-console no-underline [transition:color_120ms]"
           >
-            Projects
+            Project
           </Link>
-          <ChevronRight className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
-          <span className="text-ink-console font-medium">{project.name}</span>
+          <ChevronRight className="h-3 w-3 text-ink-muted" strokeWidth={1.5} aria-hidden="true" />
+          <span className="font-medium text-ink-console">{project.name}</span>
         </nav>
 
-        <div className="flex items-center justify-between flex-wrap gap-[16px] mb-[22px]">
-          <div className="flex items-center gap-[14px]">
+        <div className="mb-[20px] flex flex-wrap items-start justify-between gap-[16px]">
+          <div className="flex min-w-0 items-center gap-[12px]">
             <div
-              className="flex items-center justify-center w-[44px] h-[44px] rounded-panel bg-[#1a1922] border border-[#2a2736] shrink-0"
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)]"
               aria-hidden="true"
             >
-              <Boxes className="w-5 h-5 text-emerald-400" />
+              <Boxes className="h-[18px] w-[18px] text-accent" strokeWidth={1.5} />
             </div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-[24px] font-semibold! tracking-[-0.02em]! text-ink m-0 leading-[1.2]!">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-[10px]">
+                <h1 className="m-0 truncate text-[24px] font-semibold leading-[1.25] text-ink">
                   {project.name}
                 </h1>
                 <span
-                  className={`project-status-pill inline-flex items-center gap-[6px] text-[11px] font-medium py-[2px] px-[8px] rounded-[99px] border ${
-                    project.status === "active"
-                      ? "bg-[rgba(62,207,142,0.1)] border-[rgba(62,207,142,0.25)] text-[var(--color-accent)]"
-                      : "bg-[rgba(255,255,255,0.05)] border-[#2a2835] text-[#9e9aa8]"
+                  className={`inline-flex items-center gap-[6px] text-[11.5px] font-medium ${
+                    project.status === "active" ? "text-accent" : "text-ink-muted"
                   }`}
                 >
-                  <span
-                    className={`project-status-dot bg-current w-[6px] h-[6px] rounded-[50%] ${project.status === "active" ? "[box-shadow:0_0_8px_rgba(62,207,142,0.6)]" : ""}`}
-                    aria-hidden="true"
-                  />
-                  {project.status === "active" ? "Active" : "Empty"}
+                  <span className="h-[6px] w-[6px] rounded-full bg-current" aria-hidden="true" />
+                  {project.status === "active" ? "Aktif" : "Kosong"}
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-1">
-                <code className="text-[12px] [font-family:monospace] text-[#716f7c] bg-[#17161c] py-[1px] px-[6px] rounded-control-sm border border-[#262430]">
+              <div className="mt-[4px] flex items-center gap-[6px]">
+                <code className="rounded-control-sm border border-[var(--color-border)] bg-[var(--color-surface)] px-[6px] py-[2px] font-mono text-[11.5px] text-ink-muted">
                   {project.slug}
                 </code>
                 <button
                   type="button"
-                  className="inline-flex items-center justify-center w-[22px] h-[22px] rounded-control-sm bg-transparent border border-transparent text-[#716f7c] cursor-pointer [transition:all_120ms] hover:bg-[#211f29] hover:border-[#312f3d] hover:text-ink-console"
+                  className="inline-flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-control-sm border border-transparent bg-transparent text-ink-muted [transition:background-color_120ms,color_120ms] hover:bg-[var(--color-surface-raised)] hover:text-ink-console"
                   onClick={() => copySlug(project.slug)}
-                  title="Copy project slug"
-                  aria-label="Copy project slug"
+                  title="Salin slug Project"
+                  aria-label="Salin slug Project"
                 >
                   {copiedSlug ? (
-                    <Check className="w-3 h-3 text-emerald-400" />
+                    <Check className="h-3 w-3 text-accent" strokeWidth={1.75} aria-hidden="true" />
                   ) : (
-                    <Copy className="w-3 h-3 text-zinc-500" />
+                    <Copy className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                   )}
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-[8px]">
-            <div className="bg-surface flex items-center gap-[6px] text-[12px] py-[4px] px-[10px] rounded-control border border-surface-raised text-[#8e8c99]">
-              <Container className="w-3.5 h-3.5 text-zinc-400" />
-              <span>{project.serviceCount} Services</span>
-            </div>
-            <div className="bg-surface flex items-center gap-[6px] text-[12px] py-[4px] px-[10px] rounded-control border border-surface-raised text-[#8e8c99]">
-              <Database className="w-3.5 h-3.5 text-zinc-400" />
-              <span>{databaseLabel(project.databaseEngine, project.databaseCount)}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-[16px] text-[12px] text-ink-muted">
+            <span className="inline-flex items-center gap-[6px]">
+              <Container className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span className="tabular-nums text-ink-console">{project.serviceCount}</span>
+              <span>Service</span>
+            </span>
+            <span className="h-[12px] w-px bg-[var(--color-border)]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-[6px]">
+              <Database className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span className="font-mono text-[11.5px] text-ink-console">
+                {databaseLabel(project.databaseEngine, project.databaseCount)}
+              </span>
+            </span>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div
-          className="flex items-center gap-[4px] mt-[8px]"
-          role="tablist"
-          aria-label="Project sections"
-        >
+        <div className="flex items-center gap-[4px]" role="tablist" aria-label="Bagian Project">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "services"}
             aria-controls="panel-services"
             id="tab-services"
-            className={`project-tab-button inline-flex items-center gap-[8px] h-[38px] py-0 px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:color_150ms,border-color_150ms] ${activeTab === "services" ? "text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#8e8c99] border-b-transparent hover:text-ink-console"}`}
+            className={tabClass(activeTab === "services")}
             onClick={() => setActiveTab("services")}
           >
-            <Container className="w-4 h-4" />
-            <span>Services</span>
-            <span className="text-[11px] py-[1px] px-[6px] rounded-[99px] bg-[#22202a] text-[#a19fa9]">
+            <Container className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>Service</span>
+            <span className="font-mono text-[11px] tabular-nums text-ink-muted">
               {project.serviceCount}
             </span>
           </button>
@@ -258,18 +271,16 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             aria-selected={activeTab === "database"}
             aria-controls="panel-database"
             id="tab-database"
-            className={`project-tab-button inline-flex items-center gap-[8px] h-[38px] py-0 px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:color_150ms,border-color_150ms] ${activeTab === "database" ? "text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#8e8c99] border-b-transparent hover:text-ink-console"}`}
+            className={tabClass(activeTab === "database")}
             onClick={() => setActiveTab("database")}
           >
-            <Database className="w-4 h-4" />
+            <Database className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             <span>Database</span>
             <span
-              className={`project-tab-status-dot w-[7px] h-[7px] rounded-[50%] ${
-                project.databaseCount > 0
-                  ? "bg-[var(--color-accent)] [box-shadow:0_0_6px_rgba(62,207,142,0.6)]"
-                  : "bg-[#555360]"
+              className={`h-[6px] w-[6px] rounded-full ${
+                project.databaseCount > 0 ? "bg-accent" : "bg-ink-muted"
               }`}
-              title={project.databaseCount > 0 ? "Provisioned" : "None"}
+              title={project.databaseCount > 0 ? "Sudah dibuat" : "Belum ada"}
             />
           </button>
 
@@ -279,18 +290,16 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             aria-selected={activeTab === "storage"}
             aria-controls="panel-storage"
             id="tab-storage"
-            className={`project-tab-button inline-flex items-center gap-[8px] h-[38px] py-0 px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:color_150ms,border-color_150ms] ${activeTab === "storage" ? "text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#8e8c99] border-b-transparent hover:text-ink-console"}`}
+            className={tabClass(activeTab === "storage")}
             onClick={() => setActiveTab("storage")}
           >
-            <HardDrive className="w-4 h-4" />
+            <HardDrive className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             <span>Storage</span>
             <span
-              className={`project-tab-status-dot w-[7px] h-[7px] rounded-[50%] ${
-                storageBucketCount > 0
-                  ? "bg-[var(--color-accent)] [box-shadow:0_0_6px_rgba(62,207,142,0.6)]"
-                  : "bg-[#555360]"
+              className={`h-[6px] w-[6px] rounded-full ${
+                storageBucketCount > 0 ? "bg-accent" : "bg-ink-muted"
               }`}
-              title={storageBucketCount > 0 ? "Provisioned" : "None"}
+              title={storageBucketCount > 0 ? "Sudah dibuat" : "Belum ada"}
             />
           </button>
 
@@ -300,11 +309,11 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             aria-selected={activeTab === "settings"}
             aria-controls="panel-settings"
             id="tab-settings"
-            className={`project-tab-button inline-flex items-center gap-[8px] h-[38px] py-0 px-[14px] text-[13px] font-medium bg-transparent border-0 border-b-2 cursor-pointer [transition:color_150ms,border-color_150ms] ${activeTab === "settings" ? "text-[var(--color-ink)] border-b-[var(--color-accent)]" : "text-[#8e8c99] border-b-transparent hover:text-ink-console"}`}
+            className={tabClass(activeTab === "settings")}
             onClick={() => setActiveTab("settings")}
           >
-            <Settings className="w-4 h-4" />
-            <span>Settings</span>
+            <Settings className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span>Pengaturan</span>
           </button>
         </div>
       </header>
@@ -312,10 +321,13 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       {/* Global Alerts */}
       {error || actionError ? (
         <div
-          className="dashboard-alert py-[12px] px-[14px] border border-[#48434d] rounded-card text-ink-console text-[13px] is-error my-4"
+          className="my-4 rounded-card border border-[rgba(239,95,107,0.35)] bg-[rgba(239,95,107,0.08)] px-[14px] py-[12px] text-[13px] text-[#ffb9c2]"
           role="alert"
         >
-          {error || actionError}
+          <span>{error || actionError}</span>
+          {error ? (
+            <span className="mt-[4px] block text-[12px] text-ink-muted">Coba lagi.</span>
+          ) : null}
         </div>
       ) : null}
 
@@ -353,28 +365,26 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             id="panel-settings"
             role="tabpanel"
             aria-labelledby="tab-settings"
-            className="space-y-6"
+            className="space-y-[16px]"
           >
             {/* General Settings */}
-            <div className="bg-surface rounded-card border border-surface-raised overflow-hidden">
-              <div className="flex items-center justify-between py-[16px] px-[20px] border-b border-b-[#23212a]">
-                <div>
-                  <h2 className="text-[14.5px] font-semibold text-ink m-0">General Settings</h2>
-                  <p className="text-[12px] text-[#716f7c] mt-[3px] mb-0 mx-0">
-                    Update the project display name and unique URL slug identifier.
-                  </p>
-                </div>
+            <section className="overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-surface)]">
+              <div className="border-b border-[var(--color-border)] px-[20px] py-[16px]">
+                <h2 className="m-0 text-[14px] font-medium text-ink">Pengaturan umum</h2>
+                <p className="mt-[4px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                  Ubah nama tampilan Project dan slug URL uniknya.
+                </p>
               </div>
 
               {canManage ? (
                 <form onSubmit={rename} className="p-[20px]">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2">
                     <div>
                       <label
                         htmlFor="edit-project-name"
-                        className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px]"
+                        className="mb-[6px] block text-[12.5px]! text-ink-muted!"
                       >
-                        Project Name
+                        Nama Project
                       </label>
                       <input
                         id="edit-project-name"
@@ -382,15 +392,15 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                         maxLength={80}
                         required
                         onChange={(e) => setDraft({ name: e.target.value, slug })}
-                        className="project-form-input bg-[#1a1920] w-full h-[38px] py-0 px-[12px] rounded-control text-ink text-[13px]! outline-none [transition:border-color_150ms]"
+                        className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-0 text-[13px] text-ink outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="edit-project-slug"
-                        className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px]"
+                        className="mb-[6px] block text-[12.5px]! text-ink-muted!"
                       >
-                        Project Slug
+                        Slug Project
                       </label>
                       <input
                         id="edit-project-slug"
@@ -398,12 +408,12 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                         maxLength={40}
                         required
                         onChange={(e) => setDraft({ name, slug: e.target.value })}
-                        className="project-form-input bg-[#1a1920] w-full h-[38px] py-0 px-[12px] rounded-control text-ink text-[13px]! outline-none [transition:border-color_150ms] font-mono text-sm"
+                        className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-0 font-mono text-[12.5px] text-ink outline-none [transition:border-color_150ms] focus:border-[var(--color-accent)]"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end py-[14px] px-[20px] bg-[#141318] border-t border-t-[#23212a] mt-[20px]">
+                  <div className="mt-[20px] flex items-center justify-end border-t border-[var(--color-border)] pt-[16px]">
                     <button
                       type="submit"
                       className="supabase-btn-green"
@@ -416,35 +426,43 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                     >
                       {busy ? (
                         <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                          Saving...
+                          <Loader2
+                            className="mr-[6px] h-3.5 w-3.5 animate-spin"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          Menyimpan…
                         </>
                       ) : (
-                        "Save Changes"
+                        "Simpan"
                       )}
                     </button>
                   </div>
                 </form>
               ) : (
-                <p className="text-zinc-500 text-sm p-5">
-                  Only an owner or admin can rename this Project.
+                <p className="m-0 px-[20px] py-[20px] text-[12.5px] text-ink-muted">
+                  Hanya owner atau admin yang bisa mengganti nama Project ini.
                 </p>
               )}
-            </div>
+            </section>
 
             {/* Danger Zone */}
             {canManage && (
-              <div className="bg-surface rounded-card border border-[rgba(244,63,94,0.25)] overflow-hidden">
-                <div className="bg-[rgba(244,63,94,0.03)] py-[16px] px-[20px] border-b border-b-[rgba(244,63,94,0.15)]">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-5 h-5 text-rose-400" />
-                    <h2 className="text-[14.5px] font-semibold text-[var(--color-danger)] m-0">
-                      Delete Project
+              <section className="overflow-hidden rounded-card border border-[rgba(239,95,107,0.28)] bg-[var(--color-surface)]">
+                <div className="border-b border-[rgba(239,95,107,0.18)] px-[20px] py-[16px]">
+                  <div className="flex items-center gap-[8px]">
+                    <AlertTriangle
+                      className="h-4 w-4 text-[var(--color-danger)]"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <h2 className="m-0 text-[14px] font-medium text-[var(--color-danger)]">
+                      Hapus Project
                     </h2>
                   </div>
-                  <p className="text-[12px] text-[#9e9aa8] mt-[4px] mb-0 mx-0">
-                    Permanently delete this project and all associated services, database records,
-                    persistent volumes, and backups. This action cannot be undone.
+                  <p className="mt-[6px] mb-0 text-[12px] leading-[1.5] text-ink-muted">
+                    Menghapus permanen Project ini beserta seluruh Service, data Database, Volume
+                    persisten, dan Backup-nya. Tindakan ini tidak bisa dibatalkan.
                   </p>
                 </div>
 
@@ -452,9 +470,10 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                   <div className="max-w-md">
                     <label
                       htmlFor="delete-confirm-input"
-                      className="block text-[12.5px] font-medium text-[#c9c7d2] mb-[6px]"
+                      className="mb-[6px] block text-[12.5px]! text-ink-muted!"
                     >
-                      Type <strong>{project.name}</strong> to confirm deletion
+                      Ketik <strong className="font-medium text-ink">{project.name}</strong> untuk
+                      konfirmasi
                     </label>
                     <input
                       id="delete-confirm-input"
@@ -463,21 +482,21 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                       placeholder={project.name}
                       autoComplete="off"
                       required
-                      className="project-form-input bg-[#1a1920] w-full h-[38px] py-0 px-[12px] rounded-control text-ink text-[13px]! outline-none [transition:border-color_150ms] border-rose-900/50 focus:border-rose-500"
+                      className="h-[36px] w-full rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] px-[12px] py-0 text-[13px] text-ink outline-none [transition:border-color_150ms] focus:border-[var(--color-danger)]"
                     />
                   </div>
 
-                  <div className="bg-[#141318] flex items-center justify-end py-[14px] px-[20px] border-t border-t-[rgba(244,63,94,0.15)] mt-[20px]">
+                  <div className="mt-[20px] flex items-center justify-end border-t border-[rgba(239,95,107,0.18)] pt-[16px]">
                     <button
                       type="submit"
                       className={dangerButtonClass}
                       disabled={busy || confirmation !== project.name}
                     >
-                      {busy ? "Deleting..." : "Delete Project Permanently"}
+                      {busy ? "Menghapus…" : "Hapus Project"}
                     </button>
                   </div>
                 </form>
-              </div>
+              </section>
             )}
           </div>
         )}

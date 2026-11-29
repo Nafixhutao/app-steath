@@ -44,10 +44,10 @@ describe("DeploymentsPanel", () => {
 
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(10));
 
-    fireEvent.click(screen.getByRole("button", { name: /show older deployments \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /deployment sebelumnya \(2\)/i }));
 
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
-    expect(screen.queryByRole("button", { name: /show older deployments/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /deployment sebelumnya/i })).toBeNull();
   });
 
   it("keeps the build log folded until its row is asked for", async () => {
@@ -56,7 +56,7 @@ describe("DeploymentsPanel", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(10));
     expect(screen.queryByText("step 1: build")).toBeNull();
 
-    const firstLog = screen.getAllByRole("button", { name: /view build log/i })[0];
+    const firstLog = screen.getAllByRole("button", { name: /lihat log build/i })[0];
     fireEvent.click(firstLog);
 
     await waitFor(() => expect(screen.getByText(/step 1: build/)).toBeTruthy());

@@ -40,7 +40,7 @@ export function ForgotPasswordForm() {
     event.preventDefault();
     if (!email) {
       setIsError(true);
-      setNotice("Enter the email you registered with.");
+      setNotice("Masukkan email yang Anda pakai saat mendaftar.");
       return;
     }
 
@@ -54,34 +54,34 @@ export function ForgotPasswordForm() {
     setIsLoading(false);
     if (result.error) {
       setIsError(true);
-      setNotice(result.error.message || "Could not start the reset. Please try again.");
+      setNotice(result.error.message || "Gagal memulai reset. Coba lagi.");
       return;
     }
 
     setNotice(
-      "If the address is registered, a reset link has been generated. Email delivery is not configured yet, so ask the administrator to hand you the link from the server log.",
+      "Jika alamat tersebut terdaftar, tautan reset sudah dibuat. Pengiriman email belum dikonfigurasi, jadi minta administrator memberikan tautan dari log server.",
     );
   }
 
   return (
-    <main className="auth-page [@media(max-width:480px)]:pt-[40px] [@media(max-width:480px)]:pb-[40px] min-h-[100dvh] flex flex-col items-center py-[56px] px-[16px] bg-[#0a0a0a] text-[#d9d9d9]">
+    <main className="auth-page flex min-h-[100dvh] flex-col items-center bg-console px-[16px] py-[56px] text-ink-console [@media(max-width:480px)]:pb-[40px] [@media(max-width:480px)]:pt-[40px]">
       <a className={skipLinkClass} href="#reset-content">
-        Skip to content
+        Lewati ke konten
       </a>
 
       <div id="reset-content" className="login-content w-[min(100%,364px)] m-auto">
-        <BrandHeading title="Reset your password" />
-        <p className="auth-lead mt-[8px] mb-[20px] mx-0 text-[#999999] text-[13.5px] leading-[1.6]">
-          Enter the email you registered with and a one-hour reset link will be generated for that
-          account.
+        <BrandHeading title="Atur ulang kata sandi" />
+        <p className="auth-lead mx-0 mb-[20px] mt-[8px] text-[13px] leading-[1.6] text-ink-muted">
+          Masukkan email yang Anda pakai saat mendaftar; tautan reset yang berlaku satu jam akan
+          dibuat untuk akun itu.
         </p>
 
         <p
           className={
             isError
-              ? "mt-3 py-2 px-3 border border-[#880c02] rounded-card bg-[#3b0501] text-[#fd9087] text-[12.5px] leading-4"
+              ? "mt-3 rounded-control border border-[#8f3d48] bg-[#2a171b] px-3 py-2 text-[12.5px] leading-[1.5] text-[#ffb9c2]"
               : notice
-                ? "mt-3 py-2 px-3 border border-[#904506] rounded-card bg-[#2a1502] text-[#f79847] text-[12.5px] leading-4"
+                ? "mt-3 rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-[12.5px] leading-[1.5] text-ink-console"
                 : "sr-only"
           }
           role="status"
@@ -104,12 +104,12 @@ export function ForgotPasswordForm() {
             />
           </div>
           <button type="submit" className={authSubmitClass} disabled={isLoading}>
-            {isLoading ? "Generating link..." : "Send reset link"}
+            {isLoading ? "Membuat tautan…" : "Kirim tautan reset"}
           </button>
         </form>
 
-        <p className="support-copy mt-[20px] mb-0 mx-0 text-[#999999] text-[13.5px] leading-[20px] text-center">
-          Back to <Link href="/login">Sign in</Link>
+        <p className="support-copy mx-0 mb-0 mt-[20px] text-center text-[13px] leading-[20px] text-ink-muted">
+          <Link href="/login">Kembali ke halaman masuk</Link>
         </p>
       </div>
     </main>
@@ -139,16 +139,16 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
 
   if (!token) {
     return (
-      <main className="auth-page [@media(max-width:480px)]:pt-[40px] [@media(max-width:480px)]:pb-[40px] min-h-[100dvh] flex flex-col items-center py-[56px] px-[16px] bg-[#0a0a0a] text-[#d9d9d9]">
+      <main className="auth-page flex min-h-[100dvh] flex-col items-center bg-console px-[16px] py-[56px] text-ink-console [@media(max-width:480px)]:pb-[40px] [@media(max-width:480px)]:pt-[40px]">
         <div className="login-content w-[min(100%,364px)] m-auto">
-          <BrandHeading title="Reset link invalid" />
-          <p className="auth-lead mt-[8px] mb-[20px] mx-0 text-[#999999] text-[13.5px] leading-[1.6]">
-            This reset link is missing its token or it has expired. Request a fresh one and try
-            again within the hour.
+          <BrandHeading title="Tautan reset tidak valid" />
+          <p className="auth-lead mx-0 mb-[20px] mt-[8px] text-[13px] leading-[1.6] text-ink-muted">
+            Tautan reset ini tidak memiliki token atau sudah kedaluwarsa. Minta tautan baru dan coba
+            lagi dalam satu jam.
           </p>
-          <p className="support-copy mt-[20px] mb-0 mx-0 text-[#999999] text-[13.5px] leading-[20px] text-center">
-            <Link href="/forgot-password">Request a new reset link</Link> ·{" "}
-            <Link href="/login">Sign in</Link>
+          <p className="support-copy mx-0 mb-0 mt-[20px] text-center text-[13px] leading-[20px] text-ink-muted">
+            <Link href="/forgot-password">Minta tautan reset baru</Link> ·{" "}
+            <Link href="/login">Masuk</Link>
           </p>
         </div>
       </main>
@@ -159,7 +159,7 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
     event.preventDefault();
     if (password.length < 8) {
       setIsError(true);
-      setNotice("The new password must be at least 8 characters.");
+      setNotice("Kata sandi baru minimal 8 karakter.");
       return;
     }
 
@@ -172,31 +172,33 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
     setIsLoading(false);
     if (result.error) {
       setIsError(true);
-      setNotice(result.error.message || "The reset failed. Request a new link and try again.");
+      setNotice(
+        result.error.message || "Gagal mengatur ulang kata sandi. Minta tautan baru dan coba lagi.",
+      );
       return;
     }
 
-    setNotice("Password updated. You can sign in with the new password now.");
+    setNotice("Kata sandi diperbarui. Anda bisa masuk dengan kata sandi baru sekarang.");
   }
 
   return (
-    <main className="auth-page [@media(max-width:480px)]:pt-[40px] [@media(max-width:480px)]:pb-[40px] min-h-[100dvh] flex flex-col items-center py-[56px] px-[16px] bg-[#0a0a0a] text-[#d9d9d9]">
+    <main className="auth-page flex min-h-[100dvh] flex-col items-center bg-console px-[16px] py-[56px] text-ink-console [@media(max-width:480px)]:pb-[40px] [@media(max-width:480px)]:pt-[40px]">
       <a className={skipLinkClass} href="#reset-content">
-        Skip to content
+        Lewati ke konten
       </a>
 
       <div id="reset-content" className="login-content w-[min(100%,364px)] m-auto">
-        <BrandHeading title="Set a new password" />
-        <p className="auth-lead mt-[8px] mb-[20px] mx-0 text-[#999999] text-[13.5px] leading-[1.6]">
-          Choose a password of at least 8 characters for this account.
+        <BrandHeading title="Buat kata sandi baru" />
+        <p className="auth-lead mx-0 mb-[20px] mt-[8px] text-[13px] leading-[1.6] text-ink-muted">
+          Pilih kata sandi minimal 8 karakter untuk akun ini.
         </p>
 
         <p
           className={
             isError
-              ? "mt-3 py-2 px-3 border border-[#880c02] rounded-card bg-[#3b0501] text-[#fd9087] text-[12.5px] leading-4"
+              ? "mt-3 rounded-control border border-[#8f3d48] bg-[#2a171b] px-3 py-2 text-[12.5px] leading-[1.5] text-[#ffb9c2]"
               : notice
-                ? "mt-3 py-2 px-3 border border-[#904506] rounded-card bg-[#2a1502] text-[#f79847] text-[12.5px] leading-4"
+                ? "mt-3 rounded-control border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-[12.5px] leading-[1.5] text-ink-console"
                 : "sr-only"
           }
           role="status"
@@ -207,7 +209,7 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
 
         <form className="auth-fields grid gap-[18px]" onSubmit={handleSubmit} noValidate>
           <div className="auth-field grid gap-[7px]">
-            <label htmlFor="password">New password</label>
+            <label htmlFor="password">Kata sandi baru</label>
             <div className="password-wrap relative">
               <input
                 id="password"
@@ -222,7 +224,7 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
                 type="button"
                 className={passwordToggleClass}
                 onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
                 aria-pressed={showPassword}
                 disabled={isLoading}
               >
@@ -231,12 +233,12 @@ function ResetPasswordTokenForm({ token }: { token: string }) {
             </div>
           </div>
           <button type="submit" className={authSubmitClass} disabled={isLoading}>
-            {isLoading ? "Updating..." : "Update password"}
+            {isLoading ? "Memperbarui…" : "Perbarui kata sandi"}
           </button>
         </form>
 
-        <p className="support-copy mt-[20px] mb-0 mx-0 text-[#999999] text-[13.5px] leading-[20px] text-center">
-          <Link href="/login">Back to Sign in</Link>
+        <p className="support-copy mx-0 mb-0 mt-[20px] text-center text-[13px] leading-[20px] text-ink-muted">
+          <Link href="/login">Kembali ke halaman masuk</Link>
         </p>
       </div>
     </main>

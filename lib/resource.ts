@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Flattens any thrown value to the message a panel renders. */
 export function getError(error: unknown): string {
-  return error instanceof Error ? error.message : "The request could not be completed.";
+  return error instanceof Error ? error.message : "Permintaan tidak bisa diselesaikan.";
 }
 
 export type Resource<T> = {

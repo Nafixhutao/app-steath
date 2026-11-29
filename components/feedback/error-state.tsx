@@ -16,31 +16,31 @@ export function errorMessage(error: unknown) {
     error instanceof TypeError ||
     (error instanceof Error && NETWORK_ERROR_PATTERN.test(error.message))
   ) {
-    return "Could not reach the Stealth API. Check your connection and retry.";
+    return "Gagal menghubungi API Stealth. Periksa koneksi Anda lalu coba lagi.";
   }
   if (error instanceof Error) {
     if (error.message.startsWith("401"))
-      return "Your session has expired. Sign in again to continue.";
-    if (error.message.startsWith("403")) return "You do not have permission to view this resource.";
-    if (error.message.startsWith("404")) return "This resource could not be found.";
+      return "Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.";
+    if (error.message.startsWith("403")) return "Anda tidak punya izin untuk melihat resource ini.";
+    if (error.message.startsWith("404")) return "Resource ini tidak ditemukan.";
     if (error.message.startsWith("409"))
-      return `This change conflicts with the current resource state. ${error.message}`;
+      return `Perubahan ini bertentangan dengan status resource saat ini. ${error.message}`;
     if (error.message.startsWith("400") || error.message.startsWith("422"))
-      return `The API rejected this request. ${error.message}`;
+      return `API menolak permintaan ini. ${error.message}`;
     if (error.message.startsWith("429"))
-      return "The API is rate limiting requests. Try again shortly.";
+      return "API sedang membatasi permintaan. Coba lagi sebentar lagi.";
     if (error.message.includes("500"))
-      return "Stealth API encountered an unexpected server error. Try again shortly.";
+      return "API Stealth mengalami kesalahan server yang tidak terduga. Coba lagi sebentar lagi.";
     return error.message;
   }
-  return error instanceof Error ? error.message : "Something unexpected happened.";
+  return error instanceof Error ? error.message : "Terjadi kesalahan yang tidak terduga.";
 }
 
-/** The bordered error card with its retry button, ported verbatim. */
+/** The bordered error card with its retry button, ported from stealth-forge. */
 export function ErrorState({
   error,
   retry,
-  title = "Unable to load this view",
+  title = "Gagal memuat tampilan ini",
   className,
 }: {
   error: unknown;
@@ -67,7 +67,7 @@ export function ErrorState({
             onClick={retry}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--projects-border)] bg-[var(--projects-control)] px-2.5 text-[12.5px] text-[var(--projects-text)] transition-colors hover:border-[var(--projects-border-hover)]"
           >
-            <RefreshCw className="size-3.5" aria-hidden="true" /> Retry
+            <RefreshCw className="size-3.5" aria-hidden="true" /> Coba lagi
           </button>
         ) : null}
       </div>
