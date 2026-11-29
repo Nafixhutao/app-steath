@@ -72,6 +72,17 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs under `docs/adr/`. See `
 - Begitu menyentuh AI (`generateText`, `streamText`, `useChat`, tool calling, embedding, agent), muat skill `ai-sdk` lebih dulu dan verifikasi tiap API ke `node_modules/ai/docs/` + `node_modules/ai/src/`. Jangan menulis dari ingatan: API dan model ID sering berubah antar versi.
 - Upgrade SDK 6 → 7 pakai skill `migrate-ai-sdk-v6-to-v7`, bukan tebakan.
 
+## Pedoman perilaku
+
+Empat prinsip ini berlaku untuk semua perubahan kode:
+
+1. **Pikirkan sebelum menulis kode.** Nyatakan asumsi, tanyakan kalau ambigu, sebutkan tradeoff. Jangan memilih tafsir secara diam-diam.
+2. **Sederhana dulu.** Kode minimum yang menyelesaikan masalah. Tidak ada abstraksi untuk satu pemakaian atau konfigurasi yang tidak diminta.
+3. **Perubahan bedah.** Sentuh hanya yang perlu. Jangan merapikan kode di sekitar atau merefaktor yang tidak rusak. Setiap baris perubahan harus bisa dilacak ke permintaan.
+4. **Eksekusi berbasis tujuan.** Ubah tugas jadi kriteria sukses yang bisa diverifikasi, lalu loop sampai lulus.
+
+Teks lengkap ada di `CLAUDE.md` dan `.agents/skills/karpathy-guidelines/SKILL.md`; aturan Cursor ada di `.cursor/rules/karpathy-guidelines.mdc` dengan `alwaysApply: true`.
+
 ## Pull Request
 
 Setiap kali saya meminta membuat, menulis, atau memperbarui PR (termasuk deskripsi/body PR), WAJIB gunakan skill `pr`. Ikuti template-nya: Summary, Evidence (before/after), dan Merge Danger (Door + Blast Radius). Jangan menulis body PR dengan format lain.

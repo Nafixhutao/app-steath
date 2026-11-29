@@ -1,0 +1,345 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2250" height="2090" viewBox="0 0 2250 2090" font-family="Liberation Sans, Helvetica, Arial, sans-serif">
+  <rect width="2250" height="2090" fill="#FFFFFF"/>
+
+  <text x="1125" y="72" text-anchor="middle" font-size="40" font-weight="bold" fill="#000000">Class Diagram — Stealth Hosting Platform</text>
+  <text x="1125" y="106" text-anchor="middle" font-size="19" fill="#333333" letter-spacing="1">MODEL DOMAIN CONTROL PLANE — ENTITAS, ATRIBUT, DAN RELASI</text>
+  <line x1="90" y1="132" x2="2160" y2="132" stroke="#111111" stroke-width="1.2"/>
+
+<g>
+    <rect x="90" y="220" width="400" height="256" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="90" y1="284" x2="490" y2="284" stroke="#111111" stroke-width="1.6"/>
+    <text x="290" y="247" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Organization</text>
+    <text x="290" y="270" text-anchor="middle" font-size="15" fill="#333333">(organization)</text>
+    <text x="104" y="310" font-size="16" fill="#111111">- id</text>
+    <text x="268" y="310" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="104" y="336" font-size="16" fill="#111111">- name</text>
+    <text x="268" y="336" font-size="16" fill="#111111">: varchar</text>
+    <text x="104" y="362" font-size="16" fill="#111111">- slug</text>
+    <text x="268" y="362" font-size="16" fill="#111111">: varchar</text>
+    <text x="104" y="388" font-size="16" fill="#111111">- metadata</text>
+    <text x="268" y="388" font-size="16" fill="#111111">: jsonb</text>
+    <line x1="90" y1="400" x2="490" y2="400" stroke="#111111" stroke-width="1.4"/>
+    <text x="104" y="426" font-size="16" fill="#111111">+ tambahAnggota()</text>
+    <text x="104" y="452" font-size="16" fill="#111111">+ suspend()</text>
+  </g>
+<g>
+    <rect x="90" y="560" width="400" height="230" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="90" y1="624" x2="490" y2="624" stroke="#111111" stroke-width="1.6"/>
+    <text x="290" y="587" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Member</text>
+    <text x="290" y="610" text-anchor="middle" font-size="15" fill="#333333">(member)</text>
+    <text x="104" y="650" font-size="16" fill="#111111">- id</text>
+    <text x="268" y="650" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="104" y="676" font-size="16" fill="#111111">- organizationId</text>
+    <text x="268" y="676" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="104" y="702" font-size="16" fill="#111111">- userId</text>
+    <text x="268" y="702" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="104" y="728" font-size="16" fill="#111111">- role</text>
+    <text x="268" y="728" font-size="16" fill="#111111">: varchar</text>
+    <line x1="90" y1="740" x2="490" y2="740" stroke="#111111" stroke-width="1.4"/>
+    <text x="104" y="766" font-size="16" fill="#111111">+ ubahPeran()</text>
+  </g>
+<g>
+    <rect x="90" y="900" width="400" height="230" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="90" y1="964" x2="490" y2="964" stroke="#111111" stroke-width="1.6"/>
+    <text x="290" y="927" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">User</text>
+    <text x="290" y="950" text-anchor="middle" font-size="15" fill="#333333">(user)</text>
+    <text x="104" y="990" font-size="16" fill="#111111">- id</text>
+    <text x="268" y="990" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="104" y="1016" font-size="16" fill="#111111">- email</text>
+    <text x="268" y="1016" font-size="16" fill="#111111">: varchar</text>
+    <text x="104" y="1042" font-size="16" fill="#111111">- name</text>
+    <text x="268" y="1042" font-size="16" fill="#111111">: varchar</text>
+    <line x1="90" y1="1054" x2="490" y2="1054" stroke="#111111" stroke-width="1.4"/>
+    <text x="104" y="1080" font-size="16" fill="#111111">+ masuk()</text>
+    <text x="104" y="1106" font-size="16" fill="#111111">+ keluar()</text>
+  </g>
+<g>
+    <rect x="620" y="220" width="400" height="230" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="620" y1="284" x2="1020" y2="284" stroke="#111111" stroke-width="1.6"/>
+    <text x="820" y="247" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Project</text>
+    <text x="820" y="270" text-anchor="middle" font-size="15" fill="#333333">(project)</text>
+    <text x="634" y="310" font-size="16" fill="#111111">- id</text>
+    <text x="798" y="310" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="634" y="336" font-size="16" fill="#111111">- organizationId</text>
+    <text x="798" y="336" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="634" y="362" font-size="16" fill="#111111">- name</text>
+    <text x="798" y="362" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="388" font-size="16" fill="#111111">- slug</text>
+    <text x="798" y="388" font-size="16" fill="#111111">: varchar</text>
+    <line x1="620" y1="400" x2="1020" y2="400" stroke="#111111" stroke-width="1.4"/>
+    <text x="634" y="426" font-size="16" fill="#111111">+ arsipkan()</text>
+  </g>
+<g>
+    <rect x="620" y="560" width="400" height="386" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="620" y1="624" x2="1020" y2="624" stroke="#111111" stroke-width="1.6"/>
+    <text x="820" y="587" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Service</text>
+    <text x="820" y="610" text-anchor="middle" font-size="15" fill="#333333">(service)</text>
+    <text x="634" y="650" font-size="16" fill="#111111">- id</text>
+    <text x="798" y="650" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="634" y="676" font-size="16" fill="#111111">- projectId</text>
+    <text x="798" y="676" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="634" y="702" font-size="16" fill="#111111">- name</text>
+    <text x="798" y="702" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="728" font-size="16" fill="#111111">- repoUrl</text>
+    <text x="798" y="728" font-size="16" fill="#111111">: text</text>
+    <text x="634" y="754" font-size="16" fill="#111111">- branch</text>
+    <text x="798" y="754" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="780" font-size="16" fill="#111111">- containerPort</text>
+    <text x="798" y="780" font-size="16" fill="#111111">: int</text>
+    <text x="634" y="806" font-size="16" fill="#111111">- status</text>
+    <text x="798" y="806" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="832" font-size="16" fill="#111111">- cpuLimit</text>
+    <text x="798" y="832" font-size="16" fill="#111111">: numeric</text>
+    <text x="634" y="858" font-size="16" fill="#111111">- memoryLimitMb</text>
+    <text x="798" y="858" font-size="16" fill="#111111">: int</text>
+    <line x1="620" y1="870" x2="1020" y2="870" stroke="#111111" stroke-width="1.4"/>
+    <text x="634" y="896" font-size="16" fill="#111111">+ deploy()</text>
+    <text x="634" y="922" font-size="16" fill="#111111">+ hentikan()</text>
+  </g>
+<g>
+    <rect x="620" y="1040" width="400" height="308" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="620" y1="1104" x2="1020" y2="1104" stroke="#111111" stroke-width="1.6"/>
+    <text x="820" y="1067" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Deployment</text>
+    <text x="820" y="1090" text-anchor="middle" font-size="15" fill="#333333">(deployment)</text>
+    <text x="634" y="1130" font-size="16" fill="#111111">- id</text>
+    <text x="798" y="1130" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="634" y="1156" font-size="16" fill="#111111">- serviceId</text>
+    <text x="798" y="1156" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="634" y="1182" font-size="16" fill="#111111">- status</text>
+    <text x="798" y="1182" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="1208" font-size="16" fill="#111111">- commitSha</text>
+    <text x="798" y="1208" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="1234" font-size="16" fill="#111111">- imageRef</text>
+    <text x="798" y="1234" font-size="16" fill="#111111">: text</text>
+    <text x="634" y="1260" font-size="16" fill="#111111">- errorMessage</text>
+    <text x="798" y="1260" font-size="16" fill="#111111">: text</text>
+    <line x1="620" y1="1272" x2="1020" y2="1272" stroke="#111111" stroke-width="1.4"/>
+    <text x="634" y="1298" font-size="16" fill="#111111">+ batalkan()</text>
+    <text x="634" y="1324" font-size="16" fill="#111111">+ ulangi()</text>
+  </g>
+<g>
+    <rect x="620" y="1440" width="400" height="282" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="620" y1="1504" x2="1020" y2="1504" stroke="#111111" stroke-width="1.6"/>
+    <text x="820" y="1467" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">BuildJob</text>
+    <text x="820" y="1490" text-anchor="middle" font-size="15" fill="#333333">(job)</text>
+    <text x="634" y="1530" font-size="16" fill="#111111">- id</text>
+    <text x="798" y="1530" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="634" y="1556" font-size="16" fill="#111111">- type</text>
+    <text x="798" y="1556" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="1582" font-size="16" fill="#111111">- payload</text>
+    <text x="798" y="1582" font-size="16" fill="#111111">: jsonb</text>
+    <text x="634" y="1608" font-size="16" fill="#111111">- status</text>
+    <text x="798" y="1608" font-size="16" fill="#111111">: varchar</text>
+    <text x="634" y="1634" font-size="16" fill="#111111">- attempts</text>
+    <text x="798" y="1634" font-size="16" fill="#111111">: int</text>
+    <line x1="620" y1="1646" x2="1020" y2="1646" stroke="#111111" stroke-width="1.4"/>
+    <text x="634" y="1672" font-size="16" fill="#111111">+ klaim()</text>
+    <text x="634" y="1698" font-size="16" fill="#111111">+ tandaiGagal()</text>
+  </g>
+<g>
+    <rect x="1150" y="560" width="400" height="230" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1150" y1="624" x2="1550" y2="624" stroke="#111111" stroke-width="1.6"/>
+    <text x="1350" y="587" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">EnvironmentVariable</text>
+    <text x="1350" y="610" text-anchor="middle" font-size="15" fill="#333333">(environment_variable)</text>
+    <text x="1164" y="650" font-size="16" fill="#111111">- id</text>
+    <text x="1328" y="650" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1164" y="676" font-size="16" fill="#111111">- serviceId</text>
+    <text x="1328" y="676" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1164" y="702" font-size="16" fill="#111111">- key</text>
+    <text x="1328" y="702" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="728" font-size="16" fill="#111111">- valueCiphertext</text>
+    <text x="1328" y="728" font-size="16" fill="#111111">: text</text>
+    <line x1="1150" y1="740" x2="1550" y2="740" stroke="#111111" stroke-width="1.4"/>
+    <text x="1164" y="766" font-size="16" fill="#111111">+ tampilkan()</text>
+  </g>
+<g>
+    <rect x="1150" y="880" width="400" height="256" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1150" y1="944" x2="1550" y2="944" stroke="#111111" stroke-width="1.6"/>
+    <text x="1350" y="907" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Volume</text>
+    <text x="1350" y="930" text-anchor="middle" font-size="15" fill="#333333">(volume)</text>
+    <text x="1164" y="970" font-size="16" fill="#111111">- id</text>
+    <text x="1328" y="970" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1164" y="996" font-size="16" fill="#111111">- serviceId</text>
+    <text x="1328" y="996" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1164" y="1022" font-size="16" fill="#111111">- dockerVolumeName</text>
+    <text x="1328" y="1022" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1048" font-size="16" fill="#111111">- mountPath</text>
+    <text x="1328" y="1048" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1074" font-size="16" fill="#111111">- sizeMb</text>
+    <text x="1328" y="1074" font-size="16" fill="#111111">: int</text>
+    <line x1="1150" y1="1086" x2="1550" y2="1086" stroke="#111111" stroke-width="1.4"/>
+    <text x="1164" y="1112" font-size="16" fill="#111111">+ pasang()</text>
+  </g>
+<g>
+    <rect x="1150" y="1200" width="400" height="282" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1150" y1="1264" x2="1550" y2="1264" stroke="#111111" stroke-width="1.6"/>
+    <text x="1350" y="1227" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">CustomDomain</text>
+    <text x="1350" y="1250" text-anchor="middle" font-size="15" fill="#333333">(custom_domain)</text>
+    <text x="1164" y="1290" font-size="16" fill="#111111">- id</text>
+    <text x="1328" y="1290" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1164" y="1316" font-size="16" fill="#111111">- serviceId</text>
+    <text x="1328" y="1316" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1164" y="1342" font-size="16" fill="#111111">- hostname</text>
+    <text x="1328" y="1342" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1368" font-size="16" fill="#111111">- status</text>
+    <text x="1328" y="1368" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1394" font-size="16" fill="#111111">- verificationToken</text>
+    <text x="1328" y="1394" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1420" font-size="16" fill="#111111">- certificateStatus</text>
+    <text x="1328" y="1420" font-size="16" fill="#111111">: varchar</text>
+    <line x1="1150" y1="1432" x2="1550" y2="1432" stroke="#111111" stroke-width="1.4"/>
+    <text x="1164" y="1458" font-size="16" fill="#111111">+ verifikasi()</text>
+  </g>
+<g>
+    <rect x="1150" y="1600" width="400" height="282" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1150" y1="1664" x2="1550" y2="1664" stroke="#111111" stroke-width="1.6"/>
+    <text x="1350" y="1627" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Node</text>
+    <text x="1350" y="1650" text-anchor="middle" font-size="15" fill="#333333">(node)</text>
+    <text x="1164" y="1690" font-size="16" fill="#111111">- id</text>
+    <text x="1328" y="1690" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1164" y="1716" font-size="16" fill="#111111">- name</text>
+    <text x="1328" y="1716" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1742" font-size="16" fill="#111111">- baseUrl</text>
+    <text x="1328" y="1742" font-size="16" fill="#111111">: text</text>
+    <text x="1164" y="1768" font-size="16" fill="#111111">- status</text>
+    <text x="1328" y="1768" font-size="16" fill="#111111">: varchar</text>
+    <text x="1164" y="1794" font-size="16" fill="#111111">- lastSeenAt</text>
+    <text x="1328" y="1794" font-size="16" fill="#111111">: timestamptz</text>
+    <text x="1164" y="1820" font-size="16" fill="#111111">- capacity</text>
+    <text x="1328" y="1820" font-size="16" fill="#111111">: jsonb</text>
+    <line x1="1150" y1="1832" x2="1550" y2="1832" stroke="#111111" stroke-width="1.4"/>
+    <text x="1164" y="1858" font-size="16" fill="#111111">+ heartbeat()</text>
+  </g>
+<g>
+    <rect x="1680" y="560" width="400" height="334" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1680" y1="624" x2="2080" y2="624" stroke="#111111" stroke-width="1.6"/>
+    <text x="1880" y="587" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Database</text>
+    <text x="1880" y="610" text-anchor="middle" font-size="15" fill="#333333">(database)</text>
+    <text x="1694" y="650" font-size="16" fill="#111111">- id</text>
+    <text x="1858" y="650" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1694" y="676" font-size="16" fill="#111111">- projectId</text>
+    <text x="1858" y="676" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1694" y="702" font-size="16" fill="#111111">- engine</text>
+    <text x="1858" y="702" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="728" font-size="16" fill="#111111">- databaseName</text>
+    <text x="1858" y="728" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="754" font-size="16" fill="#111111">- username</text>
+    <text x="1858" y="754" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="780" font-size="16" fill="#111111">- encryptedPassword</text>
+    <text x="1858" y="780" font-size="16" fill="#111111">: text</text>
+    <text x="1694" y="806" font-size="16" fill="#111111">- storageLimitMb</text>
+    <text x="1858" y="806" font-size="16" fill="#111111">: int</text>
+    <text x="1694" y="832" font-size="16" fill="#111111">- status</text>
+    <text x="1858" y="832" font-size="16" fill="#111111">: varchar</text>
+    <line x1="1680" y1="844" x2="2080" y2="844" stroke="#111111" stroke-width="1.4"/>
+    <text x="1694" y="870" font-size="16" fill="#111111">+ tampilkanPassword()</text>
+  </g>
+<g>
+    <rect x="1680" y="980" width="400" height="334" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1680" y1="1044" x2="2080" y2="1044" stroke="#111111" stroke-width="1.6"/>
+    <text x="1880" y="1007" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Backup</text>
+    <text x="1880" y="1030" text-anchor="middle" font-size="15" fill="#333333">(backup)</text>
+    <text x="1694" y="1070" font-size="16" fill="#111111">- id</text>
+    <text x="1858" y="1070" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1694" y="1096" font-size="16" fill="#111111">- projectId</text>
+    <text x="1858" y="1096" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1694" y="1122" font-size="16" fill="#111111">- targetType</text>
+    <text x="1858" y="1122" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="1148" font-size="16" fill="#111111">- targetId</text>
+    <text x="1858" y="1148" font-size="16" fill="#111111">: text</text>
+    <text x="1694" y="1174" font-size="16" fill="#111111">- status</text>
+    <text x="1858" y="1174" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="1200" font-size="16" fill="#111111">- storageKey</text>
+    <text x="1858" y="1200" font-size="16" fill="#111111">: text</text>
+    <text x="1694" y="1226" font-size="16" fill="#111111">- sizeBytes</text>
+    <text x="1858" y="1226" font-size="16" fill="#111111">: bigint</text>
+    <text x="1694" y="1252" font-size="16" fill="#111111">- expiresAt</text>
+    <text x="1858" y="1252" font-size="16" fill="#111111">: timestamptz</text>
+    <line x1="1680" y1="1264" x2="2080" y2="1264" stroke="#111111" stroke-width="1.4"/>
+    <text x="1694" y="1290" font-size="16" fill="#111111">+ pulihkan()</text>
+  </g>
+<g>
+    <rect x="1680" y="1380" width="400" height="282" fill="#FFFFFF" stroke="#111111" stroke-width="1.6"/>
+    <line x1="1680" y1="1444" x2="2080" y2="1444" stroke="#111111" stroke-width="1.6"/>
+    <text x="1880" y="1407" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">ScanFinding</text>
+    <text x="1880" y="1430" text-anchor="middle" font-size="15" fill="#333333">(scan_finding)</text>
+    <text x="1694" y="1470" font-size="16" fill="#111111">- id</text>
+    <text x="1858" y="1470" font-size="16" fill="#111111">: text (PK)</text>
+    <text x="1694" y="1496" font-size="16" fill="#111111">- deploymentId</text>
+    <text x="1858" y="1496" font-size="16" fill="#111111">: text (FK)</text>
+    <text x="1694" y="1522" font-size="16" fill="#111111">- scanner</text>
+    <text x="1858" y="1522" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="1548" font-size="16" fill="#111111">- severity</text>
+    <text x="1858" y="1548" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="1574" font-size="16" fill="#111111">- title</text>
+    <text x="1858" y="1574" font-size="16" fill="#111111">: varchar</text>
+    <text x="1694" y="1600" font-size="16" fill="#111111">- details</text>
+    <text x="1858" y="1600" font-size="16" fill="#111111">: text</text>
+    <line x1="1680" y1="1612" x2="2080" y2="1612" stroke="#111111" stroke-width="1.4"/>
+    <text x="1694" y="1638" font-size="16" fill="#111111">+ tindakLanjuti()</text>
+  </g>
+
+
+  <path d="M490,347 L620,347" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M505.7872988048007,340.6943520199793 L490,347 L505.7872988048007,353.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="512" y="336" font-size="17" fill="#111111">1</text>
+  <text x="600" y="336" font-size="19" fill="#111111">*</text>
+  <path d="M290,474 L290,560" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M296.3056479800207,489.7872988048007 L290,474 L283.6943520199793,489.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="302" y="500" font-size="17" fill="#111111">1</text>
+  <text x="302" y="552" font-size="19" fill="#111111">*</text>
+  <path d="M290,788 L290,900" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M296.3056479800207,803.7872988048007 L290,788 L283.6943520199793,803.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="302" y="814" font-size="17" fill="#111111">1</text>
+  <text x="302" y="892" font-size="19" fill="#111111">*</text>
+  <path d="M820,448 L820,560" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M826.3056479800207,463.7872988048007 L820,448 L813.6943520199793,463.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="832" y="474" font-size="17" fill="#111111">1</text>
+  <text x="832" y="552" font-size="19" fill="#111111">*</text>
+  <path d="M820,944 L820,1040" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M826.3056479800207,959.7872988048007 L820,944 L813.6943520199793,959.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="832" y="970" font-size="17" fill="#111111">1</text>
+  <text x="832" y="1032" font-size="19" fill="#111111">*</text>
+  <path d="M820,1346 L820,1440" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M826.3056479800207,1361.7872988048007 L820,1346 L813.6943520199793,1361.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="832" y="1372" font-size="17" fill="#111111">1</text>
+  <text x="832" y="1432" font-size="19" fill="#111111">*</text>
+  <path d="M1020,674 L1085,674 L1085,1340" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1035.7872988048007,667.6943520199793 L1020,674 L1035.7872988048007,680.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1034" y="662" font-size="17" fill="#111111">1</text>
+  <path d="M1085,674 L1150,674" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1100.7872988048007,667.6943520199793 L1085,674 L1100.7872988048007,680.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1140" y="662" font-size="19" fill="#111111">*</text>
+  <path d="M1085,1007 L1150,1007" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1100.7872988048007,1000.6943520199793 L1085,1007 L1100.7872988048007,1013.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1140" y="995" font-size="19" fill="#111111">*</text>
+  <path d="M1085,1340 L1150,1340" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1100.7872988048007,1333.6943520199793 L1085,1340 L1100.7872988048007,1346.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1140" y="1328" font-size="19" fill="#111111">*</text>
+  <path d="M1020,334 L1640,334 L1640,660 L1680,660" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1035.7872988048007,327.6943520199793 L1020,334 L1035.7872988048007,340.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1034" y="322" font-size="17" fill="#111111">1</text>
+  <text x="1668" y="648" font-size="19" fill="#111111">*</text>
+  <path d="M1880,892 L1880,980" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1886.3056479800207,907.7872988048007 L1880,892 L1873.6943520199793,907.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1892" y="916" font-size="17" fill="#111111">1</text>
+  <text x="1892" y="972" font-size="19" fill="#111111">*</text>
+  <path d="M1020,1170 L1640,1170 L1640,1520 L1680,1520" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1035.7872988048007,1163.6943520199793 L1020,1170 L1035.7872988048007,1176.3056479800207" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1034" y="1158" font-size="17" fill="#111111">1</text>
+  <text x="1668" y="1508" font-size="19" fill="#111111">*</text>
+  <path d="M1350,1880 L1350,1970 L820,1970 L820,1720" fill="none" stroke="#111111" stroke-width="1.6"/>
+  <path d="M1356.3056479800207,1895.7872988048007 L1350,1880 L1343.6943520199793,1895.7872988048007" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1362" y="1868" font-size="17" fill="#111111">1</text>
+  <text x="832" y="1748" font-size="19" fill="#111111">*</text>
+
+  <!-- Keterangan -->
+  <g font-size="16" fill="#111111">
+    <rect x="90" y="1240" width="330" height="176" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+    <text x="106" y="1270" font-size="17" font-weight="bold">Keterangan:</text>
+    <text x="106" y="1300">PK : Primary Key</text>
+    <text x="106" y="1328">FK : Foreign Key</text>
+    <text x="106" y="1356">1 : satu</text>
+    <text x="106" y="1384">* : banyak (nol atau lebih)</text>
+  </g>
+</svg>

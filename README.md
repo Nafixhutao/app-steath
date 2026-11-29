@@ -202,6 +202,15 @@ npm run dev
 - Check `.env.local` has correct `BETTER_AUTH_URL`
 - Clear browser cookies dan coba lagi
 
+## Panduan AI
+
+Repo ini membawa pedoman perilaku untuk agent coding, diadaptasi dari pengamatan Andrej Karpathy soal jebakan LLM saat menulis kode: pikirkan sebelum menulis, sederhana dulu, perubahan bedah, dan eksekusi berbasis tujuan.
+
+- **Cursor:** `.cursor/rules/karpathy-guidelines.mdc`, aktif otomatis lewat `alwaysApply: true`.
+- **Claude Code dan tool lain:** `CLAUDE.md` di root.
+- **Skill:** `.agents/skills/karpathy-guidelines/SKILL.md`.
+- **Instruksi khusus proyek:** `AGENTS.md`, yang tetap menang atas pedoman umum ini.
+
 ## Next Steps
 
 - [ ] Setup email service (Resend) untuk verification
