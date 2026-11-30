@@ -480,7 +480,7 @@ function ChatScreen({
             formatCost={() => "—"}
             onValueChange={onModelChange}
             side="top"
-            className="shrink-0"
+            className="min-w-0"
             labels={{
               summary: (m) => `${m.name} · ${m.context} context · speed and price not reported`,
               option: (m) =>
