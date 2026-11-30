@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/action-button";
 import type { ThreadMessage } from "@/components/ui/chat-thread";
 import type { Conversation } from "@/components/ui/conversation-list";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Spinner, Thinking } from "@/components/ui/loader";
+import { Spinner } from "@/components/ui/loader";
 import { ResponseFeedback } from "@/components/ui/response-feedback";
 import { SourceList, type Source } from "@/components/ui/source-list";
 import { ToolCallBlock, type ToolCall, type ToolCallStatus } from "@/components/ui/tool-call-block";
@@ -26,6 +26,7 @@ import {
 import type {
   AssistantContext,
   AssistantConversation,
+  AssistantRunStatus,
   AssistantToolOutput,
   AssistantUIMessage,
 } from "@/lib/platform/assistant/types";
@@ -69,6 +70,33 @@ const FOLLOW_UPS = [
   { id: "more-detail", title: "More detail", prompt: "Give me more detail on the last answer." },
   { id: "what-next", title: "What should I check next?", prompt: "What should I check next?" },
 ];
+
+/** A source is the admin page that shows the same data, not the tool's summary. */
+const SOURCE_TITLES: Record<string, string> = {
+  "/admin": "Platform overview",
+  "/admin/runs": "Agent runs",
+  "/admin/errors": "Errors",
+  "/admin/incidents": "Incidents",
+  "/admin/abuse-reports": "Abuse reports",
+  "/admin/findings": "Scan findings",
+  "/admin/users": "Users",
+  "/admin/infrastructure": "Infrastructure",
+  "/admin/status": "Status page",
+  "/admin/logs": "Logs",
+};
+
+function sourceTitle(href: string, fallback: string): string {
+  const path = href.split(/[?#]/)[0];
+  return SOURCE_TITLES[path] ?? fallback.replaceAll("_", " ");
+}
+
+/** SourceList reads `url` as a real URL; keep the relative admin path out of it. */
+function sourceUrl(href: string): string {
+  if (href.startsWith("/") && typeof window !== "undefined") {
+    return `${window.location.origin}${href}`;
+  }
+  return href;
+}
 
 /** TuffUI's markdown surface, expressed with its own theme tokens. */
 const markdownClass =
@@ -162,15 +190,30 @@ function sourcesOf(message: AssistantUIMessage): Source[] {
     seen.add(output.href);
     sources.push({
       id: tool.toolCallId,
-      title: output.summary ?? toolName(tool),
-      url: output.href,
+      title: sourceTitle(output.href, toolName(tool)),
+      url: sourceUrl(output.href),
     });
   }
 
   return sources;
 }
 
-function AssistantText({ text }: { text: string }) {
+/**
+ * While a turn streams, an unclosed `**`, `~~`, or backtick would render as raw
+ * characters and then reflow when the closing marker arrives. Close the tail of
+ * the partial markdown so the reader never sees the control characters.
+ */
+function settleTail(text: string): string {
+  if ((text.match(/^```/gm) ?? []).length % 2 === 1) return `${text}\n\`\`\``;
+
+  let settled = text;
+  for (const marker of ["**", "~~", "`"]) {
+    if ((settled.split(marker).length - 1) % 2 === 1) settled += marker;
+  }
+  return settled;
+}
+
+function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   return (
     <div className={markdownClass}>
       <ReactMarkdown
@@ -186,10 +229,23 @@ function AssistantText({ text }: { text: string }) {
             ),
         }}
       >
-        {text}
+        {streaming ? settleTail(text) : text}
       </ReactMarkdown>
     </div>
   );
+}
+
+function runStatusLabel(status: AssistantRunStatus | null): string {
+  const seconds = status ? Math.floor(status.elapsedMs / 1000) : 0;
+  if (status?.phase === "tool" && status.tool) {
+    return `Reading ${status.tool.replaceAll("_", " ")} · ${seconds}s`;
+  }
+  if (status?.phase === "composing") return `Writing the answer · ${seconds}s`;
+  return seconds > 0 ? `Thinking · ${seconds}s` : "Thinking";
+}
+
+function RunStatus({ status }: { status: AssistantRunStatus | null }) {
+  return <Spinner size="sm" showLabel label={runStatusLabel(status)} className="py-1" />;
 }
 
 function ReasoningNote({ text, streaming }: { text: string; streaming: boolean }) {
@@ -208,9 +264,11 @@ function ReasoningNote({ text, streaming }: { text: string; streaming: boolean }
 function AssistantTurn({
   message,
   streaming,
+  runStatus,
 }: {
   message: AssistantUIMessage;
   streaming: boolean;
+  runStatus: AssistantRunStatus | null;
 }) {
   const text = textOf(message);
   const reasoning = reasoningOf(message);
@@ -218,7 +276,13 @@ function AssistantTurn({
     .map(asToolPart)
     .filter((part): part is ToolPart => part !== null);
   const sources = sourcesOf(message);
-  const hasAnswer = text.length > 0 || tools.length > 0;
+  const hasAnswer = text.length > 0;
+
+  // The model's first token can take a while; an empty bubble with a caret
+  // reads as a broken screen. Show the live phase until content arrives.
+  if (!text && !reasoning && tools.length === 0) {
+    return streaming ? <RunStatus status={runStatus} /> : null;
+  }
 
   return (
     <div className="flex w-full flex-col gap-3">
@@ -226,7 +290,7 @@ function AssistantTurn({
       {tools.map((part) => (
         <ToolCallBlock key={part.toolCallId} data={toToolCall(part)} />
       ))}
-      {text ? <AssistantText text={text} /> : null}
+      {text ? <AssistantText text={text} streaming={streaming} /> : null}
       {sources.length > 0 && !streaming ? <SourceList data={{ sources }} /> : null}
       {!streaming && hasAnswer ? <ResponseFeedback /> : null}
     </div>
@@ -402,12 +466,20 @@ function ChatSession({
     [conversation.id, model],
   );
 
+  const [runStatus, setRunStatus] = useState<AssistantRunStatus | null>(null);
+
   const { messages, sendMessage, regenerate, status, stop, error, clearError } =
     useChat<AssistantUIMessage>({
       id: conversation.id,
       messages: initialMessages,
       transport,
-      onFinish: onTurnEnd,
+      onData: (part) => {
+        if (part.type === "data-status") setRunStatus(part.data);
+      },
+      onFinish: () => {
+        setRunStatus(null);
+        onTurnEnd();
+      },
     });
 
   const busy = status === "submitted" || status === "streaming";
@@ -418,6 +490,7 @@ function ChatSession({
   useEffect(() => {
     if (!pending || sentPending.current) return;
     sentPending.current = true;
+    setRunStatus(null);
     void sendMessage({ text: pending });
     onPendingConsumed();
   }, [pending, sendMessage, onPendingConsumed]);
@@ -427,12 +500,14 @@ function ChatSession({
       const value = text.trim();
       if (!value || busy) return;
       if (error) clearError();
+      setRunStatus(null);
       void sendMessage({ text: value });
     },
     [busy, error, clearError, sendMessage],
   );
 
   const retry = useCallback(() => {
+    setRunStatus(null);
     clearError();
     void regenerate();
   }, [clearError, regenerate]);
@@ -458,8 +533,10 @@ function ChatSession({
         id: message.id,
         role: "assistant",
         at: stamp(message),
-        streaming,
-        content: <AssistantTurn message={message} streaming={streaming} />,
+        // The turn's own content is a block, so ChatThread's inline caret would
+        // land on a line of its own; the composer already shows the live state.
+        streaming: false,
+        content: <AssistantTurn message={message} streaming={streaming} runStatus={runStatus} />,
       };
     });
 
@@ -469,12 +546,7 @@ function ChatSession({
         role: "assistant",
         at: now,
         streaming: true,
-        content: (
-          <Thinking
-            words={["Thinking", "Reading platform data", "Writing the answer"]}
-            className="py-1"
-          />
-        ),
+        content: <RunStatus status={runStatus} />,
       });
     }
 
@@ -488,7 +560,7 @@ function ChatSession({
     }
 
     return rows;
-  }, [messages, status, error, retry, openedAt]);
+  }, [messages, status, error, retry, openedAt, runStatus]);
 
   const share = useCallback(() => {
     const text = plainTranscript(messages, userName, model);

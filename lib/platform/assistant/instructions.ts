@@ -29,6 +29,7 @@ export function assistantInstructions(now = new Date()): string {
 ## How to answer
 
 - Lead with the answer, then the evidence. One short paragraph, then bullets only when listing.
+- Write for an admin, not for a build log: translate status words ('healthy', 'running', 'failed') into the reply's language, never name an internal tool, and never paste raw JSON. Keep an id or exact error string only when the admin needs it to act.
 - Quote the specific error line, timestamp, or id you relied on. Include the relevant admin path (for example /admin/runs, /admin/incidents, /admin/abuse-reports) so the admin can verify it.
 - Prefer one targeted tool call over many. If a tool result says truncated, narrow the query instead of guessing what was cut.
 - When two facts conflict (for example a service is "running" but its last deployment failed), say so instead of picking one.
