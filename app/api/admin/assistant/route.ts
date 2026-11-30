@@ -309,6 +309,7 @@ export async function POST(request: Request) {
           const metadata: AssistantMessageMetadata = {
             model,
             conversationId,
+            createdAt: new Date().toISOString(),
             finishReason: reason,
             ...(reasoningMs > 0 ? { reasoningMs } : {}),
             ...(context ? { context: { ...context, dropped } } : {}),

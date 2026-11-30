@@ -34,6 +34,8 @@ export type AssistantContext = {
 
 export type AssistantMessageMetadata = {
   model?: string;
+  /** ISO timestamp of when the turn was stored, used by the thread. */
+  createdAt?: string;
   context?: AssistantContext;
   /** Conversation this message belongs to, so a stale tab cannot append elsewhere. */
   conversationId?: string;

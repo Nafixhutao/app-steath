@@ -1,10 +1,9 @@
-import { AssistantChat } from "./assistant-chat";
+import { redirect } from "next/navigation";
 
 /**
- * The Console Assistant. The gate is the `/admin` layout's; this page only
- * composes. It is deliberately not a ported Forge screen: there is no Forge
- * equivalent, and everything here is local.
+ * The Console Assistant used to live here. `/admin/ai-chat` is now the only
+ * chat screen, so old links keep working without a second implementation.
  */
 export default function AdminAssistantPage() {
-  return <AssistantChat />;
+  redirect("/admin/ai-chat");
 }

@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { headers } from "next/headers";
+import { getSession } from "@/lib/auth";
 import { AdminAiChat } from "./admin-ai-chat";
 
 /**
@@ -48,10 +50,13 @@ const tuffuiTheme = {
  * dashboard and an anonymous visitor to the landing page before this renders.
  * This page only composes; it does not add a second auth path.
  */
-export default function AdminAiChatPage() {
+export default async function AdminAiChatPage() {
+  const session = await getSession(await headers());
+  const name = session?.user?.name?.trim() || session?.user?.email?.split("@")[0] || "Admin";
+
   return (
     <div data-ai-chat style={tuffuiTheme}>
-      <AdminAiChat />
+      <AdminAiChat userName={name} />
     </div>
   );
 }

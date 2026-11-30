@@ -4,6 +4,7 @@ import { assistantConfig } from "./config";
 import type {
   AssistantConversation,
   AssistantConversationDetail,
+  AssistantMessageMetadata,
   AssistantUsage,
   AssistantUIMessage,
 } from "./types";
@@ -25,6 +26,7 @@ type MessageRow = {
   role: string;
   parts: unknown;
   metadata: unknown;
+  createdAt: Date;
 };
 
 function toConversation(row: ConversationRow): AssistantConversation {
@@ -71,7 +73,7 @@ export async function getConversation(
   const conversation = await requireConversation(adminUserId, conversationId);
 
   const result = await pool.query<MessageRow>(
-    `SELECT "id", "role", "parts", "metadata" FROM (
+    `SELECT "id", "role", "parts", "metadata", "createdAt" FROM (
        SELECT "id", "role", "parts", "metadata", "createdAt"
        FROM "admin_assistant_message"
        WHERE "conversationId" = $1
@@ -84,12 +86,15 @@ export async function getConversation(
 
   return {
     ...conversation,
-    messages: result.rows.map((row) => ({
-      id: row.id,
-      role: row.role as AssistantUIMessage["role"],
-      parts: row.parts as AssistantUIMessage["parts"],
-      ...(row.metadata ? { metadata: row.metadata as AssistantUIMessage["metadata"] } : {}),
-    })),
+    messages: result.rows.map((row) => {
+      const metadata = (row.metadata ?? {}) as AssistantMessageMetadata;
+      return {
+        id: row.id,
+        role: row.role as AssistantUIMessage["role"],
+        parts: row.parts as AssistantUIMessage["parts"],
+        metadata: { ...metadata, createdAt: row.createdAt.toISOString() },
+      };
+    }),
   };
 }
 
