@@ -13,6 +13,7 @@ import type { ThreadMessage } from "@/components/ui/chat-thread";
 import type { Conversation } from "@/components/ui/conversation-list";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner, Thinking } from "@/components/ui/loader";
+import { ModelPicker, type PickerModel } from "@/components/ui/model-picker";
 import { ResponseFeedback } from "@/components/ui/response-feedback";
 import { SourceList, type Source } from "@/components/ui/source-list";
 import { ToolCallBlock, type ToolCall, type ToolCallStatus } from "@/components/ui/tool-call-block";
@@ -328,6 +329,34 @@ function modelLabel(model: string): string {
   return tail && tail.length > 0 ? tail : model;
 }
 
+/**
+ * The provider reports context and capabilities but no speed or price, so the
+ * picker is rendered with those two columns hidden rather than showing false
+ * numbers for every model. The gateway also lists hundreds of models from other
+ * providers; the assistant is tuned to the configured provider, so the picker
+ * only offers that provider's tool-capable models.
+ */
+function pickerModelsOf(models: AssistantStatus["models"], current: string): PickerModel[] {
+  const provider = current.split("/")[0];
+  return models
+    .filter((entry) => entry.tools && entry.id.split("/")[0] === provider)
+    .map((entry) => {
+      const [head, ...rest] = entry.id.split("/");
+      const capabilities: NonNullable<PickerModel["capabilities"]> = [];
+      if (entry.tools) capabilities.push("tools");
+      if (entry.reasoning) capabilities.push("reasoning");
+      return {
+        id: entry.id,
+        name: rest.length > 0 ? rest.join("/") : entry.id,
+        provider: rest.length > 0 ? head : "Provider",
+        speed: 0,
+        price: { input: 0, output: 0 },
+        context: entry.contextWindow,
+        capabilities,
+      };
+    });
+}
+
 function contextOf(
   messages: AssistantUIMessage[],
   modelWindow: number,
@@ -384,6 +413,8 @@ type ChatScreenProps = {
   messages: ThreadMessage[];
   busy: boolean;
   context: AIChatData["context"];
+  pickerModels: PickerModel[];
+  onModelChange: (model: string) => void;
   onSend: (text: string) => void;
   onStop?: () => void;
   onNewChat: () => void;
@@ -400,6 +431,8 @@ function ChatScreen({
   messages,
   busy,
   context,
+  pickerModels,
+  onModelChange,
   onSend,
   onStop,
   onNewChat,
@@ -420,6 +453,28 @@ function ChatScreen({
         user: { name: userName },
       }}
       status={busy ? "streaming" : "idle"}
+      modelPicker={
+        pickerModels.length > 0 ? (
+          <ModelPicker
+            models={pickerModels}
+            value={model}
+            onValueChange={onModelChange}
+            side="bottom"
+            className="hidden shrink-0 @md:inline-flex [&_.grid-cols-3]:grid-cols-1 [&_.grid-cols-3>*:nth-child(-n+2)]:hidden"
+            labels={{
+              summary: (m) => `${m.name} · ${m.context} context`,
+              option: (m) =>
+                [
+                  m.name,
+                  m.provider,
+                  `${m.context} context`,
+                  ...m.capabilities,
+                  ...(m.missing.length ? [`missing ${m.missing.join(", ")}`] : []),
+                ].join(", "),
+            }}
+          />
+        ) : undefined
+      }
       onSend={onSend}
       onStop={onStop}
       onNewChat={onNewChat}
@@ -440,6 +495,8 @@ function ChatSession({
   userName,
   pending,
   conversations,
+  pickerModels,
+  onModelChange,
   onPendingConsumed,
   onTurnEnd,
   onNewChat,
@@ -453,20 +510,35 @@ function ChatSession({
   userName: string;
   pending: string | null;
   conversations: AssistantConversation[];
+  pickerModels: PickerModel[];
+  onModelChange: (model: string) => void;
   onPendingConsumed: () => void;
   onTurnEnd: () => void;
   onNewChat: () => void;
   onSelectConversation: (conversation: Conversation) => void;
 }) {
+  // Switching the model only changes the next run; the stored transcript keeps
+  // the model each turn was answered with.
+  const [currentModel, setCurrentModel] = useState(model);
+  const changeModel = useCallback(
+    (next: string) => {
+      setCurrentModel(next);
+      onModelChange(next);
+    },
+    [onModelChange],
+  );
+  const activeWindow =
+    pickerModels.find((entry) => entry.id === currentModel)?.context ?? modelWindow;
+
   const transport = useMemo(
     () =>
       new DefaultChatTransport<AssistantUIMessage>({
         api: "/api/admin/assistant",
         prepareSendMessagesRequest: ({ messages }) => ({
-          body: { id: conversation.id, messages, model },
+          body: { id: conversation.id, messages, model: currentModel },
         }),
       }),
-    [conversation.id, model],
+    [conversation.id, currentModel],
   );
 
   const [runStatus, setRunStatus] = useState<AssistantRunStatus | null>(null);
@@ -566,20 +638,22 @@ function ChatSession({
   }, [messages, status, error, retry, openedAt, runStatus]);
 
   const share = useCallback(() => {
-    const text = plainTranscript(messages, userName, model);
+    const text = plainTranscript(messages, userName, currentModel);
     if (text) void navigator.clipboard.writeText(text);
-  }, [messages, userName, model]);
+  }, [messages, userName, currentModel]);
 
   return (
     <ChatScreen
       conversations={conversations}
       activeId={conversation.id}
       title={conversation.title}
-      model={model}
+      model={currentModel}
       userName={userName}
       messages={thread}
       busy={busy}
-      context={contextOf(messages, modelWindow, toolCount)}
+      context={contextOf(messages, activeWindow, toolCount)}
+      pickerModels={pickerModels}
+      onModelChange={changeModel}
       onSend={submit}
       onStop={stop}
       onNewChat={onNewChat}
@@ -600,10 +674,18 @@ export function AdminAiChat({ userName }: { userName: string }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [chosenModel, setChosenModel] = useState<string | null>(null);
 
-  const model = status?.defaultModel ?? status?.models[0]?.id ?? "assistant";
+  const model =
+    chosenModel && status?.models.some((entry) => entry.id === chosenModel)
+      ? chosenModel
+      : (status?.defaultModel ?? status?.models[0]?.id ?? "assistant");
   const modelWindow = status?.models.find((entry) => entry.id === model)?.contextWindow ?? 200_000;
   const toolCount = status?.tools.length ?? 0;
+  const pickerModels = useMemo(
+    () => (status ? pickerModelsOf(status.models, model) : []),
+    [status, model],
+  );
 
   const fetchInitial = useCallback(async () => {
     const [nextStatus, list] = await Promise.all([
@@ -756,6 +838,8 @@ export function AdminAiChat({ userName }: { userName: string }) {
         userName={userName}
         pending={pending}
         conversations={conversations}
+        pickerModels={pickerModels}
+        onModelChange={setChosenModel}
         onPendingConsumed={() => setPending(null)}
         onTurnEnd={() => void refreshConversations()}
         onNewChat={newChat}
@@ -775,6 +859,8 @@ export function AdminAiChat({ userName }: { userName: string }) {
       messages={[]}
       busy={false}
       context={{ limit: modelWindow, segments: [] }}
+      pickerModels={pickerModels}
+      onModelChange={setChosenModel}
       onSend={(text) => void start(text)}
       onNewChat={newChat}
       onSelectConversation={(conversation) => {

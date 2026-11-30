@@ -4,7 +4,7 @@
 
 import { Export, List, SidebarSimple, X } from "@phosphor-icons/react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/action-button";
 import { AgentComposer } from "@/components/ui/agent-composer";
 import { Avatar } from "@/components/ui/agent-avatar";
@@ -94,6 +94,11 @@ export type AIChatProps = {
   onNewChat?: () => void;
   onSelectConversation?: (conversation: Conversation) => void;
   onShare?: () => void;
+  /**
+   * Optional richer model control rendered in the header in place of the tag.
+   * Passing nothing keeps the official header exactly as shipped.
+   */
+  modelPicker?: ReactNode;
   /** Whether the history sidebar is shown at wide widths. Toggle with the button or Cmd/Ctrl + backslash. */
   sidebarOpen?: boolean;
   defaultSidebarOpen?: boolean;
@@ -119,6 +124,7 @@ export function AIChat({
   onNewChat,
   onSelectConversation,
   onShare,
+  modelPicker,
   sidebarOpen: sidebarOpenProp,
   defaultSidebarOpen = true,
   onSidebarOpenChange,
@@ -260,7 +266,7 @@ export function AIChat({
             <h2 className="min-w-0 truncate text-[0.9375rem] font-medium">
               {empty ? labels.newChat : title}
             </h2>
-            <Tag className="hidden shrink-0 @md:inline-flex">{model}</Tag>
+            {modelPicker ?? <Tag className="hidden shrink-0 @md:inline-flex">{model}</Tag>}
             <div className="ms-auto flex items-center gap-1.5">
               {!empty && <IconButton icon={Export} label={labels.share} onClick={onShare} />}
               <Avatar name={data.user.name} src={data.user.avatar} size="sm" />
