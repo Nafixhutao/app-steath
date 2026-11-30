@@ -4,7 +4,7 @@
 
 import { At, FileText, Paperclip, Repeat, X } from "@phosphor-icons/react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/action-button";
 import { Segmented } from "@/components/ui/segmented-control";
 import { Panel, Shell } from "@/components/ui/surface";
@@ -42,6 +42,8 @@ export type AgentComposerProps = {
   models?: ComposerModel[];
   model?: string;
   onModelChange?: (model: string) => void;
+  /** Custom model control rendered in the composer toolbar. */
+  modelPicker?: ReactNode;
   status?: "idle" | "streaming";
   /** Messages sent while the agent works. Pop the next one when a run ends. */
   queue?: ComposerQueued[];
@@ -170,6 +172,7 @@ export function AgentComposer({
   models = [],
   model: modelProp,
   onModelChange,
+  modelPicker,
   status = "idle",
   queue: queueProp,
   onQueueChange,
@@ -314,7 +317,7 @@ export function AgentComposer({
             ))}
           </ul>
         )}
-        {(showModes || models.length > 0) && (
+        {(showModes || models.length > 0 || modelPicker) && (
           <div className="flex items-center gap-3 px-1 pt-0.5 pb-2">
             {showModes && (
               <Segmented
@@ -350,6 +353,7 @@ export function AgentComposer({
                 <Repeat weight="fill" className="size-3" aria-hidden="true" />
               </button>
             )}
+            {modelPicker && <div className="ms-auto flex shrink-0 items-center">{modelPicker}</div>}
           </div>
         )}
         <AnimatePresence initial={false}>

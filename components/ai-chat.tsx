@@ -95,8 +95,8 @@ export type AIChatProps = {
   onSelectConversation?: (conversation: Conversation) => void;
   onShare?: () => void;
   /**
-   * Optional richer model control rendered in the header in place of the tag.
-   * Passing nothing keeps the official header exactly as shipped.
+   * Optional richer model control rendered in the composer footer. Passing
+   * nothing keeps the official screen exactly as shipped.
    */
   modelPicker?: ReactNode;
   /** Whether the history sidebar is shown at wide widths. Toggle with the button or Cmd/Ctrl + backslash. */
@@ -266,7 +266,7 @@ export function AIChat({
             <h2 className="min-w-0 truncate text-[0.9375rem] font-medium">
               {empty ? labels.newChat : title}
             </h2>
-            {modelPicker ?? <Tag className="hidden shrink-0 @md:inline-flex">{model}</Tag>}
+            <Tag className="hidden shrink-0 @md:inline-flex">{model}</Tag>
             <div className="ms-auto flex items-center gap-1.5">
               {!empty && <IconButton icon={Export} label={labels.share} onClick={onShare} />}
               <Avatar name={data.user.name} src={data.user.avatar} size="sm" />
@@ -331,6 +331,7 @@ export function AIChat({
                   onStop={onStop}
                   placeholder={empty ? labels.placeholder : labels.replyPlaceholder}
                   labels={labels.composer}
+                  modelPicker={modelPicker}
                   className="max-w-none"
                 />
                 <div className="flex justify-end px-1">

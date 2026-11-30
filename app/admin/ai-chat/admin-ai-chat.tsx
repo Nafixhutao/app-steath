@@ -459,8 +459,8 @@ function ChatScreen({
             models={pickerModels}
             value={model}
             onValueChange={onModelChange}
-            side="bottom"
-            className="hidden shrink-0 @md:inline-flex [&_.grid-cols-3]:grid-cols-1 [&_.grid-cols-3>*:nth-child(-n+2)]:hidden"
+            side="top"
+            className="shrink-0 [&_.grid-cols-3]:grid-cols-1 [&_.grid-cols-3>*:nth-child(-n+2)]:hidden"
             labels={{
               summary: (m) => `${m.name} · ${m.context} context`,
               option: (m) =>
