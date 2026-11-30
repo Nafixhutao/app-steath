@@ -488,7 +488,6 @@ function ChatScreen({
             models={pickerModels}
             value={model}
             usage={usage}
-            formatCost={() => "—"}
             onValueChange={onModelChange}
             side="top"
             className="min-w-0"
