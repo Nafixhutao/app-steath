@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       listModels(config).catch(() => []),
       getUsage(actor.userId),
       // Measurement is best-effort: a missing table must not hide the models.
-      modelSpeeds().catch(() => ({})),
+      modelSpeeds().catch((): Record<string, number> => ({})),
     ]);
 
     const priced = models.map((model) => {
