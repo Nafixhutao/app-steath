@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/action-button";
 import type { ThreadMessage } from "@/components/ui/chat-thread";
 import type { Conversation } from "@/components/ui/conversation-list";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Spinner } from "@/components/ui/loader";
+import { Spinner, Thinking } from "@/components/ui/loader";
 import { ResponseFeedback } from "@/components/ui/response-feedback";
 import { SourceList, type Source } from "@/components/ui/source-list";
 import { ToolCallBlock, type ToolCall, type ToolCallStatus } from "@/components/ui/tool-call-block";
@@ -235,17 +235,19 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
   );
 }
 
-function runStatusLabel(status: AssistantRunStatus | null): string {
-  const seconds = status ? Math.floor(status.elapsedMs / 1000) : 0;
-  if (status?.phase === "tool" && status.tool) {
-    return `Reading ${status.tool.replaceAll("_", " ")} · ${seconds}s`;
-  }
-  if (status?.phase === "composing") return `Writing the answer · ${seconds}s`;
-  return seconds > 0 ? `Thinking · ${seconds}s` : "Thinking";
+/** The live phase, said in the same three words the whole run moves through. */
+function runPhaseWord(status: AssistantRunStatus | null): string {
+  if (status?.phase === "tool") return "Reading platform data";
+  if (status?.phase === "composing") return "Writing the answer";
+  return "Thinking";
 }
 
-function RunStatus({ status }: { status: AssistantRunStatus | null }) {
-  return <Spinner size="sm" showLabel label={runStatusLabel(status)} className="py-1" />;
+/**
+ * The run is still open. `Thinking` gives the three-dot wave from TuffUI and a
+ * single word, so the reader always knows which phase the answer is in.
+ */
+function LiveStatus({ status }: { status: AssistantRunStatus | null }) {
+  return <Thinking words={[runPhaseWord(status)]} className="py-1" />;
 }
 
 function ReasoningNote({ text, streaming }: { text: string; streaming: boolean }) {
@@ -253,7 +255,7 @@ function ReasoningNote({ text, streaming }: { text: string; streaming: boolean }
     <details className="group rounded-2xl bg-foreground/[0.04] px-3.5 py-2.5 text-[0.8125rem] text-muted-foreground">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
         <Brain weight="fill" className="size-3.5" aria-hidden="true" />
-        <span>{streaming ? "Thinking…" : "Reasoning"}</span>
+        <span>{streaming ? "Reasoning…" : "Reasoning"}</span>
         <span className="ms-auto transition-transform duration-200 group-open:rotate-90">›</span>
       </summary>
       <p className="mt-2 whitespace-pre-wrap leading-6">{text}</p>
@@ -278,10 +280,10 @@ function AssistantTurn({
   const sources = sourcesOf(message);
   const hasAnswer = text.length > 0;
 
-  // The model's first token can take a while; an empty bubble with a caret
-  // reads as a broken screen. Show the live phase until content arrives.
+  // The model's first token can take a while; an empty bubble reads as a
+  // broken screen. The live phase stays visible until the turn finishes.
   if (!text && !reasoning && tools.length === 0) {
-    return streaming ? <RunStatus status={runStatus} /> : null;
+    return streaming ? <LiveStatus status={runStatus} /> : null;
   }
 
   return (
@@ -291,6 +293,7 @@ function AssistantTurn({
         <ToolCallBlock key={part.toolCallId} data={toToolCall(part)} />
       ))}
       {text ? <AssistantText text={text} streaming={streaming} /> : null}
+      {streaming ? <LiveStatus status={runStatus} /> : null}
       {sources.length > 0 && !streaming ? <SourceList data={{ sources }} /> : null}
       {!streaming && hasAnswer ? <ResponseFeedback /> : null}
     </div>
@@ -546,7 +549,7 @@ function ChatSession({
         role: "assistant",
         at: now,
         streaming: true,
-        content: <RunStatus status={runStatus} />,
+        content: <LiveStatus status={runStatus} />,
       });
     }
 
