@@ -389,6 +389,20 @@ function contextOf(
   };
 }
 
+function usageOf(messages: AssistantUIMessage[]): { input: number; output: number } | undefined {
+  let input = 0;
+  let output = 0;
+  let seen = false;
+  for (const message of messages) {
+    const context = message.metadata?.context;
+    if (!context) continue;
+    input += context.prompt;
+    output += context.completion;
+    seen = true;
+  }
+  return seen ? { input, output } : undefined;
+}
+
 function plainTranscript(messages: AssistantUIMessage[], userName: string, model: string): string {
   return messages
     .map((message) => {
@@ -415,6 +429,7 @@ type ChatScreenProps = {
   messages: ThreadMessage[];
   busy: boolean;
   context: AIChatData["context"];
+  usage?: { input: number; output: number };
   pickerModels: PickerModel[];
   onModelChange: (model: string) => void;
   onSend: (text: string) => void;
@@ -433,6 +448,7 @@ function ChatScreen({
   messages,
   busy,
   context,
+  usage,
   pickerModels,
   onModelChange,
   onSend,
@@ -460,6 +476,8 @@ function ChatScreen({
           <ModelPicker
             models={pickerModels}
             value={model}
+            usage={usage}
+            formatCost={() => "—"}
             onValueChange={onModelChange}
             side="top"
             className="shrink-0"
@@ -654,6 +672,7 @@ function ChatSession({
       messages={thread}
       busy={busy}
       context={contextOf(messages, activeWindow, toolCount)}
+      usage={usageOf(messages)}
       pickerModels={pickerModels}
       onModelChange={changeModel}
       onSend={submit}
