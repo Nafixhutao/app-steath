@@ -11,6 +11,13 @@ import type { AgentEvent, AssistantModel } from "./types";
 
 const MAX_EVENT_LINE = 256_000;
 
+/**
+ * The gateway advertises vision for this id, but the upstream route answers
+ * "I can't analyze images". Until the catalog is accurate, treat it as
+ * text-only so an image turn fails loudly instead of silently losing the file.
+ */
+const NO_VISION_MODELS = new Set(["Laudddddd/glm-5.3-flash"]);
+
 async function agentFetch(
   config: AssistantConfig,
   path: string,
@@ -57,7 +64,7 @@ export async function listModels(config: AssistantConfig): Promise<AssistantMode
     .filter((model) => typeof model.id === "string" && Number.isFinite(model.contextWindow))
     .map((model) => ({
       ...model,
-      vision: model.vision ?? false,
+      vision: (model.vision ?? false) && !NO_VISION_MODELS.has(model.id),
       reasoning: model.reasoning ?? false,
       canDisableThinking: model.canDisableThinking ?? false,
       thinkingLevels: Array.isArray(model.thinkingLevels) ? model.thinkingLevels : [],

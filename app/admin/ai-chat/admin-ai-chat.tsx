@@ -566,8 +566,12 @@ function ChatSession({
     () =>
       new DefaultChatTransport<AssistantUIMessage>({
         api: "/api/admin/assistant",
-        prepareSendMessagesRequest: ({ messages }) => ({
-          body: { id: conversation.id, messages, model: currentModel },
+        prepareSendMessagesRequest: ({ messages, body }) => ({
+          body: {
+            id: conversation.id,
+            messages,
+            model: typeof body?.model === "string" ? body.model : currentModel,
+          },
         }),
       }),
     [conversation.id, currentModel],
@@ -608,21 +612,34 @@ function ChatSession({
       if ((!value && !attachments?.length) || busy) return;
       if (error) clearError();
       setRunStatus(null);
-      void sendMessage({
-        text: value,
-        ...(attachments?.length
-          ? {
-              files: attachments.map((file) => ({
-                type: "file" as const,
-                mediaType: file.mediaType,
-                filename: file.name,
-                url: file.url,
-              })),
-            }
-          : {}),
-      });
+      // A photo needs a model that can read it. The picker knows which ones
+      // claim vision, so switch before the turn instead of failing after it.
+      const hasVision = pickerModels.some(
+        (entry) => entry.id === currentModel && entry.capabilities?.includes("vision"),
+      );
+      const fallback =
+        attachments?.length && !hasVision
+          ? pickerModels.find((entry) => entry.capabilities?.includes("vision"))?.id
+          : undefined;
+      if (fallback) changeModel(fallback);
+      void sendMessage(
+        {
+          text: value,
+          ...(attachments?.length
+            ? {
+                files: attachments.map((file) => ({
+                  type: "file" as const,
+                  mediaType: file.mediaType,
+                  filename: file.name,
+                  url: file.url,
+                })),
+              }
+            : {}),
+        },
+        fallback ? { body: { model: fallback } } : undefined,
+      );
     },
-    [busy, error, clearError, sendMessage],
+    [busy, error, clearError, sendMessage, pickerModels, currentModel, changeModel],
   );
 
   const retry = useCallback(() => {
