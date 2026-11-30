@@ -137,6 +137,13 @@ async fn main() {
         catalog: Arc::new(CatalogCache::new()),
     };
 
+    // Warm the provider catalog while the listener starts: the upstream
+    // /models call takes seconds, and the first admin request should not pay it.
+    let warm = state.clone();
+    tokio::spawn(async move {
+        warm.catalog.list(&warm.client, &warm.config).await;
+    });
+
     let app = Router::new()
         .route("/health", get(health))
         .route("/models", get(models))

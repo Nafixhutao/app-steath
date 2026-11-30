@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -5,6 +6,10 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 
 use crate::config::Config;
+
+/// The provider's `/models` endpoint can take seconds. A catalog older than this
+/// is refreshed behind the request, never in front of the first token.
+const FRESH_FOR: Duration = Duration::from_secs(300);
 
 /// The provider's own answer to "how much context does this model have". The
 /// gateway publishes it on /models, so the budget follows the model instead of a
@@ -58,37 +63,69 @@ fn default_true() -> bool {
 }
 
 pub struct CatalogCache {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
     entries: Mutex<Option<(Instant, Vec<ModelInfo>)>>,
+    /// Only one background refresh runs at a time; a provider outage must not
+    /// turn every request into its own fetch attempt.
+    refreshing: AtomicBool,
 }
 
 impl CatalogCache {
     pub fn new() -> Self {
         Self {
-            entries: Mutex::new(None),
+            inner: Arc::new(Inner {
+                entries: Mutex::new(None),
+                refreshing: AtomicBool::new(false),
+            }),
         }
     }
 
     pub async fn list(&self, client: &reqwest::Client, config: &Config) -> Vec<ModelInfo> {
-        let mut guard = self.entries.lock().await;
-        if let Some((fetched_at, entries)) = guard.as_ref() {
-            if fetched_at.elapsed() < Duration::from_secs(60) {
-                return entries.clone();
+        // A cached catalog is served even after it ages out. The upstream call
+        // is slow enough that waiting on it delays the first visible token, so
+        // the stale copy is returned and a refresh happens in the background.
+        let cached = {
+            let guard = self.inner.entries.lock().await;
+            guard.as_ref().map(|(at, entries)| (*at, entries.clone()))
+        };
+
+        if let Some((fetched_at, entries)) = cached {
+            if fetched_at.elapsed() >= FRESH_FOR {
+                self.refresh_in_background(
+                    client.clone(),
+                    config.provider_base_url.clone(),
+                    config.provider_api_key.clone(),
+                );
             }
+            return entries;
         }
 
-        match fetch(client, config).await {
-            Ok(entries) if !entries.is_empty() => {
-                *guard = Some((Instant::now(), entries.clone()));
-                entries
-            }
-            // A provider that does not implement /models still works; the run
-            // falls back to a 128k window and the UI says the window is unknown.
-            Ok(_) => Vec::new(),
-            Err(error) => {
-                eprintln!("model catalog unavailable: {error}");
-                Vec::new()
-            }
+        self.refresh(client, &config.provider_base_url, &config.provider_api_key)
+            .await
+    }
+
+    async fn refresh(
+        &self,
+        client: &reqwest::Client,
+        base_url: &str,
+        api_key: &str,
+    ) -> Vec<ModelInfo> {
+        refresh_into(&self.inner, client, base_url, api_key).await
+    }
+
+    fn refresh_in_background(&self, client: reqwest::Client, base_url: String, api_key: String) {
+        if self.inner.refreshing.swap(true, Ordering::AcqRel) {
+            return;
         }
+
+        let inner = Arc::clone(&self.inner);
+        tokio::spawn(async move {
+            refresh_into(&inner, &client, &base_url, &api_key).await;
+            inner.refreshing.store(false, Ordering::Release);
+        });
     }
 
     pub async fn resolve(
@@ -116,10 +153,35 @@ impl CatalogCache {
     }
 }
 
-async fn fetch(client: &reqwest::Client, config: &Config) -> Result<Vec<ModelInfo>, String> {
+async fn refresh_into(
+    inner: &Inner,
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+) -> Vec<ModelInfo> {
+    match fetch(client, base_url, api_key).await {
+        Ok(entries) if !entries.is_empty() => {
+            *inner.entries.lock().await = Some((Instant::now(), entries.clone()));
+            entries
+        }
+        // A provider that does not implement /models still works; the run
+        // falls back to a 128k window and the UI says the window is unknown.
+        Ok(_) => Vec::new(),
+        Err(error) => {
+            eprintln!("model catalog unavailable: {error}");
+            Vec::new()
+        }
+    }
+}
+
+async fn fetch(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+) -> Result<Vec<ModelInfo>, String> {
     let response = client
-        .get(format!("{}/models", config.provider_base_url))
-        .bearer_auth(&config.provider_api_key)
+        .get(format!("{base_url}/models"))
+        .bearer_auth(api_key)
         .send()
         .await
         .map_err(|error| error.to_string())?;
