@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -41,6 +42,9 @@ pub struct Turn {
     pub reasoning_tokens: usize,
     pub cached_tokens: usize,
     pub saw_usage: bool,
+    /// Wall time between the first and last streamed fragment. Roughly the
+    /// decode window: it leaves out queueing and time to the first token.
+    pub decode_ms: u64,
 }
 
 #[derive(Deserialize, Default)]
@@ -212,6 +216,8 @@ async fn read_stream(
     let mut calls: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
     let mut buffer: Vec<u8> = Vec::new();
     let mut stream = response.bytes_stream();
+    let mut first: Option<Instant> = None;
+    let mut last: Option<Instant> = None;
 
     while let Some(chunk) = stream.next().await {
         let chunk = chunk?;
@@ -229,6 +235,7 @@ async fn read_stream(
                 continue;
             }
             if payload == "[DONE]" {
+                turn.decode_ms = decode_ms(&first, &last);
                 return Ok(finish(turn, calls));
             }
 
@@ -255,20 +262,25 @@ async fn read_stream(
                 turn.cached_tokens = turn.cached_tokens.max(cached);
             }
 
+            let now = Instant::now();
+            let mut emitted = false;
             for choice in parsed.choices {
                 if let Some(reasoning) = choice.delta.reasoning_content {
                     if !reasoning.is_empty() {
                         turn.reasoning.push_str(&reasoning);
                         on_reasoning(&reasoning);
+                        emitted = true;
                     }
                 }
                 if let Some(text) = choice.delta.content {
                     if !text.is_empty() {
                         turn.content.push_str(&text);
                         on_text(&text);
+                        emitted = true;
                     }
                 }
                 for call in choice.delta.tool_calls {
+                    emitted = true;
                     let entry = calls.entry(call.index).or_default();
                     if let Some(id) = call.id {
                         if !id.is_empty() {
@@ -290,10 +302,24 @@ async fn read_stream(
                     turn.finish_reason = reason;
                 }
             }
+            if emitted {
+                first.get_or_insert(now);
+                last = Some(now);
+            }
         }
     }
 
+    turn.decode_ms = decode_ms(&first, &last);
     Ok(finish(turn, calls))
+}
+
+/// Milliseconds between the first and last streamed fragment. Zero when the
+/// provider answered in a single frame, which is too coarse to average.
+fn decode_ms(first: &Option<Instant>, last: &Option<Instant>) -> u64 {
+    match (first, last) {
+        (Some(first), Some(last)) => last.duration_since(*first).as_millis() as u64,
+        _ => 0,
+    }
 }
 
 fn finish(mut turn: Turn, calls: BTreeMap<u64, (String, String, String)>) -> Turn {

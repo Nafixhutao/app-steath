@@ -87,6 +87,8 @@ pub enum Event {
         prompt: usize,
         completion: usize,
         steps: usize,
+        /// Summed decode window across every step of the run.
+        decode_ms: u64,
     },
     Error {
         code: String,
@@ -199,6 +201,7 @@ async fn run(
     let mut steps = 0usize;
     let mut total_prompt = 0usize;
     let mut total_completion = 0usize;
+    let mut total_decode_ms = 0u64;
 
     loop {
         if steps >= max_steps {
@@ -207,6 +210,7 @@ async fn run(
                 prompt: total_prompt,
                 completion: total_completion,
                 steps,
+                decode_ms: total_decode_ms,
             });
             return;
         }
@@ -268,6 +272,7 @@ async fn run(
         text.push_str(&turn.content);
         total_prompt += turn.prompt_tokens;
         total_completion += turn.completion_tokens;
+        total_decode_ms += turn.decode_ms;
 
         if turn.content.is_empty() && turn.tool_calls.is_empty() {
             let _ = tx.send(Event::Error {
@@ -389,6 +394,7 @@ async fn run(
                 prompt: total_prompt,
                 completion: total_completion,
                 steps,
+                decode_ms: total_decode_ms,
             });
             return;
         }
