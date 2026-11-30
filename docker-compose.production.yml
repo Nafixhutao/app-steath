@@ -32,10 +32,10 @@ x-app: &app
     # Kept under each container's mem_limit so V8 collects instead of letting
     # the kernel OOM-kill the process. Both processes idle around 70-110 MB.
     NODE_OPTIONS: --max-old-space-size=384
-    # The Console Assistant agent. Every other assistant setting (enabled flag,
-    # model, internal secret, provider key) comes from `.env`; only the in-network
+    # The AI Chat engine. Every other assistant setting (enabled flag, model,
+    # internal secret, provider key) comes from `.env`; only the in-network
     # address is fixed, because it is Compose's DNS name.
-    ADMIN_ASSISTANT_AGENT_URL: http://assistant-agent:8082
+    ADMIN_ASSISTANT_AGENT_URL: http://ai-chat:8082
   restart: unless-stopped
 
 services:
@@ -116,16 +116,16 @@ services:
       agent:
         condition: service_started
 
-  # The Console Assistant agent loop. Kept apart from the Control Plane because
-  # it is Rust and because it is the only process holding a model provider
-  # credential. It reads nothing itself: tool calls go back to the Control Plane
-  # over the signed `/api/internal/assistant/tool` endpoint.
-  assistant-agent:
-    image: stealth-assistant:${STEALTH_TAG:-local}
+  # The AI Chat engine (`/admin/ai-chat`). Kept apart from the Control Plane
+  # because it is Rust and because it is the only process holding a model
+  # provider credential. It reads nothing itself: tool calls go back to the
+  # Control Plane over the signed `/api/internal/assistant/tool` endpoint.
+  ai-chat:
+    image: stealth-ai-chat:${STEALTH_TAG:-local}
     build:
       context: ./assistant-agent
       dockerfile: Dockerfile
-    container_name: stealth-assistant
+    container_name: stealth-ai-chat
     restart: unless-stopped
     # The provider runs on the host (9router on 127.0.0.1:20128), so the
     # container needs a route to the host gateway.

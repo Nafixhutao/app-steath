@@ -28,7 +28,7 @@ function count(value: string | undefined, fallback: number): number {
 export function assistantConfig(): AssistantConfig {
   return {
     enabled: flag(process.env.ADMIN_ASSISTANT_ENABLED, false),
-    agentBaseUrl: (process.env.ADMIN_ASSISTANT_AGENT_URL ?? "http://assistant-agent:8082").replace(
+    agentBaseUrl: (process.env.ADMIN_ASSISTANT_AGENT_URL ?? "http://ai-chat:8082").replace(
       /\/$/,
       "",
     ),

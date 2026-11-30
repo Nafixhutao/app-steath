@@ -148,12 +148,12 @@ docker compose -f docker-compose.production.yml exec -T control-plane \
 
 ## 5b. Console Assistant (opsional)
 
-`/admin/assistant` dilayani oleh dua proses: Control Plane (sesi admin, tool,
-redaksi, penyimpanan transkrip) dan container `assistant-agent` (loop model
-Rust). Agent memegang kredensial provider; Control Plane tidak. Semua pembacaan
-data lewat `POST /api/internal/assistant/tool` yang ditandatangani HMAC.
+`/admin/ai-chat` dilayani oleh dua proses: Control Plane (sesi admin, tool,
+redaksi, penyimpanan transkrip) dan container `ai-chat` (loop model Rust).
+Agent memegang kredensial provider; Control Plane tidak. Semua pembacaan data
+lewat `POST /api/internal/assistant/tool` yang ditandatangani HMAC.
 
-Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane assistant-agent`:
+Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane ai-chat`:
 
 | Variabel                             | Isi                                                                  |
 | ------------------------------------ | -------------------------------------------------------------------- |
@@ -165,17 +165,17 @@ Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane assista
 | `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | batas token per admin per hari (UTC), default `300000`               |
 
 Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`
-yang sudah ada di service `assistant-agent`. Jangan membuka port 8082 ke host:
-hanya Control Plane yang perlu menghubunginya.
+yang sudah ada di service `ai-chat`. Jangan membuka port 8082 ke host: hanya
+Control Plane yang perlu menghubunginya.
 
 Verifikasi:
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T assistant-agent \
+docker compose -f docker-compose.production.yml exec -T ai-chat \
   curl -fsS http://127.0.0.1:8082/health
 # {"model":"...","status":"ok"}
 
-docker compose -f docker-compose.production.yml logs --tail=50 assistant-agent
+docker compose -f docker-compose.production.yml logs --tail=50 ai-chat
 ```
 
 Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
