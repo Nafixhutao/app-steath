@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import {
@@ -234,7 +236,7 @@ export function ResponseFeedback({
                 "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[0.8125rem]",
                 on
                   ? "bg-foreground text-background"
-                  : "bg-surface-raised hover:bg-[color-mix(in_oklab,var(--color-surface-raised),var(--foreground)_7%)]",
+                  : "bg-surface-raised hover:bg-[color-mix(in_oklab,var(--surface-raised),var(--foreground)_7%)]",
                 press,
               )}
             >
@@ -273,7 +275,7 @@ export function ResponseFeedback({
       exit={{ opacity: 0, transition: exit }}
       className="flex items-center gap-2 text-[0.8125rem]"
     >
-      <Check weight="bold" className="size-3.5 text-accent" aria-hidden="true" />
+      <Check weight="bold" className="size-3.5 text-positive" aria-hidden="true" />
       <span>{labels.sentThanks}</span>
       {undoable && (
         <Button

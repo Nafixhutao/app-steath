@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { ArrowUpRight, BookOpenText } from "@phosphor-icons/react";
@@ -73,14 +75,16 @@ export const domainOf = (url: string) => {
 
 function Favicon({ url, className }: { url: string; className?: string }) {
   const domain = domainOf(url);
+  // A letter tile tinted from the domain keeps sources apart without loading favicons.
+  const hue = [...domain].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-md border border-[var(--projects-border)] text-[0.625rem] font-semibold text-[var(--color-accent)] uppercase",
+        "flex size-5 shrink-0 items-center justify-center rounded-md text-[0.625rem] font-semibold text-white uppercase",
         className,
       )}
-      style={{ background: "var(--color-surface-raised)" }}
+      style={{ background: `oklch(0.62 0.12 ${hue})` }}
     >
       {domain[0]}
     </span>
@@ -142,7 +146,7 @@ function Footnotes({ data, onOpen }: { data: SourceListData; onOpen?: (s: Source
                       type="button"
                       onClick={() => jump(n)}
                       aria-label={labels.source(n + 1, sources[n].title)}
-                      className="h-[1.15rem] min-w-[1.15rem] rounded-md bg-accent/15 px-1 font-mono text-[0.6875rem] leading-[1.15rem] font-medium text-accent transition-[background-color,scale] duration-150 ease-out hover:bg-accent/25 active:scale-[0.95]"
+                      className="h-[1.15rem] min-w-[1.15rem] rounded-md bg-brand/15 px-1 font-mono text-[0.6875rem] leading-[1.15rem] font-medium text-brand transition-[background-color,scale] duration-150 ease-out hover:bg-brand/25 active:scale-[0.95]"
                     >
                       {n + 1}
                     </button>
@@ -166,7 +170,7 @@ function Footnotes({ data, onOpen }: { data: SourceListData; onOpen?: (s: Source
               onClick={() => onOpen?.(s)}
               className={cn(
                 "flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[0.8125rem] transition-colors duration-200 hover:bg-foreground/[0.04]",
-                flash === n && "bg-accent/10",
+                flash === n && "bg-brand/10",
               )}
             >
               <span className="w-4 text-end font-mono text-xs text-muted-foreground">{n + 1}</span>

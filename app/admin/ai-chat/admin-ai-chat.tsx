@@ -4,53 +4,84 @@ import { useState } from "react";
 import { AIChat, type AIChatData } from "@/components/ai-chat";
 import type { Conversation } from "@/components/ui/conversation-list";
 import type { ThreadMessage } from "@/components/ui/chat-thread";
+import { ResponseFeedback } from "@/components/ui/response-feedback";
+
+// Sample data mirrors the official TuffUI AI Chat demo so the screen can be
+// compared side by side with https://tuffui.com/components/ai-chat.
+const today = new Date();
+const at = (hours: number, minutes: number) => {
+  const date = new Date(today);
+  date.setHours(hours, minutes, 0, 0);
+  return date.toISOString();
+};
 
 const CONVERSATIONS: Conversation[] = [
   {
-    id: "deploy-failures",
-    title: "Deploy failures this week",
-    updatedAt: "2026-11-30T08:42:00.000Z",
+    id: "q4-pricing",
+    title: "Q4 pricing page copy",
+    pinned: true,
+    updatedAt: at(9, 20),
+  },
+  {
+    id: "onboarding",
+    title: "Onboarding interview notes",
+    updatedAt: at(11, 15),
+  },
+  {
+    id: "churn",
+    title: "Churn reasons by plan",
+    updatedAt: at(10, 40),
+  },
+  {
+    id: "macros",
+    title: "Support macros in German",
+    updatedAt: at(9, 5),
+  },
+  {
+    id: "release-notes",
+    title: "Release notes for 2.4",
+    updatedAt: at(8, 30),
+  },
+  {
+    id: "hiring",
+    title: "Hiring plan — design",
+    updatedAt: at(8, 10),
   },
 ];
 
 const STARTERS = [
   {
-    id: "failed-deploys",
-    title: "Which deployments failed?",
-    hint: "Last 24 hours, with the failing step",
-    prompt: "Which deployments failed in the last 24 hours?",
+    id: "interview-questions",
+    title: "Draft interview questions",
+    hint: "Open-ended prompts for the new onboarding",
+    prompt: "Draft five interview questions about the new onboarding.",
   },
   {
-    id: "open-incidents",
-    title: "Any open incidents?",
-    hint: "Current severity and affected services",
-    prompt: "Are there any open incidents right now?",
+    id: "summarize",
+    title: "Summarize these notes",
+    hint: "Decisions, owners and next steps",
+    prompt: "Summarize the onboarding interview notes.",
   },
   {
-    id: "infra-health",
-    title: "How is the platform doing?",
-    hint: "CPU, memory, PostgreSQL and Redis",
-    prompt: "How are CPU, memory, PostgreSQL and Redis doing?",
+    id: "open-questions",
+    title: "Find the open questions",
+    hint: "What we still need to learn",
+    prompt: "Which questions are still open from the interviews?",
   },
   {
-    id: "security-findings",
-    title: "Review scan findings",
-    hint: "Anything urgent to act on",
-    prompt: "Any urgent security findings?",
+    id: "turn-into-plan",
+    title: "Turn notes into a plan",
+    hint: "Milestones and owners",
+    prompt: "Turn the interview notes into a plan with owners.",
   },
-];
-
-const FOLLOW_UPS = [
-  { id: "build-logs", title: "Show the failing build logs" },
-  { id: "open-runs", title: "Open Agent Runs" },
 ];
 
 const CONTEXT = {
-  limit: 128_000,
+  limit: 200_000,
   segments: [
-    { id: "system", label: "System", tokens: 1_800 },
-    { id: "tools", label: "Tools", tokens: 6_200, detail: "12 tools" },
-    { id: "history", label: "History", tokens: 12_400 },
+    { id: "system", label: "System", tokens: 2_100 },
+    { id: "tools", label: "Tools", tokens: 4_200, detail: "12 tools" },
+    { id: "history", label: "History", tokens: 6_800 },
   ],
 };
 
@@ -58,32 +89,21 @@ const INITIAL_MESSAGES: ThreadMessage[] = [
   {
     id: "m1",
     role: "user",
-    at: "2026-11-30T08:38:00.000Z",
-    content: "Which deployments failed in the last 24 hours?",
+    at: at(11, 14),
+    content: "Draft five interview questions about the new onboarding.",
   },
   {
     id: "m2",
     role: "assistant",
-    at: "2026-11-30T08:38:20.000Z",
+    at: at(11, 15),
     content: (
-      <div className="space-y-2">
-        <p className="m-0">Two deployments failed in the last 24 hours:</p>
-        <ul className="m-0 list-disc space-y-1 pl-5">
-          <li>
-            <span className="font-medium">api-gateway</span> — the build exited 1 because{" "}
-            <code className="rounded bg-[var(--color-surface)] px-1 font-mono text-[12px]">
-              DATABASE_URL
-            </code>{" "}
-            is missing from the Service environment.
-          </li>
-          <li>
-            <span className="font-medium">docs-site</span> — the health check timed out after 90
-            seconds, so the Agent kept the previous revision live.
-          </li>
-        </ul>
-        <p className="m-0 text-muted-foreground">
-          Both runs are listed in Agent Runs. Nothing was rolled back automatically.
+      <div className="flex w-full flex-col gap-3">
+        <p>
+          Here are five: what did you expect to do first, what made you pause, how did you invite
+          your team, what did you skip, and what would you change first? I kept them open-ended so
+          people describe what they did rather than rate it.
         </p>
+        <ResponseFeedback />
       </div>
     ),
   },
@@ -94,14 +114,13 @@ export function AdminAiChat() {
 
   const data: AIChatData = {
     conversations: CONVERSATIONS,
-    activeId: messages.length > 0 ? CONVERSATIONS[0].id : undefined,
-    title: CONVERSATIONS[0].title,
-    model: "gpt-5.2",
+    activeId: messages.length > 0 ? CONVERSATIONS[1].id : undefined,
+    title: CONVERSATIONS[1].title,
+    model: "opus-5.5",
     messages,
-    followUps: FOLLOW_UPS,
     starters: STARTERS,
     context: CONTEXT,
-    user: { name: "Platform Admin" },
+    user: { name: "Maya Chen" },
   };
 
   const send = (text: string) => {

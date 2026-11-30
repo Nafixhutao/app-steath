@@ -1,3 +1,10 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
+/**
+ * Shared motion values for every component. Strong ease-out for things that
+ * enter or leave, ease-in-out for movement on screen, and a bounce-free spring
+ * for layout and morphs. Exits run faster than entrances.
+ */
 export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 

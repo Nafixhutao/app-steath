@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { ArrowsIn, Lock, Warning } from "@phosphor-icons/react";
@@ -78,14 +80,7 @@ const defaultLabels: ContextWindowMeterLabels = {
 };
 
 // Segment colors: the brand blue, indigo, purple, teal, green, gray.
-const palette = [
-  "var(--color-accent)",
-  "var(--color-info)",
-  "var(--color-violet)",
-  "var(--color-warning)",
-  "var(--color-danger)",
-  "var(--color-ink-muted)",
-];
+const palette = ["var(--brand)", "#5e5ce6", "#bf5af2", "#40c8e0", "#30c05a", "#8e8e93"];
 
 export const formatTokens = (n: number) =>
   n < 1000 ? `${Math.round(n)}` : `${(n / 1000).toFixed(n < 100_000 ? 1 : 0)}k`;

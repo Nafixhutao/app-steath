@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 import {
   CheckCircle,
   Clock,
@@ -14,9 +16,9 @@ export type StatusTone = "neutral" | "brand" | "positive" | "negative" | "warnin
 
 const tones: Record<StatusTone, string> = {
   neutral: "bg-foreground/[0.07] text-muted-foreground",
-  brand: "bg-accent/15 text-accent",
-  positive: "bg-accent/15 text-accent",
-  negative: "bg-danger/15 text-danger",
+  brand: "bg-brand/15 text-brand",
+  positive: "bg-positive/15 text-positive",
+  negative: "bg-negative/15 text-negative",
   warning: "bg-warning/15 text-warning",
 };
 

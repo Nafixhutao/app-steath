@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { createContext, useContext } from "react";
@@ -44,15 +46,7 @@ const defaultLabels: AvatarLabels = {
 const LabelsContext = createContext<Partial<AvatarLabels> | undefined>(undefined);
 
 // Tints picked deterministically from the name.
-const tints = [
-  "var(--color-accent)",
-  "var(--color-info)",
-  "var(--color-violet)",
-  "var(--color-warning)",
-  "var(--color-danger)",
-  "var(--color-accent-strong)",
-  "var(--color-ink-muted)",
-];
+const tints = ["#0a84ff", "#5e5ce6", "#bf5af2", "#1a9e8c", "#30c05a", "#ff9f0a", "#ff375f"];
 
 const sizes: Record<AvatarSize, { box: string; text: string; badge: string }> = {
   xs: { box: "size-5", text: "text-[0.5625rem]", badge: "size-2" },
@@ -62,9 +56,9 @@ const sizes: Record<AvatarSize, { box: string; text: string; badge: string }> = 
 };
 
 const statusColors: Record<Exclude<AvatarStatus, "working">, string> = {
-  online: "bg-accent",
+  online: "bg-positive",
   away: "bg-warning",
-  busy: "bg-danger",
+  busy: "bg-negative",
 };
 
 export function initials(name: string) {
@@ -127,7 +121,7 @@ export function Avatar({
           {status === "working" ? (
             <span
               className={cn(
-                "block animate-spin rounded-full bg-[conic-gradient(var(--color-accent)_0_70%,transparent_70%)] motion-reduce:animate-none",
+                "block animate-spin rounded-full bg-[conic-gradient(var(--brand)_0_70%,transparent_70%)] motion-reduce:animate-none",
                 s.badge,
               )}
               style={{

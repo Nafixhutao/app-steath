@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { CaretRight, Check, type Icon } from "@phosphor-icons/react";
@@ -50,7 +52,7 @@ type Parts = typeof DropdownMenu;
 const contextParts = ContextPrimitive as unknown as Parts;
 
 const surface =
-  "z-50 min-w-48 rounded-2xl bg-[var(--color-console)] p-1 text-foreground shadow-[0_12px_32px_-12px_rgb(0_0_0/0.28)] outline-none dark:bg-surface-raised dark:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.7)]";
+  "z-50 min-w-48 rounded-2xl bg-surface-inset p-1 text-foreground shadow-[0_12px_32px_-12px_rgb(0_0_0/0.28)] outline-none dark:bg-surface-raised dark:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.7)]";
 const row =
   "relative flex cursor-default items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[0.8125rem] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-foreground/[0.07]";
 
@@ -93,7 +95,7 @@ function Entry({ parts: P, item, reserve }: { parts: Parts; item: MenuItem; rese
         <Glyph icon={item.icon} reserve={reserve} />
         <span className="flex-1">{item.label}</span>
         <P.ItemIndicator>
-          <Check weight="bold" className="size-3.5 text-accent" />
+          <Check weight="bold" className="size-3.5 text-brand" />
         </P.ItemIndicator>
       </P.CheckboxItem>
     );
@@ -111,7 +113,7 @@ function Entry({ parts: P, item, reserve }: { parts: Parts; item: MenuItem; rese
             <Glyph icon={option.icon} reserve={reserve} />
             <span className="flex-1">{option.label}</span>
             <P.ItemIndicator>
-              <Check weight="bold" className="size-3.5 text-accent" />
+              <Check weight="bold" className="size-3.5 text-brand" />
             </P.ItemIndicator>
           </P.RadioItem>
         ))}
@@ -147,7 +149,7 @@ function Entry({ parts: P, item, reserve }: { parts: Parts; item: MenuItem; rese
   }
   return (
     <P.Item
-      className={cn(row, item.destructive && "text-danger data-[highlighted]:bg-danger/10")}
+      className={cn(row, item.destructive && "text-negative data-[highlighted]:bg-negative/10")}
       disabled={item.disabled}
       onSelect={item.onSelect}
     >
@@ -156,7 +158,7 @@ function Entry({ parts: P, item, reserve }: { parts: Parts; item: MenuItem; rese
           weight="fill"
           className={cn(
             "size-4 shrink-0",
-            item.destructive ? "text-danger" : "text-muted-foreground",
+            item.destructive ? "text-negative" : "text-muted-foreground",
           )}
         />
       ) : (

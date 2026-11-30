@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import {
@@ -66,9 +68,9 @@ const statuses = {
     icon: Clock,
     className: "bg-foreground/[0.06] text-muted-foreground",
   },
-  running: { icon: CircleNotch, className: "bg-accent/15 text-accent" },
-  success: { icon: Check, className: "bg-accent/15 text-accent" },
-  error: { icon: X, className: "bg-danger/15 text-danger" },
+  running: { icon: CircleNotch, className: "bg-brand/15 text-brand" },
+  success: { icon: Check, className: "bg-positive/15 text-positive" },
+  error: { icon: X, className: "bg-negative/15 text-negative" },
 } as const;
 
 // Height morphs on a damped spring; opacity leads on enter and exits faster.
@@ -178,7 +180,7 @@ export function ToolCallBlock({
                   <Json value={data.args} />
                 </Section>
                 {data.status === "error" ? (
-                  <div className="flex items-start gap-2 rounded-xl bg-danger/10 py-2 ps-3 pe-2 text-[0.8125rem] text-danger">
+                  <div className="flex items-start gap-2 rounded-xl bg-negative/10 py-2 ps-3 pe-2 text-[0.8125rem] text-negative">
                     <X weight="bold" className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     <p className="min-w-0 flex-1 font-mono text-xs leading-5 break-words">
                       <bdi>{data.error ?? labels.failed}</bdi>
@@ -261,7 +263,7 @@ function Section({
             await navigator.clipboard.writeText(copy);
             setCopied(true);
           }}
-          className={cn("size-7", copied && "text-accent hover:text-accent")}
+          className={cn("size-7", copied && "text-positive hover:text-positive")}
         />
       </div>
       <Inset className="px-3 py-2.5">{children}</Inset>
@@ -283,9 +285,9 @@ function Json({ value }: { value: unknown }) {
     const className = colon
       ? "text-muted-foreground"
       : str
-        ? "text-accent"
+        ? "text-positive"
         : literal
-          ? "text-accent"
+          ? "text-brand"
           : "text-warning";
     parts.push(
       <span key={index} className={className}>

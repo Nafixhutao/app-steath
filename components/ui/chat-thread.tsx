@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { ArrowDown, Sparkle } from "@phosphor-icons/react";
@@ -168,7 +170,7 @@ export function ChatThread({
     (message.role === "assistant" ? (
       <span
         aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand"
       >
         <Sparkle weight="fill" className="size-3.5" />
       </span>
@@ -273,7 +275,7 @@ export function ChatThread({
                           {message.streaming && (
                             <span
                               aria-hidden="true"
-                              className="ms-0.5 inline-block h-[1.1em] w-[2px] translate-y-[3px] animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+                              className="ms-0.5 inline-block h-[1.1em] w-[2px] translate-y-[3px] animate-pulse rounded-full bg-brand motion-reduce:animate-none"
                             />
                           )}
                         </div>
@@ -300,7 +302,7 @@ export function ChatThread({
               animate={{ opacity: 1, y: 0, scale: 1, transition: enter }}
               exit={{ opacity: 0, y: 4, transition: exit }}
               style={{ bottom: bottomInset + 12 }}
-              className="absolute left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-[0.8125rem] font-medium transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklab,var(--color-surface-raised),var(--foreground)_7%)] active:scale-[0.97]"
+              className="absolute left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-[0.8125rem] font-medium transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklab,var(--surface-raised),var(--foreground)_7%)] active:scale-[0.97]"
             >
               <ArrowDown weight="bold" className="size-3.5" aria-hidden="true" />
               {labels.jumpToLatest}
@@ -346,7 +348,7 @@ function Divider({ label, tone }: { label: string; tone?: "brand" }) {
         className={cn(
           "rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium",
           tone === "brand"
-            ? "bg-accent/15 text-accent"
+            ? "bg-brand/15 text-brand"
             : "bg-foreground/[0.05] text-muted-foreground",
         )}
       >

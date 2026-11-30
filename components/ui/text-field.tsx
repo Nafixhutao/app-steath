@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
@@ -5,7 +7,7 @@ import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 const control =
-  "w-full bg-foreground/[0.06] text-sm text-foreground outline-none transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] placeholder:text-muted-foreground hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.1] disabled:opacity-40 aria-invalid:bg-danger/10";
+  "w-full bg-foreground/[0.06] text-sm text-foreground outline-none transition-[background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] placeholder:text-muted-foreground hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.1] disabled:opacity-40 aria-invalid:bg-negative/10";
 
 type FieldProps = {
   label?: React.ReactNode;
@@ -46,7 +48,7 @@ function Field({
         </p>
       )}
       {error && (
-        <p id={errorId} className="px-1 text-xs text-danger">
+        <p id={errorId} className="px-1 text-xs text-negative">
           {error}
         </p>
       )}

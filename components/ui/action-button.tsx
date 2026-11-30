@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 import { CircleNotch, type Icon } from "@phosphor-icons/react";
 import { Tooltip } from "@/components/ui/tooltip-hint";
 import { cn } from "@/lib/utils";
@@ -6,11 +8,13 @@ export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 export type ButtonSize = "sm" | "md";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "border border-[var(--projects-border)] bg-accent text-[#07130d] hover:bg-accent-hover",
+  // The silver primary is the one place a hairline edge and a drop shadow are allowed.
+  primary:
+    "border border-(--button-edge) bg-(image:--button) bg-origin-border text-(--button-foreground) shadow-(--button-shadow) hover:bg-(image:--button-hover)",
   secondary:
-    "border border-[var(--projects-border)] bg-[var(--color-surface)] text-ink-console hover:bg-[var(--color-surface-raised)]",
+    "bg-(image:--button-secondary) text-foreground hover:bg-(image:--button-secondary-hover)",
   quiet: "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
-  danger: "bg-danger/15 text-danger hover:bg-danger/25",
+  danger: "bg-negative/15 text-negative hover:bg-negative/25",
 };
 
 const sizes: Record<ButtonSize, { base: string; icon: string; glyph: string }> = {

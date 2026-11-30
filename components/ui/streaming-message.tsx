@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import {
@@ -113,7 +115,7 @@ export function StreamingMessage({
           {showHeader && (
             <header className="mb-2 flex items-center gap-2">
               <span className="flex size-6 items-center justify-center rounded-full bg-surface-raised">
-                <Sparkle weight="fill" className="size-3.5 text-accent" aria-hidden="true" />
+                <Sparkle weight="fill" className="size-3.5 text-brand" aria-hidden="true" />
               </span>
               <span className="font-medium">{model}</span>
               {streaming && (
@@ -143,14 +145,14 @@ export function StreamingMessage({
             <AnimatePresence initial={false}>
               {status === "error" && (
                 <motion.div role="alert" {...fold} className="overflow-hidden">
-                  <div className="mt-3 flex items-center gap-2.5 rounded-2xl bg-danger/10 py-2 ps-3.5 pe-2">
+                  <div className="mt-3 flex items-center gap-2.5 rounded-2xl bg-negative/10 py-2 ps-3.5 pe-2">
                     <WarningCircle
                       weight="fill"
-                      className="size-4 shrink-0 text-danger"
+                      className="size-4 shrink-0 text-negative"
                       aria-hidden="true"
                     />
                     <p className="flex-1 text-[0.8125rem]">
-                      <span className="font-medium text-danger">{labels.interrupted} </span>
+                      <span className="font-medium text-negative">{labels.interrupted} </span>
                       <span className="text-muted-foreground">{error ?? labels.genericError}</span>
                     </p>
                     {onRetry && (
@@ -222,7 +224,7 @@ function Reasoning({
             initial={{ backgroundPosition: "100% 0" }}
             animate={{ backgroundPosition: "-100% 0" }}
             transition={{ duration: 1.6, repeat: Infinity, ease: "linear" }}
-            className="bg-[linear-gradient(90deg,var(--color-muted-foreground)_35%,var(--foreground)_50%,var(--color-muted-foreground)_65%)] bg-[length:200%_100%] bg-clip-text text-transparent"
+            className="bg-[linear-gradient(90deg,var(--muted-foreground)_35%,var(--foreground)_50%,var(--muted-foreground)_65%)] bg-[length:200%_100%] bg-clip-text text-transparent"
           >
             {labels.thinking}
           </motion.span>
@@ -333,7 +335,7 @@ function Content({
               aria-hidden="true"
               animate={{ opacity: [1, 0, 1] }}
               transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-              className="ms-0.5 inline-block h-[1.1em] w-[2px] translate-y-[3px] rounded-full bg-accent"
+              className="ms-0.5 inline-block h-[1.1em] w-[2px] translate-y-[3px] rounded-full bg-brand"
             />
           )}
         </p>
@@ -390,7 +392,7 @@ function CopyAction({ content, onCopy }: { content: string; onCopy?: (content: s
         setCopied(true);
         onCopy?.(content);
       }}
-      className={cn("size-7", copied && "text-accent hover:text-accent")}
+      className={cn("size-7", copied && "text-positive hover:text-positive")}
     />
   );
 }

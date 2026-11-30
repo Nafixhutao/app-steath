@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 import { ArrowClockwise, WarningCircle, type Icon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/action-button";
 import { cn } from "@/lib/utils";
@@ -78,7 +80,7 @@ export function EmptyState({
           className={cn(
             "flex shrink-0 items-center justify-center",
             compact ? "size-9 rounded-xl" : "mb-4 size-12 rounded-2xl",
-            error ? "bg-danger/12 text-danger" : "bg-foreground/[0.06] text-muted-foreground",
+            error ? "bg-negative/12 text-negative" : "bg-foreground/[0.06] text-muted-foreground",
           )}
         >
           <IconComponent weight="fill" className={compact ? "size-4" : "size-5"} />

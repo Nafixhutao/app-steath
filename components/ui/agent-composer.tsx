@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
 import { At, FileText, Paperclip, Repeat, X } from "@phosphor-icons/react";
@@ -468,7 +470,7 @@ export function AgentComposer({
             <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs text-muted-foreground">
               {streaming ? (
                 <>
-                  <Spinner size="sm" label={labels.agentWorking} className="text-accent" />
+                  <Spinner size="sm" label={labels.agentWorking} className="text-brand" />
                   {labels.working}
                 </>
               ) : (
@@ -482,7 +484,7 @@ export function AgentComposer({
               <Button
                 variant="quiet"
                 onClick={onStop}
-                className="px-3 text-danger hover:bg-danger/10 hover:text-danger"
+                className="px-3 text-negative hover:bg-negative/10 hover:text-negative"
               >
                 {labels.stop}
               </Button>

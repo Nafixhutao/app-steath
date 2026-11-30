@@ -1,3 +1,5 @@
+// TUFFUI (https://tuffui.com) · MIT License · Copyright (c) 2026 TUFFUI contributors
+// Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 import type { Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +23,7 @@ export function Shell({ className, ...props }: React.ComponentProps<"section">) 
 
 /** Main content area inside a shell. */
 export function Panel({ className, ...props }: DivProps) {
-  return <div className={cn("rounded-2xl bg-[var(--color-console)]", className)} {...props} />;
+  return <div className={cn("rounded-2xl bg-surface-inset", className)} {...props} />;
 }
 
 /** One level deeper: code, payloads, details inside a panel. */
