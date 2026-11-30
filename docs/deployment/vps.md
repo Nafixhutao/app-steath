@@ -146,6 +146,44 @@ docker compose -f docker-compose.production.yml exec -T control-plane \
   node -e "fetch('http://agent:8081/v1/health',{headers:{authorization:'Bearer '+process.env.AGENT_TOKEN}}).then(async r=>console.log(r.status,await r.text()))"
 ```
 
+## 5b. Console Assistant (opsional)
+
+`/admin/assistant` dilayani oleh dua proses: Control Plane (sesi admin, tool,
+redaksi, penyimpanan transkrip) dan container `assistant-agent` (loop model
+Rust). Agent memegang kredensial provider; Control Plane tidak. Semua pembacaan
+data lewat `POST /api/internal/assistant/tool` yang ditandatangani HMAC.
+
+Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane assistant-agent`:
+
+| Variabel                             | Isi                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| `ADMIN_ASSISTANT_ENABLED`            | `true`                                                               |
+| `ADMIN_ASSISTANT_MODEL`              | id model dari katalog provider, mis. `Laudddddd/deepseek-v4.1-flash` |
+| `ADMIN_ASSISTANT_PROVIDER_BASE_URL`  | `http://host.docker.internal:20128/v1` bila 9router di host          |
+| `ADMIN_ASSISTANT_PROVIDER_API_KEY`   | key provider                                                         |
+| `ADMIN_ASSISTANT_INTERNAL_SECRET`    | `openssl rand -hex 32`; harus sama di kedua container                |
+| `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | batas token per admin per hari (UTC), default `300000`               |
+
+Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`
+yang sudah ada di service `assistant-agent`. Jangan membuka port 8082 ke host:
+hanya Control Plane yang perlu menghubunginya.
+
+Verifikasi:
+
+```bash
+docker compose -f docker-compose.production.yml exec -T assistant-agent \
+  curl -fsS http://127.0.0.1:8082/health
+# {"model":"...","status":"ok"}
+
+docker compose -f docker-compose.production.yml logs --tail=50 assistant-agent
+```
+
+Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
+runtime, jadi mengganti `ADMIN_ASSISTANT_MODEL` tidak perlu menebak angka.
+Percakapan yang lebih panjang dari jendela model dipangkas bertahap (output tool
+lama dipendekkan dulu, lalu giliran tertua dibuang); UI menampilkan pemakaian
+konteks dari `usage.prompt_tokens` yang benar-benar dilaporkan provider.
+
 ## 6. Restart
 
 | Aksi                                   | Harapan                                                                                                   |

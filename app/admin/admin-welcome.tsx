@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Bot, Check } from "lucide-react";
 import { Card, CardActions, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AdminSetupSummary, AdminSetupStepId } from "@/lib/platform/admin-onboarding";
 
@@ -101,6 +101,16 @@ export function AdminWelcome({ name, summary }: { name: string; summary: AdminSe
         <p className="m-0 mt-1.5 text-[14px] leading-6 text-[var(--projects-muted)]">
           Review what needs attention and finish platform setup.
         </p>
+        {/* Local composition point for the Console Assistant, which has no
+            Forge counterpart. The Forge welcome block itself stays untouched. */}
+        <Link
+          href="/admin/assistant"
+          className="mt-2.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#7aa2ff] hover:underline"
+        >
+          <Bot size={14} strokeWidth={2} aria-hidden="true" />
+          Ask the Console Assistant about the platform
+          <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
+        </Link>
       </header>
 
       <Card>

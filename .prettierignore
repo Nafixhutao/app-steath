@@ -11,3 +11,5 @@ node_modules/
 out/
 package-lock.json
 skills-lock.json
+# Rust build artifacts; there is no Prettier parser for them.
+assistant-agent/target/

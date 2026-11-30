@@ -17,3 +17,6 @@ tests
 !.env.example
 tsconfig.tsbuildinfo
 next-env.d.ts
+# The Rust agent has its own build context and Dockerfile; its target directory
+# must never enter the Next.js image context.
+assistant-agent/target

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { redact, redactEmails, redactValue } from "@/lib/platform/assistant/redact";
+import { toWireMessages } from "@/lib/platform/assistant/messages";
+import { truncate } from "@/lib/platform/assistant/text";
+import type { AssistantUIMessage } from "@/lib/platform/assistant/types";
+
+/**
+ * The assistant's pure edges: what leaves the server toward the model. A leak
+ * here would not fail a page render, so it is pinned by tests instead.
+ */
+
+describe("redaction", () => {
+  it("masks the local part of an email but keeps the domain", () => {
+    expect(redactEmails("contact nafi@example.com for details")).toBe(
+      "contact n***@example.com for details",
+    );
+  });
+
+  it("removes provider keys, git tokens, and DSN passwords", () => {
+    const text = [
+      "key sk-f6a6ebf33ea795e2-uvc0z5-8dcdb44f",
+      "token ghp_abcdefghijklmnopqrstuvwxyz012345",
+      "dsn postgresql://stealth:hunter2@db:5432/app",
+    ].join("\n");
+
+    const out = redact(text);
+    expect(out).not.toContain("sk-f6a6ebf33ea795e2");
+    expect(out).not.toContain("ghp_abcdefghijklmnop");
+    expect(out).not.toContain("hunter2");
+    expect(out).toContain("[redacted-secret]");
+  });
+
+  it("drops credential-shaped object keys and keeps the rest of the shape", () => {
+    const out = redactValue({
+      id: "env_1",
+      key: "DATABASE_URL",
+      value: "postgresql://stealth:hunter2@db/app",
+      password: "hunter2",
+      nested: [{ apiKey: "sk-f6a6ebf33ea795e2-uvc0z5-8dcdb44f" }],
+    }) as Record<string, unknown>;
+
+    expect(out.password).toBe("[redacted]");
+    expect(out.id).toBe("env_1");
+    // `value` is too generic a key to drop wholesale (metrics use it too), so a
+    // DSN in it is scrubbed by the string pass instead of removed.
+    expect(out.value).toBe("[redacted-secret]db/app");
+    expect(JSON.stringify(out)).not.toContain("hunter2");
+    expect((out.nested as Record<string, unknown>[])[0].apiKey).toBe("[redacted]");
+  });
+});
+
+function uiMessage(
+  role: "user" | "assistant",
+  parts: Record<string, unknown>[],
+  id = "m1",
+): AssistantUIMessage {
+  return { id, role, parts } as unknown as AssistantUIMessage;
+}
+
+describe("toWireMessages", () => {
+  it("keeps a tool call and its result in the order the provider requires", () => {
+    const wire = toWireMessages([
+      uiMessage("user", [{ type: "text", text: "why did it fail?" }]),
+      uiMessage("assistant", [
+        { type: "step-start" },
+        {
+          type: "tool-get_deployment",
+          toolCallId: "call_1",
+          state: "output-available",
+          input: { deploymentId: "dep_1" },
+          output: { ok: true, summary: "failed", text: '{"error":"boom"}' },
+        },
+        { type: "step-start" },
+        { type: "text", text: "The build failed." },
+      ]),
+    ]);
+
+    expect(wire).toHaveLength(3);
+    expect(wire[0]).toEqual({ role: "user", content: "why did it fail?" });
+
+    const assistant = wire[1];
+    expect(assistant.role).toBe("assistant");
+    if (assistant.role !== "assistant") throw new Error("unreachable");
+    expect(assistant.content).toBe("The build failed.");
+    expect(assistant.tool_calls).toEqual([
+      {
+        id: "call_1",
+        type: "function",
+        function: { name: "get_deployment", arguments: '{"deploymentId":"dep_1"}' },
+      },
+    ]);
+
+    // The model must see the exact text it read, not the UI wrapper.
+    expect(wire[2]).toEqual({ role: "tool", tool_call_id: "call_1", content: '{"error":"boom"}' });
+  });
+
+  it("ignores parts that carry no wire meaning", () => {
+    const wire = toWireMessages([
+      uiMessage("assistant", [{ type: "step-start" }, { type: "text", text: "hi" }]),
+    ]);
+
+    expect(wire).toEqual([{ role: "assistant", content: "hi", tool_calls: [] }]);
+  });
+
+  it("caps an oversized user message", () => {
+    const wire = toWireMessages([uiMessage("user", [{ type: "text", text: "x".repeat(9_000) }])]);
+    const first = wire[0];
+    expect(first.role).toBe("user");
+    if (first.role !== "user") throw new Error("unreachable");
+    expect(first.content.length).toBeLessThanOrEqual(8_000);
+  });
+});
+
+describe("truncate", () => {
+  it("counts code points so a multi-byte character cannot overflow the budget", () => {
+    const text = "🚀".repeat(50);
+    const out = truncate(text, 10);
+    expect(Array.from(out)).toHaveLength(10);
+    expect(out.endsWith("…")).toBe(true);
+  });
+});

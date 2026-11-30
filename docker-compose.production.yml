@@ -32,6 +32,10 @@ x-app: &app
     # Kept under each container's mem_limit so V8 collects instead of letting
     # the kernel OOM-kill the process. Both processes idle around 70-110 MB.
     NODE_OPTIONS: --max-old-space-size=384
+    # The Console Assistant agent. Every other assistant setting (enabled flag,
+    # model, internal secret, provider key) comes from `.env`; only the in-network
+    # address is fixed, because it is Compose's DNS name.
+    ADMIN_ASSISTANT_AGENT_URL: http://assistant-agent:8082
   restart: unless-stopped
 
 services:
@@ -111,6 +115,46 @@ services:
       # an Agent call, so the Agent has to be up first.
       agent:
         condition: service_started
+
+  # The Console Assistant agent loop. Kept apart from the Control Plane because
+  # it is Rust and because it is the only process holding a model provider
+  # credential. It reads nothing itself: tool calls go back to the Control Plane
+  # over the signed `/api/internal/assistant/tool` endpoint.
+  assistant-agent:
+    image: stealth-assistant:${STEALTH_TAG:-local}
+    build:
+      context: ./assistant-agent
+      dockerfile: Dockerfile
+    container_name: stealth-assistant
+    restart: unless-stopped
+    # The provider runs on the host (9router on 127.0.0.1:20128), so the
+    # container needs a route to the host gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ASSISTANT_LISTEN: 0.0.0.0:8082
+      ASSISTANT_PROVIDER_BASE_URL: ${ADMIN_ASSISTANT_PROVIDER_BASE_URL}
+      ASSISTANT_PROVIDER_API_KEY: ${ADMIN_ASSISTANT_PROVIDER_API_KEY}
+      ASSISTANT_MODEL: ${ADMIN_ASSISTANT_MODEL}
+      ASSISTANT_TOOL_ENDPOINT: http://control-plane:3000/api/internal/assistant/tool
+      ASSISTANT_INTERNAL_SECRET: ${ADMIN_ASSISTANT_INTERNAL_SECRET}
+      ASSISTANT_MAX_STEPS: ${ADMIN_ASSISTANT_MAX_STEPS:-8}
+      ASSISTANT_MAX_OUTPUT_TOKENS: ${ADMIN_ASSISTANT_MAX_OUTPUT_TOKENS:-4096}
+      RUST_LOG: ${ADMIN_ASSISTANT_LOG:-info}
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    # The binary is small and stateless; 128 MB bounds a runaway loop far above
+    # its working set.
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 5s
 
   # One shared object-storage server for every Project bucket. The Agent owns
   # its admin credentials and provisions tenant buckets/IAM users through `mc`;

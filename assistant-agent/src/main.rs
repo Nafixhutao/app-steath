@@ -1,0 +1,162 @@
+mod catalog;
+mod config;
+mod context;
+mod openai;
+mod run;
+mod tools;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::UnboundedReceiverStream;
+use tokio_stream::StreamExt;
+
+use crate::catalog::CatalogCache;
+use crate::config::Config;
+use crate::run::RunRequest;
+
+#[derive(Clone)]
+struct AppState {
+    config: Arc<Config>,
+    client: reqwest::Client,
+    catalog: Arc<CatalogCache>,
+}
+
+fn authorized(headers: &HeaderMap, state: &AppState) -> bool {
+    let provided = headers
+        .get("x-assistant-secret")
+        .and_then(|value| value.to_str().ok());
+    match provided {
+        Some(value) => {
+            let expected = state.config.internal_secret.as_bytes();
+            let value = value.as_bytes();
+            value.len() == expected.len()
+                && value
+                    .iter()
+                    .zip(expected)
+                    .fold(0u8, |acc, (left, right)| acc | (left ^ right))
+                    == 0
+        }
+        None => false,
+    }
+}
+
+async fn health(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "model": state.config.default_model,
+    }))
+}
+
+async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &state) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let entries = state.catalog.list(&state.client, &state.config).await;
+    Json(json!({
+        "models": entries
+            .iter()
+            .map(|entry| json!({
+                "id": entry.id,
+                "contextWindow": entry.context_window,
+                "maxOutputTokens": entry.max_output,
+                "tools": entry.tools,
+                "reasoning": entry.reasoning,
+                "canDisableThinking": entry.thinking_can_disable,
+                "thinkingLevels": entry.thinking_levels,
+            }))
+            .collect::<Vec<_>>(),
+    }))
+    .into_response()
+}
+
+async fn runs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<RunRequest>,
+) -> Response {
+    if !authorized(&headers, &state) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if request.run_id.trim().is_empty() || request.admin_user_id.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "run_id and admin_user_id are required" })),
+        )
+            .into_response();
+    }
+
+    let (sender, receiver) = mpsc::unbounded_channel::<run::Event>();
+    tokio::spawn(run::execute(
+        state.config.clone(),
+        state.client.clone(),
+        state.catalog.clone(),
+        request,
+        sender,
+    ));
+
+    let body = UnboundedReceiverStream::new(receiver).map(|event| {
+        let mut line = serde_json::to_string(&event).unwrap_or_else(|_| {
+            r#"{"type":"error","code":"encode_failed","message":"event encoding failed"}"#
+                .to_string()
+        });
+        line.push('\n');
+        Ok::<Bytes, std::convert::Infallible>(Bytes::from(line))
+    });
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "application/x-ndjson")
+        .header("cache-control", "no-store")
+        // Caddy and any intermediate proxy must not buffer a token stream.
+        .header("x-accel-buffering", "no")
+        .body(axum::body::Body::from_stream(body))
+        .expect("static response headers are valid")
+}
+
+#[tokio::main]
+async fn main() {
+    let config = Arc::new(Config::from_env());
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(config.request_timeout_ms))
+        .build()
+        .expect("the HTTP client configuration is static");
+
+    let state = AppState {
+        config: config.clone(),
+        client,
+        catalog: Arc::new(CatalogCache::new()),
+    };
+
+    let app = Router::new()
+        .route("/health", get(health))
+        .route("/models", get(models))
+        .route("/runs", post(runs))
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+        .with_state(state);
+
+    let listener = tokio::net::TcpListener::bind(&config.listen)
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("cannot bind {}: {error}", config.listen);
+            std::process::exit(1);
+        });
+
+    eprintln!(
+        "assistant agent listening on {} (model {}, {} max steps)",
+        config.listen, config.default_model, config.max_steps
+    );
+
+    axum::serve(listener, app)
+        .await
+        .expect("the HTTP server stopped unexpectedly");
+}
