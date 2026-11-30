@@ -14,7 +14,15 @@ import { Kbd } from "@/components/ui/key-hint";
 import { Spinner } from "@/components/ui/loader";
 
 export type ComposerMode = "ask" | "plan" | "act";
-export type ComposerContextItem = { id: string; name: string; tokens: number };
+export type ComposerContextItem = {
+  id: string;
+  name: string;
+  tokens: number;
+  /** Data URL for an image attachment; absent for @-mentioned files. */
+  url?: string;
+  mediaType?: string;
+};
+export type ComposerAttachment = { name: string; mediaType: string; url: string };
 export type ComposerFile = { id: string; path: string; tokens: number };
 export type ComposerModel = { id: string; name: string; description?: string };
 export type ComposerCommand = { name: string; description: string };
@@ -23,8 +31,43 @@ export type ComposerMessage = {
   text: string;
   mode: ComposerMode;
   context: ComposerContextItem[];
+  attachments?: ComposerAttachment[];
   model?: string;
 };
+
+/** Big enough to read a screenshot, small enough to stay inside the wire cap. */
+const MAX_IMAGE_SIDE = 1024;
+const MAX_IMAGE_CHARS = 220_000;
+
+async function prepareImage(
+  file: File,
+): Promise<{ url: string; mediaType: string; tokens: number } | null> {
+  if (!file.type.startsWith("image/")) return null;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return null;
+  }
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    return null;
+  }
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  let url = canvas.toDataURL("image/jpeg", 0.75);
+  if (url.length > MAX_IMAGE_CHARS) url = canvas.toDataURL("image/jpeg", 0.5);
+  return { url, mediaType: "image/jpeg", tokens: Math.ceil((width * height) / 750) };
+}
 
 export type AgentComposerProps = {
   value?: string;
@@ -240,12 +283,21 @@ export function AgentComposer({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [value]);
 
-  const canSend = value.trim().length > 0;
+  const attachments: ComposerAttachment[] = context.flatMap((c) =>
+    c.url && c.mediaType ? [{ name: c.name, mediaType: c.mediaType, url: c.url }] : [],
+  );
+  const canSend = value.trim().length > 0 || attachments.length > 0;
   const submit = () => {
     if (!canSend) return;
     if (streaming) setQueue([...queue, { id: `${id}-q${++seq.current}`, text: value.trim() }]);
     else {
-      onSubmit?.({ text: value.trim(), mode: showModes ? mode : "act", context, model });
+      onSubmit?.({
+        text: value.trim(),
+        mode: showModes ? mode : "act",
+        context,
+        attachments,
+        model,
+      });
       setContext([]);
     }
     setValue("");
@@ -396,11 +448,16 @@ export function AgentComposer({
                     {...pop}
                     className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground/[0.05] ps-2 pe-0.5 text-xs"
                   >
-                    <FileText
-                      weight="fill"
-                      className="size-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
+                    {c.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={c.url} alt="" className="size-5 rounded-[4px] object-cover" />
+                    ) : (
+                      <FileText
+                        weight="fill"
+                        className="size-3.5 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    )}
                     <bdi className="max-w-44 truncate font-mono">{c.name}</bdi>
                     <span className="text-muted-foreground tabular-nums">
                       {formatTokens(c.tokens)}
@@ -448,16 +505,27 @@ export function AgentComposer({
                 <input
                   ref={fileInput}
                   type="file"
+                  accept="image/*"
                   multiple
                   hidden
                   onChange={(event) => {
-                    const added = Array.from(event.target.files ?? []).map((f) => ({
-                      id: `${f.name}-${f.size}-${f.lastModified}`,
-                      name: f.name,
-                      tokens: Math.ceil(f.size / 4), // rough estimate: ~4 bytes per token
-                    }));
-                    setContext([...context, ...added]);
+                    const files = Array.from(event.target.files ?? []);
                     event.target.value = "";
+                    void (async () => {
+                      const added: ComposerContextItem[] = [];
+                      for (const file of files.slice(0, 3)) {
+                        const image = await prepareImage(file);
+                        if (!image) continue;
+                        added.push({
+                          id: `${file.name}-${file.size}-${file.lastModified}`,
+                          name: file.name,
+                          tokens: image.tokens,
+                          url: image.url,
+                          mediaType: image.mediaType,
+                        });
+                      }
+                      if (added.length > 0) setContext([...context, ...added]);
+                    })();
                   }}
                 />
                 <IconButton

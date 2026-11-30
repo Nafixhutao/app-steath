@@ -1,4 +1,53 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A user turn is either plain text or the OpenAI multi-part form used for
+/// images. The Control Plane sends whichever shape the transcript needs.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UserContent {
+    Text(String),
+    Parts(Vec<Value>),
+}
+
+impl UserContent {
+    fn text(&self) -> Option<&str> {
+        match self {
+            UserContent::Text(text) => Some(text),
+            UserContent::Parts(parts) => parts.iter().find_map(|part| {
+                (part.get("type").and_then(Value::as_str) == Some("text"))
+                    .then(|| part.get("text").and_then(Value::as_str))
+                    .flatten()
+            }),
+        }
+    }
+
+    fn tokens(&self) -> usize {
+        match self {
+            UserContent::Text(text) => estimate(text),
+            UserContent::Parts(parts) => parts
+                .iter()
+                .map(|part| match part.get("type").and_then(Value::as_str) {
+                    Some("text") => part
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .map(estimate)
+                        .unwrap_or(0),
+                    // Image cost depends on the provider's tiling, not the base64
+                    // length; one image is billed like roughly a thousand text
+                    // tokens on the gateways this assistant uses.
+                    _ => 1_024,
+                })
+                .sum(),
+        }
+    }
+
+    fn truncate_text(&mut self, chars: usize, suffix: &str) {
+        if let UserContent::Text(text) = self {
+            *text = truncate(text, chars, suffix);
+        }
+    }
+}
 
 /// One OpenAI chat message. The Control Plane sends this shape and the provider
 /// expects it back verbatim, so the wire type is the domain type.
@@ -9,7 +58,7 @@ pub enum Msg {
         content: String,
     },
     User {
-        content: String,
+        content: UserContent,
     },
     Assistant {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -40,7 +89,7 @@ pub struct FunctionCall {
 impl Msg {
     pub fn user(content: impl Into<String>) -> Self {
         Msg::User {
-            content: content.into(),
+            content: UserContent::Text(content.into()),
         }
     }
 }
@@ -64,7 +113,8 @@ pub fn estimate(text: &str) -> usize {
 impl Msg {
     pub fn tokens(&self) -> usize {
         match self {
-            Msg::System { content } | Msg::User { content } => estimate(content),
+            Msg::System { content } => estimate(content),
+            Msg::User { content } => content.tokens() + 4,
             Msg::Assistant {
                 content,
                 tool_calls,
@@ -178,9 +228,11 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
     // A single oversized user turn is the one case where dropping cannot help.
     // Trim it rather than sending a request the provider will reject.
     if let Some(Msg::User { content }) = kept.last_mut() {
-        let cost = estimate(content);
-        if cost > budget {
-            *content = truncate(content, budget.saturating_mul(3), "\n…[truncated to fit the model context]");
+        if content.tokens() > budget {
+            content.truncate_text(
+                budget.saturating_mul(3),
+                "\n…[truncated to fit the model context]",
+            );
         }
     }
 
@@ -325,7 +377,7 @@ mod tests {
     fn trims_a_single_oversized_user_turn() {
         let compaction = compact(vec![Msg::user("z".repeat(10_000))], 1_000);
         let content = match &compaction.messages[0] {
-            Msg::User { content } => content,
+            Msg::User { content } => content.text().unwrap_or_default(),
             other => panic!("expected a user message, got {other:?}"),
         };
         assert!(content.chars().count() < 3_200);

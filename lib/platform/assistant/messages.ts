@@ -42,8 +42,12 @@ export const requestSchema = z.object({
 
 export type AssistantRequest = z.infer<typeof requestSchema>;
 
+export type WireUserContent =
+  | string
+  | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+
 export type WireMessage =
-  | { role: "user"; content: string }
+  | { role: "user"; content: WireUserContent }
   | {
       role: "assistant";
       content: string | null;
@@ -67,6 +71,30 @@ function textOf(parts: Part[]): string {
 
 function isToolPart(part: Part): boolean {
   return part.type.startsWith("tool-") && part.type !== "tool-approval-request";
+}
+
+/** Caps chosen so a turn with a few screenshots still fits MAX_BODY_CHARS. */
+const MAX_IMAGES = 3;
+const MAX_IMAGE_URL_CHARS = 240_000;
+
+type WireImage = { type: "image_url"; image_url: { url: string } };
+
+/**
+ * Only data URLs from the composer are accepted. An arbitrary URL here would
+ * make the server fetch a host chosen by the client, so the wire format stays
+ * limited to bytes the browser already read.
+ */
+function imageParts(parts: Part[]): WireImage[] {
+  const images: WireImage[] = [];
+  for (const part of parts) {
+    if (images.length >= MAX_IMAGES) break;
+    if (part.type !== "file") continue;
+    const url = typeof part.url === "string" ? part.url : "";
+    if (url.length > MAX_IMAGE_URL_CHARS) continue;
+    if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) continue;
+    images.push({ type: "image_url", image_url: { url } });
+  }
+  return images;
 }
 
 function toolResult(
@@ -121,7 +149,18 @@ export function toWireMessages(messages: AssistantUIMessage[]): WireMessage[] {
 
     if (message.role === "user") {
       const text = textOf(parts);
-      if (text) wire.push({ role: "user", content: truncate(text, MAX_MESSAGE_CHARS) });
+      const images = imageParts(parts);
+      if (images.length > 0) {
+        wire.push({
+          role: "user",
+          content: [
+            ...(text ? [{ type: "text" as const, text: truncate(text, MAX_MESSAGE_CHARS) }] : []),
+            ...images,
+          ],
+        });
+      } else if (text) {
+        wire.push({ role: "user", content: truncate(text, MAX_MESSAGE_CHARS) });
+      }
       continue;
     }
 
@@ -159,6 +198,10 @@ export function toWireMessages(messages: AssistantUIMessage[]): WireMessage[] {
   }
 
   return wire;
+}
+
+export function hasImageContent(messages: WireMessage[]): boolean {
+  return messages.some((message) => message.role === "user" && typeof message.content !== "string");
 }
 
 export function lastUserText(messages: AssistantUIMessage[]): string {

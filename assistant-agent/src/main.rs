@@ -70,6 +70,7 @@ async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
                 "contextWindow": entry.context_window,
                 "maxOutputTokens": entry.max_output,
                 "tools": entry.tools,
+                "vision": entry.vision,
                 "reasoning": entry.reasoning,
                 "canDisableThinking": entry.thinking_can_disable,
                 "thinkingLevels": entry.thinking_levels,

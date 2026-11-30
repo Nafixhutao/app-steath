@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { redact, redactEmails, redactValue } from "@/lib/platform/assistant/redact";
-import { toWireMessages } from "@/lib/platform/assistant/messages";
+import { toWireMessages, hasImageContent } from "@/lib/platform/assistant/messages";
 import { truncate } from "@/lib/platform/assistant/text";
 import type { AssistantUIMessage } from "@/lib/platform/assistant/types";
 
@@ -108,6 +108,39 @@ describe("toWireMessages", () => {
     expect(first.role).toBe("user");
     if (first.role !== "user") throw new Error("unreachable");
     expect(first.content.length).toBeLessThanOrEqual(8_000);
+  });
+
+  it("sends an image data URL as a multi-part user turn", () => {
+    const url = "data:image/png;base64,iVBORw0KGgo=";
+    const wire = toWireMessages([
+      uiMessage("user", [
+        { type: "file", mediaType: "image/png", filename: "bug.png", url },
+        { type: "text", text: "what is wrong here?" },
+      ]),
+    ]);
+
+    expect(wire).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "what is wrong here?" },
+          { type: "image_url", image_url: { url } },
+        ],
+      },
+    ]);
+    expect(hasImageContent(wire)).toBe(true);
+  });
+
+  it("does not let a remote URL or a non-image file reach the provider", () => {
+    const wire = toWireMessages([
+      uiMessage("user", [
+        { type: "file", mediaType: "image/png", url: "https://example.com/a.png" },
+        { type: "file", mediaType: "text/plain", url: "data:text/plain;base64,aGk=" },
+      ]),
+    ]);
+
+    expect(wire).toEqual([]);
+    expect(hasImageContent(wire)).toBe(false);
   });
 });
 

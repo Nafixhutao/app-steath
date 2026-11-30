@@ -6,6 +6,7 @@ import { assistantInstructions } from "@/lib/platform/assistant/instructions";
 import {
   MAX_BODY_CHARS,
   MAX_MESSAGES,
+  hasImageContent,
   requestSchema,
   toWireMessages,
 } from "@/lib/platform/assistant/messages";
@@ -115,6 +116,16 @@ export async function POST(request: Request) {
         503,
         "assistant_no_model",
         "No model is configured for the assistant. Set ADMIN_ASSISTANT_MODEL.",
+      );
+    }
+
+    // The transcript carries bytes, but only a vision model can read them. Say
+    // so before spending a request the provider will reject.
+    if (hasImageContent(wire) && models.find((entry) => entry.id === model)?.vision === false) {
+      throw new ApiError(
+        422,
+        "model_no_vision",
+        "The selected model cannot read images. Choose a model with the Vision badge.",
       );
     }
 

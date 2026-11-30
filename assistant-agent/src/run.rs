@@ -405,6 +405,7 @@ mod tests {
             context_window: 1_000_000,
             max_output: 384_000,
             tools: true,
+            vision: false,
             reasoning,
             thinking_can_disable: can_disable,
             thinking_levels: levels.iter().map(|level| level.to_string()).collect(),

@@ -20,6 +20,7 @@ pub struct ModelInfo {
     pub context_window: usize,
     pub max_output: usize,
     pub tools: bool,
+    pub vision: bool,
     pub reasoning: bool,
     pub thinking_can_disable: bool,
     pub thinking_levels: Vec<String>,
@@ -52,6 +53,10 @@ struct Capabilities {
     // reasoning on the model that does.
     #[serde(default = "default_true")]
     tools: bool,
+    /// Absent means the provider did not say; assume it cannot read images so a
+    /// photo is never sent to a text-only endpoint.
+    #[serde(default)]
+    vision: bool,
     #[serde(default = "default_true")]
     reasoning: bool,
     #[serde(default = "default_true")]
@@ -143,6 +148,7 @@ impl CatalogCache {
                 context_window: 128_000,
                 max_output: 8_192,
                 tools: true,
+                vision: false,
                 // Unknown capability: assume the gateway knows what to do with
                 // an explicit thinking policy rather than silently using the
                 // provider default.
@@ -203,6 +209,7 @@ fn to_model_info(entry: Entry) -> ModelInfo {
         context_window: entry.context_length.unwrap_or(128_000),
         max_output: entry.max_completion_tokens.unwrap_or(8_192),
         tools: capabilities.as_ref().map(|cap| cap.tools).unwrap_or(true),
+        vision: capabilities.as_ref().map(|cap| cap.vision).unwrap_or(false),
         reasoning: capabilities
             .as_ref()
             .map(|cap| cap.reasoning)

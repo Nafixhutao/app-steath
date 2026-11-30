@@ -9,7 +9,7 @@ import { IconButton } from "@/components/ui/action-button";
 import { AgentComposer } from "@/components/ui/agent-composer";
 import { Avatar } from "@/components/ui/agent-avatar";
 import { KeyCombo, type KeyHintLabels } from "@/components/ui/key-hint";
-import type { AgentComposerLabels } from "@/components/ui/agent-composer";
+import type { AgentComposerLabels, ComposerAttachment } from "@/components/ui/agent-composer";
 import { ChatThread, type ChatThreadLabels, type ThreadMessage } from "@/components/ui/chat-thread";
 import {
   ContextWindowMeter,
@@ -89,7 +89,7 @@ const defaultLabels: AIChatLabels = {
 export type AIChatProps = {
   data: AIChatData;
   status?: "idle" | "streaming";
-  onSend?: (text: string) => void;
+  onSend?: (text: string, attachments?: ComposerAttachment[]) => void;
   onStop?: () => void;
   onNewChat?: () => void;
   onSelectConversation?: (conversation: Conversation) => void;
@@ -167,9 +167,9 @@ export function AIChat({
     return () => observer.disconnect();
   }, []);
 
-  const send = (text: string) => {
-    if (!text.trim()) return;
-    onSend?.(text.trim());
+  const send = (text: string, attachments?: ComposerAttachment[]) => {
+    if (!text.trim() && !attachments?.length) return;
+    onSend?.(text.trim(), attachments);
     setDraft("");
   };
 
@@ -327,7 +327,7 @@ export function AIChat({
                   onValueChange={setDraft}
                   showModes={false}
                   status={status}
-                  onSubmit={(message) => send(message.text)}
+                  onSubmit={(message) => send(message.text, message.attachments)}
                   onStop={onStop}
                   placeholder={empty ? labels.placeholder : labels.replyPlaceholder}
                   labels={labels.composer}

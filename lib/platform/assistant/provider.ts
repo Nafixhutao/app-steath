@@ -57,6 +57,7 @@ export async function listModels(config: AssistantConfig): Promise<AssistantMode
     .filter((model) => typeof model.id === "string" && Number.isFinite(model.contextWindow))
     .map((model) => ({
       ...model,
+      vision: model.vision ?? false,
       reasoning: model.reasoning ?? false,
       canDisableThinking: model.canDisableThinking ?? false,
       thinkingLevels: Array.isArray(model.thinkingLevels) ? model.thinkingLevels : [],

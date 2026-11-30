@@ -9,6 +9,7 @@ import { DefaultChatTransport } from "ai";
 import { Brain, Sparkle } from "@phosphor-icons/react";
 import { AIChat, type AIChatData } from "@/components/ai-chat";
 import { Button } from "@/components/ui/action-button";
+import type { ComposerAttachment } from "@/components/ui/agent-composer";
 import type { ThreadMessage } from "@/components/ui/chat-thread";
 import type { Conversation } from "@/components/ui/conversation-list";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -106,6 +107,9 @@ const markdownClass =
 type Part = {
   type: string;
   text?: string;
+  url?: string;
+  mediaType?: string;
+  filename?: string;
   toolCallId?: string;
   state?: string;
   input?: unknown;
@@ -125,6 +129,13 @@ function textOf(message: AssistantUIMessage): string {
     .map((part) => part.text as string)
     .join("\n")
     .trim();
+}
+
+function imagesOf(message: AssistantUIMessage): Array<Part & { url: string }> {
+  return partsOf(message).filter(
+    (part): part is Part & { url: string } =>
+      part.type === "file" && typeof part.url === "string" && part.url.startsWith("data:image/"),
+  );
 }
 
 function reasoningOf(message: AssistantUIMessage): string {
@@ -344,6 +355,7 @@ function pickerModelsOf(models: AssistantStatus["models"], current: string): Pic
       const [head, ...rest] = entry.id.split("/");
       const capabilities: NonNullable<PickerModel["capabilities"]> = [];
       if (entry.tools) capabilities.push("tools");
+      if (entry.vision) capabilities.push("vision");
       if (entry.reasoning) capabilities.push("reasoning");
       return {
         id: entry.id,
@@ -432,7 +444,7 @@ type ChatScreenProps = {
   usage?: { input: number; output: number };
   pickerModels: PickerModel[];
   onModelChange: (model: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments?: ComposerAttachment[]) => void;
   onStop?: () => void;
   onNewChat: () => void;
   onSelectConversation: (conversation: Conversation) => void;
@@ -591,12 +603,24 @@ function ChatSession({
   }, [pending, sendMessage, onPendingConsumed]);
 
   const submit = useCallback(
-    (text: string) => {
+    (text: string, attachments?: ComposerAttachment[]) => {
       const value = text.trim();
-      if (!value || busy) return;
+      if ((!value && !attachments?.length) || busy) return;
       if (error) clearError();
       setRunStatus(null);
-      void sendMessage({ text: value });
+      void sendMessage({
+        text: value,
+        ...(attachments?.length
+          ? {
+              files: attachments.map((file) => ({
+                type: "file" as const,
+                mediaType: file.mediaType,
+                filename: file.name,
+                url: file.url,
+              })),
+            }
+          : {}),
+      });
     },
     [busy, error, clearError, sendMessage],
   );
@@ -617,11 +641,31 @@ function ChatSession({
     const rows: ThreadMessage[] = messages.map((message, index) => {
       const streaming = status === "streaming" && index === messages.length - 1;
       if (message.role === "user") {
+        const text = textOf(message);
+        const images = imagesOf(message);
         return {
           id: message.id,
           role: "user",
           at: stamp(message),
-          content: textOf(message),
+          content:
+            images.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  {images.map((image) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={image.url}
+                      src={image.url}
+                      alt={image.filename ?? "Attachment"}
+                      className="max-h-52 rounded-xl object-contain"
+                    />
+                  ))}
+                </div>
+                {text && <p className="whitespace-pre-wrap">{text}</p>}
+              </div>
+            ) : (
+              text
+            ),
         };
       }
       return {
