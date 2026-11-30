@@ -37,8 +37,12 @@ export type PickerModel = {
   provider: string;
   /** Output speed in tokens per second. */
   speed: number;
+  /** The provider does not report output speed, so the bar stays empty. */
+  speedKnown?: boolean;
   /** USD per 1M tokens. */
   price: { input: number; output: number };
+  /** The provider does not report token prices, so the bar stays empty. */
+  priceKnown?: boolean;
   /** Context window in tokens. */
   context: number;
   capabilities?: ModelCapability[];
@@ -731,19 +735,29 @@ function Bars({
           </span>
         ) : (
           <span key={k} className="flex w-[2.375rem] items-center gap-0.5 @max-[24rem]:w-8">
-            {Array.from({ length: SEGMENTS }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "h-1.5 flex-1 rounded-[2px] transition-colors duration-150",
-                  i < scale[k](model)
-                    ? on
-                      ? "bg-brand"
-                      : "bg-foreground/55"
-                    : "bg-foreground/[0.08]",
-                )}
-              />
-            ))}
+            {Array.from({ length: SEGMENTS }, (_, i) => {
+              const unknown =
+                k === "speed"
+                  ? model.speedKnown === false
+                  : k === "price"
+                    ? model.priceKnown === false
+                    : false;
+              return (
+                <span
+                  key={i}
+                  className={cn(
+                    "h-1.5 flex-1 rounded-[2px] transition-colors duration-150",
+                    unknown
+                      ? "bg-foreground/[0.12]"
+                      : i < scale[k](model)
+                        ? on
+                          ? "bg-brand"
+                          : "bg-foreground/55"
+                        : "bg-foreground/[0.08]",
+                  )}
+                />
+              );
+            })}
           </span>
         ),
       )}

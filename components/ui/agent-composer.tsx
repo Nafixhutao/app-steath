@@ -2,7 +2,7 @@
 // Free to use. If it helps you, you can support it: https://ko-fi.com/yurigokoryan
 "use client";
 
-import { At, FileText, Paperclip, Repeat, X } from "@phosphor-icons/react";
+import { FileText, Plus, Repeat, X } from "@phosphor-icons/react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/action-button";
@@ -284,7 +284,7 @@ export function AgentComposer({
   const total = context.reduce((n, c) => n + c.tokens, 0);
   const current = modes.find((m) => m.id === mode) ?? modes[2];
   const currentModel = models.find((m) => m.id === model);
-  const showTray = allowAttachments || context.length > 0;
+  const showTray = context.length > 0;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -317,7 +317,7 @@ export function AgentComposer({
             ))}
           </ul>
         )}
-        {(showModes || models.length > 0 || modelPicker) && (
+        {(showModes || models.length > 0) && (
           <div className="flex items-center gap-3 px-1 pt-0.5 pb-2">
             {showModes && (
               <Segmented
@@ -353,7 +353,6 @@ export function AgentComposer({
                 <Repeat weight="fill" className="size-3" aria-hidden="true" />
               </button>
             )}
-            {modelPicker && <div className="ms-auto flex shrink-0 items-center">{modelPicker}</div>}
           </div>
         )}
         <AnimatePresence initial={false}>
@@ -413,33 +412,6 @@ export function AgentComposer({
                   </motion.li>
                 ))}
               </AnimatePresence>
-              {allowAttachments && (
-                <li>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(event) => {
-                      const added = Array.from(event.target.files ?? []).map((f) => ({
-                        id: `${f.name}-${f.size}-${f.lastModified}`,
-                        name: f.name,
-                        tokens: Math.ceil(f.size / 4), // rough estimate: ~4 bytes per token
-                      }));
-                      setContext([...context, ...added]);
-                      event.target.value = "";
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-[color,background-color,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-foreground/[0.05] hover:text-foreground active:scale-[0.97]"
-                  >
-                    <Paperclip weight="fill" className="size-3.5" aria-hidden="true" />
-                    {context.length ? labels.add : labels.addContext}
-                  </button>
-                </li>
-              )}
               {total > 0 && (
                 <li className="ms-auto font-mono text-xs text-muted-foreground tabular-nums">
                   {labels.totalTokens(formatTokens(total))}
@@ -470,46 +442,66 @@ export function AgentComposer({
             aria-activedescendant={menuOpen ? `${id}-opt-${activeIndex}` : undefined}
             className="block max-h-[180px] min-h-16 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-6 outline-none placeholder:text-muted-foreground"
           />
-          <div className="flex items-center gap-2 ps-4 pe-2 pb-2">
-            <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs text-muted-foreground">
-              {streaming ? (
-                <>
-                  <Spinner size="sm" label={labels.agentWorking} className="text-brand" />
-                  {labels.working}
-                </>
-              ) : (
-                <>
-                  <At weight="fill" className="size-3 shrink-0" aria-hidden="true" />{" "}
-                  {labels.shortcuts}
-                </>
-              )}
-            </p>
-            {streaming && (
-              <Button
-                variant="quiet"
-                onClick={onStop}
-                className="px-3 text-negative hover:bg-negative/10 hover:text-negative"
-              >
-                {labels.stop}
-              </Button>
+          <div className="flex items-center gap-1.5 ps-2 pe-2 pb-2">
+            {allowAttachments && (
+              <>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    const added = Array.from(event.target.files ?? []).map((f) => ({
+                      id: `${f.name}-${f.size}-${f.lastModified}`,
+                      name: f.name,
+                      tokens: Math.ceil(f.size / 4), // rough estimate: ~4 bytes per token
+                    }));
+                    setContext([...context, ...added]);
+                    event.target.value = "";
+                  }}
+                />
+                <IconButton
+                  icon={Plus}
+                  label={labels.addContext}
+                  onClick={() => fileInput.current?.click()}
+                />
+              </>
             )}
-            <Button
-              variant={!streaming && (mode === "act" || !showModes) ? "primary" : "secondary"}
-              disabled={!canSend}
-              onClick={submit}
-              className={cn(
-                "gap-2",
-                !streaming &&
-                  mode !== "act" &&
-                  showModes &&
-                  "bg-foreground text-background hover:bg-foreground/90",
+            {modelPicker}
+            <div className="ms-auto flex items-center gap-2">
+              {streaming && (
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Spinner size="sm" label={labels.agentWorking} className="text-brand" />
+                  <span className="hidden @sm:inline">{labels.working}</span>
+                </span>
               )}
-            >
-              {streaming ? labels.queue : labels.send}
-              <Kbd aria-hidden="true" className="bg-current/15 text-current opacity-80">
-                ↵
-              </Kbd>
-            </Button>
+              {streaming && (
+                <Button
+                  variant="quiet"
+                  onClick={onStop}
+                  className="px-3 text-negative hover:bg-negative/10 hover:text-negative"
+                >
+                  {labels.stop}
+                </Button>
+              )}
+              <Button
+                variant={!streaming && (mode === "act" || !showModes) ? "primary" : "secondary"}
+                disabled={!canSend}
+                onClick={submit}
+                className={cn(
+                  "gap-2",
+                  !streaming &&
+                    mode !== "act" &&
+                    showModes &&
+                    "bg-foreground text-background hover:bg-foreground/90",
+                )}
+              >
+                {streaming ? labels.queue : labels.send}
+                <Kbd aria-hidden="true" className="bg-current/15 text-current opacity-80">
+                  ↵
+                </Kbd>
+              </Button>
+            </div>
           </div>
         </Panel>
         <p role="status" aria-live="polite" className="sr-only">

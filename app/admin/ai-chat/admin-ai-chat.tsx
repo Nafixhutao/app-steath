@@ -330,11 +330,11 @@ function modelLabel(model: string): string {
 }
 
 /**
- * The provider reports context and capabilities but no speed or price, so the
- * picker is rendered with those two columns hidden rather than showing false
- * numbers for every model. The gateway also lists hundreds of models from other
- * providers; the assistant is tuned to the configured provider, so the picker
- * only offers that provider's tool-capable models.
+ * The provider reports context and capabilities but no speed or price, so those
+ * two columns are rendered with empty bars and a note instead of fake numbers.
+ * The gateway also lists hundreds of models from other providers; the assistant
+ * is tuned to the configured provider, so the picker only offers that
+ * provider's tool-capable models.
  */
 function pickerModelsOf(models: AssistantStatus["models"], current: string): PickerModel[] {
   const provider = current.split("/")[0];
@@ -350,7 +350,9 @@ function pickerModelsOf(models: AssistantStatus["models"], current: string): Pic
         name: rest.length > 0 ? rest.join("/") : entry.id,
         provider: rest.length > 0 ? head : "Provider",
         speed: 0,
+        speedKnown: false,
         price: { input: 0, output: 0 },
+        priceKnown: false,
         context: entry.contextWindow,
         capabilities,
       };
@@ -460,9 +462,9 @@ function ChatScreen({
             value={model}
             onValueChange={onModelChange}
             side="top"
-            className="shrink-0 [&_.grid-cols-3]:grid-cols-1 [&_.grid-cols-3>*:nth-child(-n+2)]:hidden"
+            className="shrink-0"
             labels={{
-              summary: (m) => `${m.name} · ${m.context} context`,
+              summary: (m) => `${m.name} · ${m.context} context · speed and price not reported`,
               option: (m) =>
                 [
                   m.name,
