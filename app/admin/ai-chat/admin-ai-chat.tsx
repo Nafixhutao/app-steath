@@ -341,11 +341,10 @@ function modelLabel(model: string): string {
 }
 
 /**
- * The provider reports context and capabilities but no speed or price, so those
- * two columns are rendered with empty bars and a note instead of fake numbers.
- * The gateway also lists hundreds of models from other providers; the assistant
- * is tuned to the configured provider, so the picker only offers that
- * provider's tool-capable models.
+ * Context and capabilities come from the provider. Speed is measured from real
+ * runs and price comes from a table of vendor list prices, because the gateway
+ * reports neither. A model with no measurement keeps its column empty instead
+ * of showing a zero that would read as "free and instant".
  */
 function pickerModelsOf(models: AssistantStatus["models"], current: string): PickerModel[] {
   const provider = current.split("/")[0];
@@ -361,10 +360,10 @@ function pickerModelsOf(models: AssistantStatus["models"], current: string): Pic
         id: entry.id,
         name: rest.length > 0 ? rest.join("/") : entry.id,
         provider: rest.length > 0 ? head : "Provider",
-        speed: 0,
-        speedKnown: false,
-        price: { input: 0, output: 0 },
-        priceKnown: false,
+        speed: entry.outputSpeed ?? 0,
+        speedKnown: (entry.outputSpeed ?? 0) > 0,
+        price: entry.price ?? { input: 0, output: 0 },
+        priceKnown: Boolean(entry.price),
         context: entry.contextWindow,
         capabilities,
       };
@@ -494,11 +493,21 @@ function ChatScreen({
             side="top"
             className="min-w-0"
             labels={{
-              summary: (m) => `${m.name} · ${m.context} context · speed and price not reported`,
+              summary: (m) =>
+                [
+                  m.name,
+                  m.speedKnown ? `${m.speed} tok/s` : "speed measuring",
+                  m.priceKnown ? `${m.input} / ${m.output} per 1M` : "price —",
+                  `${m.context} ctx`,
+                ].join(" · "),
               option: (m) =>
                 [
                   m.name,
                   m.provider,
+                  m.speedKnown ? `${m.speed} tokens per second` : "speed not measured yet",
+                  ...(m.priceKnown
+                    ? [`$${m.input} input, $${m.output} output per million tokens`]
+                    : []),
                   `${m.context} context`,
                   ...m.capabilities,
                   ...(m.missing.length ? [`missing ${m.missing.join(", ")}`] : []),

@@ -237,3 +237,41 @@ export async function recordUsage(
     [adminUserId, Math.max(promptTokens, 0), Math.max(completionTokens, 0)],
   );
 }
+
+/**
+ * Adds one finished run to the per-model speed average. Only tokens the provider
+ * actually billed count, and the window is the time it spent streaming them, so
+ * a slow tool call or a cold queue does not make the model look slow.
+ */
+export async function recordModelSpeed(
+  model: string,
+  tokens: number,
+  decodeMs: number,
+): Promise<void> {
+  if (tokens <= 0 || decodeMs <= 0) return;
+  await pool.query(
+    `INSERT INTO "admin_assistant_model_speed" ("model", "tokens", "decodeMs", "samples")
+     VALUES ($1, $2, $3, 1)
+     ON CONFLICT ("model") DO UPDATE
+     SET "tokens" = "admin_assistant_model_speed"."tokens" + EXCLUDED."tokens",
+         "decodeMs" = "admin_assistant_model_speed"."decodeMs" + EXCLUDED."decodeMs",
+         "samples" = "admin_assistant_model_speed"."samples" + 1,
+         "updatedAt" = now()`,
+    [model, Math.max(tokens, 0), Math.max(decodeMs, 0)],
+  );
+}
+
+/** Measured tokens per second, keyed by the model id the picker uses. */
+export async function modelSpeeds(): Promise<Record<string, number>> {
+  const result = await pool.query<{ model: string; tokens: string; decode_ms: string }>(
+    `SELECT "model", "tokens"::text AS "tokens", "decodeMs"::text AS "decode_ms"
+     FROM "admin_assistant_model_speed"
+     WHERE "decodeMs" > 0`,
+  );
+  const speeds: Record<string, number> = {};
+  for (const row of result.rows) {
+    const ms = Number(row.decode_ms);
+    if (ms > 0) speeds[row.model] = Math.round((Number(row.tokens) / ms) * 1000);
+  }
+  return speeds;
+}

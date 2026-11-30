@@ -1,7 +1,8 @@
 import { apiData, withAdmin } from "@/lib/platform/api";
 import { assistantConfig } from "@/lib/platform/assistant/config";
+import { priceOf } from "@/lib/platform/assistant/pricing";
 import { listModels } from "@/lib/platform/assistant/provider";
-import { getUsage } from "@/lib/platform/assistant/store";
+import { getUsage, modelSpeeds } from "@/lib/platform/assistant/store";
 import { toolNames } from "@/lib/platform/assistant/tools";
 
 /**
@@ -26,17 +27,29 @@ export async function GET(request: Request) {
       });
     }
 
-    const [models, usage] = await Promise.all([
+    const [models, usage, speeds] = await Promise.all([
       // A cold or restarted agent must not blank the page: the budget and the
       // tool list are still useful, and the composer explains the retry.
       listModels(config).catch(() => []),
       getUsage(actor.userId),
+      // Measurement is best-effort: a missing table must not hide the models.
+      modelSpeeds().catch(() => ({})),
     ]);
+
+    const priced = models.map((model) => {
+      const price = priceOf(model.id);
+      const outputSpeed = speeds[model.id];
+      return {
+        ...model,
+        ...(outputSpeed ? { outputSpeed } : {}),
+        ...(price ? { price } : {}),
+      };
+    });
 
     return apiData({
       enabled: true,
-      models,
-      defaultModel: config.model || models[0]?.id || null,
+      models: priced,
+      defaultModel: config.model || priced[0]?.id || null,
       usage,
       tools: toolNames(),
     });

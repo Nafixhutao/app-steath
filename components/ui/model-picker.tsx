@@ -101,8 +101,10 @@ export type ModelPickerLabels = {
   summary: (m: {
     name: string;
     speed: number;
+    speedKnown: boolean;
     input: string;
     output: string;
+    priceKnown: boolean;
     context: string;
   }) => string;
   pick: string;
@@ -113,8 +115,10 @@ export type ModelPickerLabels = {
     provider: string;
     reason?: string;
     speed: number;
+    speedKnown: boolean;
     input: number;
     output: number;
+    priceKnown: boolean;
     context: string;
     capabilities: string[];
     missing: string[];
@@ -137,7 +141,9 @@ const defaultLabels: ModelPickerLabels = {
   thisChat: "This chat",
   usage: (input, output) => `${input} in · ${output} out`,
   summary: (m) =>
-    `${m.name} · ${m.speed} tok/s · ${m.input} / ${m.output} per 1M · ${m.context} ctx`,
+    `${m.name} · ${m.speedKnown ? `${m.speed} tok/s` : "speed not measured"} · ${
+      m.priceKnown ? `${m.input} / ${m.output} per 1M` : "price not published"
+    } · ${m.context} ctx`,
   pick: "Pick a model to compare.",
   wouldCost: (next, current) => `This chat would cost ${next} instead of ${current}.`,
   option: (m) =>
@@ -145,8 +151,10 @@ const defaultLabels: ModelPickerLabels = {
       m.name,
       m.provider,
       m.reason ? `recommended: ${m.reason}` : "",
-      `${m.speed} tokens per second`,
-      `$${m.input} input, $${m.output} output per million tokens`,
+      m.speedKnown ? `${m.speed} tokens per second` : "speed not measured",
+      m.priceKnown
+        ? `$${m.input} input, $${m.output} output per million tokens`
+        : "price not published",
       `${m.context} context`,
       m.capabilities.join(", "),
       m.missing.length ? `missing ${m.missing.join(", ")}` : "",
@@ -194,6 +202,7 @@ const blended = (m: PickerModel) => (3 * m.price.input + m.price.output) / 4;
 
 /** 1–5 filled segments; log scale for prices and context windows. */
 function segments(value: number, min: number, max: number, log: boolean) {
+  if (!Number.isFinite(value) || value <= 0) return 1;
   if (max <= min) return SEGMENTS;
   const f = log
     ? (Math.log(value) - Math.log(min)) / (Math.log(max) - Math.log(min))
@@ -279,8 +288,10 @@ export function ModelPicker({
   const active = options.length ? options[activeIndex] : undefined;
 
   // Scales for the bars, across every model so filtering doesn't rescale them.
-  const speeds = models.map((m) => m.speed);
-  const prices = models.map(blended);
+  // Only measured speeds and published prices set the scale; an unknown column
+  // keeps its dimmed bars instead of dragging the minimum to zero.
+  const speeds = models.filter((m) => m.speedKnown !== false && m.speed > 0).map((m) => m.speed);
+  const prices = models.filter((m) => m.priceKnown !== false && blended(m) > 0).map(blended);
   const contexts = models.map((m) => m.context);
   const scale = {
     speed: (m: PickerModel) => segments(m.speed, Math.min(...speeds), Math.max(...speeds), false),
@@ -289,8 +300,10 @@ export function ModelPicker({
       segments(m.context, Math.min(...contexts), Math.max(...contexts), true),
   };
 
-  const cost = (m: PickerModel | undefined) =>
-    m && usage ? (usage.input * m.price.input + usage.output * m.price.output) / 1_000_000 : 0;
+  const cost = (m: PickerModel | undefined): number | null =>
+    m && usage && m.priceKnown !== false
+      ? (usage.input * m.price.input + usage.output * m.price.output) / 1_000_000
+      : null;
   const missing = (m: PickerModel) =>
     requires.filter((r) => !(m.capabilities ?? []).includes(r.capability));
 
@@ -374,7 +387,8 @@ export function ModelPicker({
 
   const current = cost(selected);
   const next = active ? cost(active.model) : current;
-  const delta = current > 0 ? (next - current) / current : 0;
+  const priced = current !== null && next !== null;
+  const delta = priced && current > 0 ? (next - current) / current : 0;
   const same = !active || active.model.id === selected?.id;
   const gaps = active ? missing(active.model) : [];
 
@@ -607,7 +621,7 @@ export function ModelPicker({
                       </p>
                       <p className="flex shrink-0 items-center gap-1.5 text-sm font-medium tabular-nums">
                         <span className={cn(!same && "text-muted-foreground")}>
-                          {formatCost(current)}
+                          {current === null ? "—" : formatCost(current)}
                         </span>
                         <span
                           aria-hidden="true"
@@ -620,32 +634,38 @@ export function ModelPicker({
                             weight="bold"
                             className="size-3 text-muted-foreground rtl:-scale-x-100"
                           />
-                          <RollingNumber
-                            value={next}
-                            format={formatCost}
-                            className={cn(
-                              "transition-colors duration-150",
-                              delta < -0.005
-                                ? "text-positive"
-                                : delta > 0.005
-                                  ? "text-warning"
-                                  : "text-foreground",
-                            )}
-                          />
-                          <span
-                            dir="ltr"
-                            className={cn(
-                              "rounded-full px-1.5 py-px text-[0.6875rem] transition-colors duration-150",
-                              delta < -0.005
-                                ? "bg-positive/15 text-positive"
-                                : delta > 0.005
-                                  ? "bg-warning/15 text-warning"
-                                  : "bg-foreground/[0.07] text-muted-foreground",
-                            )}
-                          >
-                            {delta > 0 ? "+" : delta < 0 ? "−" : "±"}
-                            {Math.abs(Math.round(delta * 100))}%
-                          </span>
+                          {next === null ? (
+                            <span>—</span>
+                          ) : (
+                            <RollingNumber
+                              value={next}
+                              format={formatCost}
+                              className={cn(
+                                "transition-colors duration-150",
+                                delta < -0.005
+                                  ? "text-positive"
+                                  : delta > 0.005
+                                    ? "text-warning"
+                                    : "text-foreground",
+                              )}
+                            />
+                          )}
+                          {priced && (
+                            <span
+                              dir="ltr"
+                              className={cn(
+                                "rounded-full px-1.5 py-px text-[0.6875rem] transition-colors duration-150",
+                                delta < -0.005
+                                  ? "bg-positive/15 text-positive"
+                                  : delta > 0.005
+                                    ? "bg-warning/15 text-warning"
+                                    : "bg-foreground/[0.07] text-muted-foreground",
+                              )}
+                            >
+                              {delta > 0 ? "+" : delta < 0 ? "−" : "±"}
+                              {Math.abs(Math.round(delta * 100))}%
+                            </span>
+                          )}
                         </span>
                       </p>
                     </div>
@@ -668,8 +688,10 @@ export function ModelPicker({
                             {labels.summary({
                               name: active.model.name,
                               speed: active.model.speed,
+                              speedKnown: active.model.speedKnown !== false,
                               input: money(active.model.price.input),
                               output: money(active.model.price.output),
+                              priceKnown: active.model.priceKnown !== false,
                               context: compact(active.model.context),
                             })}
                           </span>
@@ -678,7 +700,7 @@ export function ModelPicker({
                         labels.pick
                       )}
                       <span className="sr-only">
-                        {active && !same
+                        {active && !same && next !== null && current !== null
                           ? ` ${labels.wouldCost(formatCost(next), formatCost(current))}`
                           : ""}
                       </span>
@@ -799,8 +821,10 @@ function Row({
     provider: model.provider,
     reason,
     speed: model.speed,
+    speedKnown: model.speedKnown !== false,
     input: model.price.input,
     output: model.price.output,
+    priceKnown: model.priceKnown !== false,
     context: compact(model.context),
     capabilities: caps.map((c) => labels.capabilities[c]),
     missing: missing.map((c) => labels.capabilities[c]),

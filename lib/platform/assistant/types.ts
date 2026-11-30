@@ -15,6 +15,10 @@ export type AssistantModel = {
   reasoning: boolean;
   canDisableThinking: boolean;
   thinkingLevels: string[];
+  /** Measured output speed in tokens per second, once a run has been observed. */
+  outputSpeed?: number;
+  /** Vendor list price in USD per 1M tokens, when a public price is known. */
+  price?: { input: number; output: number };
 };
 
 /** Real token accounting for the last step of an answer. */
@@ -123,5 +127,13 @@ export type AgentEvent =
       cached: number;
     }
   | { type: "compacted"; dropped: number; shrunk: number }
-  | { type: "done"; reason: string; prompt: number; completion: number; steps: number }
+  | {
+      type: "done";
+      reason: string;
+      prompt: number;
+      completion: number;
+      steps: number;
+      /** Milliseconds the provider spent streaming tokens, not counting queueing. */
+      decode_ms: number;
+    }
   | { type: "error"; code: string; message: string };

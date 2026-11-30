@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { redact, redactEmails, redactValue } from "@/lib/platform/assistant/redact";
 import { toWireMessages, hasImageContent } from "@/lib/platform/assistant/messages";
+import { priceOf } from "@/lib/platform/assistant/pricing";
 import { truncate } from "@/lib/platform/assistant/text";
 import type { AssistantUIMessage } from "@/lib/platform/assistant/types";
 
@@ -150,5 +151,15 @@ describe("truncate", () => {
     const out = truncate(text, 10);
     expect(Array.from(out)).toHaveLength(10);
     expect(out.endsWith("…")).toBe(true);
+  });
+});
+
+describe("pricing", () => {
+  it("finds a vendor price behind the gateway's provider prefix", () => {
+    expect(priceOf("Laudddddd/glm-5.3-flash")).toEqual({ input: 0.15, output: 0.5 });
+  });
+
+  it("leaves a model with no published price unknown instead of free", () => {
+    expect(priceOf("Laudddddd/Atria-Dawn")).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import {
 import { listModels, streamRun } from "@/lib/platform/assistant/provider";
 import {
   assertWithinBudget,
+  recordModelSpeed,
   recordUsage,
   requireConversation,
   saveMessages,
@@ -138,6 +139,7 @@ export async function POST(request: Request) {
     let dropped = 0;
     let reason = "stop";
     let usage = { prompt: 0, completion: 0 };
+    let decodeMs = 0;
     const thinking = parsed.data.thinking ?? "none";
 
     const stream = createUIMessageStream<AssistantUIMessage>({
@@ -294,6 +296,7 @@ export async function POST(request: Request) {
               case "done": {
                 reason = event.reason;
                 usage = { prompt: event.prompt, completion: event.completion };
+                decodeMs = event.decode_ms;
                 break;
               }
               case "error": {
@@ -353,6 +356,12 @@ export async function POST(request: Request) {
           await recordUsage(actor.userId, totals.prompt, totals.completion);
         } catch (error) {
           console.error("assistant could not record usage", error);
+        }
+
+        try {
+          await recordModelSpeed(model, totals.completion, decodeMs);
+        } catch (error) {
+          console.error("assistant could not record model speed", error);
         }
 
         console.info(
