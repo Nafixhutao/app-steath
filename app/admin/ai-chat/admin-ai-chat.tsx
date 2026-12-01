@@ -25,6 +25,7 @@ import {
   listAssistantConversations,
   type AssistantStatus,
 } from "@/lib/admin/assistant-client";
+import { modelVendor, pickerModelsOf } from "@/lib/admin/model-picker";
 import type {
   AssistantContext,
   AssistantConversation,
@@ -340,36 +341,6 @@ function modelLabel(model: string): string {
   return tail && tail.length > 0 ? tail : model;
 }
 
-/**
- * Context and capabilities come from the provider. Speed is measured from real
- * runs and price comes from a table of vendor list prices, because the gateway
- * reports neither. A model with no measurement keeps its column empty instead
- * of showing a zero that would read as "free and instant".
- */
-function pickerModelsOf(models: AssistantStatus["models"], current: string): PickerModel[] {
-  const provider = current.split("/")[0];
-  return models
-    .filter((entry) => entry.tools && entry.id.split("/")[0] === provider)
-    .map((entry) => {
-      const [head, ...rest] = entry.id.split("/");
-      const capabilities: NonNullable<PickerModel["capabilities"]> = [];
-      if (entry.tools) capabilities.push("tools");
-      if (entry.vision) capabilities.push("vision");
-      if (entry.reasoning) capabilities.push("reasoning");
-      return {
-        id: entry.id,
-        name: rest.length > 0 ? rest.join("/") : entry.id,
-        provider: rest.length > 0 ? head : "Provider",
-        speed: entry.outputSpeed ?? 0,
-        speedKnown: (entry.outputSpeed ?? 0) > 0,
-        price: entry.price ?? { input: 0, output: 0 },
-        priceKnown: Boolean(entry.price),
-        context: entry.contextWindow,
-        capabilities,
-      };
-    });
-}
-
 function contextOf(
   messages: AssistantUIMessage[],
   modelWindow: number,
@@ -485,9 +456,11 @@ function ChatScreen({
       modelPicker={
         pickerModels.length > 0 ? (
           <ModelPicker
+            key={modelVendor(model)}
             models={pickerModels}
             value={model}
             usage={usage}
+            initialQuery={modelVendor(model)}
             onValueChange={onModelChange}
             side="top"
             className="min-w-0"
@@ -772,10 +745,7 @@ export function AdminAiChat({ userName }: { userName: string }) {
       : (status?.defaultModel ?? status?.models[0]?.id ?? "assistant");
   const modelWindow = status?.models.find((entry) => entry.id === model)?.contextWindow ?? 200_000;
   const toolCount = status?.tools.length ?? 0;
-  const pickerModels = useMemo(
-    () => (status ? pickerModelsOf(status.models, model) : []),
-    [status, model],
-  );
+  const pickerModels = useMemo(() => (status ? pickerModelsOf(status.models) : []), [status]);
 
   const fetchInitial = useCallback(async () => {
     const [nextStatus, list] = await Promise.all([

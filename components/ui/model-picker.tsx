@@ -71,6 +71,8 @@ export type ModelPickerProps = {
   usage?: { input: number; output: number };
   /** What this chat needs. Models without it are flagged. */
   requires?: ModelRequirement[];
+  /** What the search starts with, so a narrow catalog is explained on open. */
+  initialQuery?: string;
   /** Where the panel opens. A composer at the bottom of a chat opens upward. */
   side?: "top" | "bottom";
   formatCost?: (usd: number) => string;
@@ -231,6 +233,7 @@ export function ModelPicker({
   recommended,
   usage,
   requires = [],
+  initialQuery = "",
   side = "top",
   formatCost = defaultCost,
   labels: labelOverrides,
@@ -250,7 +253,7 @@ export function ModelPicker({
     onHighlightChange,
     null,
   );
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [keyboard, setKeyboard] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -309,7 +312,7 @@ export function ModelPicker({
 
   const setOpenTo = (next: boolean, byUser: boolean) => {
     userOpened.current = byUser && next;
-    if (!next) setQuery("");
+    if (!next) setQuery(initialQuery);
     setOpen(next);
     if (next && highlighted === null) setHighlighted(value || null);
   };
@@ -858,10 +861,11 @@ function Row({
         />
       )}
       <span className="relative flex min-w-0 flex-col">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="flex min-w-0 items-center gap-x-1.5">
           <span
+            title={model.name}
             className={cn(
-              "truncate text-[0.8125rem]",
+              "min-w-0 truncate text-[0.8125rem]",
               active || selected ? "text-foreground" : "text-foreground/85",
               selected && "font-medium",
             )}
