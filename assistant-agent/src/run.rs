@@ -315,6 +315,15 @@ async fn run(
             let input: Value = serde_json::from_str(&call.function.arguments)
                 .unwrap_or_else(|_| Value::Object(Default::default()));
 
+            // Announce the call before deciding whether it is allowed. The UI
+            // rejects a result whose call was never announced, and a model that
+            // asked for a tool we do not have still made that call.
+            let _ = tx.send(Event::ToolCall {
+                id: call.id.clone(),
+                name: call.function.name.clone(),
+                input: input.clone(),
+            });
+
             if !request
                 .tools
                 .as_array()
@@ -345,12 +354,6 @@ async fn run(
                 });
                 continue;
             }
-
-            let _ = tx.send(Event::ToolCall {
-                id: call.id.clone(),
-                name: call.function.name.clone(),
-                input: input.clone(),
-            });
 
             let started = Instant::now();
             let outcome = tools::call(

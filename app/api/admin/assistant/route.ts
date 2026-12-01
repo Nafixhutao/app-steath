@@ -164,6 +164,7 @@ export async function POST(request: Request) {
 
         let phase: AssistantRunStatus["phase"] = "thinking";
         let currentTool: string | undefined;
+        const announcedCalls = new Set<string>();
         const writeStatus = () => {
           writer.write({
             type: "data-status",
@@ -244,6 +245,7 @@ export async function POST(request: Request) {
                 break;
               }
               case "tool_call": {
+                announcedCalls.add(event.id);
                 closeReasoning();
                 closeText();
                 phase = "tool";
@@ -258,6 +260,14 @@ export async function POST(request: Request) {
                 break;
               }
               case "tool_result": {
+                if (!announcedCalls.has(event.id)) {
+                  // An orphaned result would make the UI stream abort and take
+                  // the whole answer with it. Drop it and keep the text.
+                  console.error(
+                    `assistant run ${runId} dropped a result for unannounced tool call ${event.id}`,
+                  );
+                  break;
+                }
                 phase = "composing";
                 currentTool = undefined;
                 writeStatus();

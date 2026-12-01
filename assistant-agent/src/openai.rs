@@ -333,17 +333,9 @@ async fn read_stream(
                 for call in choice.delta.tool_calls {
                     emitted = true;
                     let entry = calls.entry(call.index).or_default();
-                    if let Some(id) = call.id {
-                        if !id.is_empty() {
-                            entry.0 = id;
-                        }
-                    }
+                    set_identity(&mut entry.0, call.id);
                     if let Some(function) = call.function {
-                        if let Some(name) = function.name {
-                            if !name.is_empty() {
-                                entry.1.push_str(&name);
-                            }
-                        }
+                        set_identity(&mut entry.1, function.name);
                         if let Some(arguments) = function.arguments {
                             entry.2.push_str(&arguments);
                         }
@@ -397,6 +389,16 @@ fn finish(mut turn: Turn, calls: BTreeMap<u64, (String, String, String)>) -> Tur
     turn
 }
 
+/// Identifiers are repeated in full by some gateways, so the last value wins.
+/// Appending would turn one call into `list_deploymentslist_deployments`.
+fn set_identity(slot: &mut String, value: Option<String>) {
+    if let Some(value) = value {
+        if !value.is_empty() {
+            *slot = value;
+        }
+    }
+}
+
 fn trim(text: &str, limit: usize) -> String {
     let mut out: String = text.chars().take(limit).collect();
     if text.chars().count() > limit {
@@ -442,6 +444,20 @@ mod tests {
             HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
         );
         assert_eq!(retry_after_seconds(&headers), None);
+    }
+
+    #[test]
+    fn repeated_tool_identity_fragments_do_not_double_the_name() {
+        // 9router repeats the full name on a later fragment. Appending it would
+        // turn `list_deployments` into an unknown tool and orphan the result.
+        let mut name = String::new();
+        set_identity(&mut name, Some("list_deployments".to_string()));
+        set_identity(&mut name, Some("list_deployments".to_string()));
+        assert_eq!(name, "list_deployments");
+
+        let mut ignored = "call_1".to_string();
+        set_identity(&mut ignored, Some(String::new()));
+        assert_eq!(ignored, "call_1");
     }
 
     #[test]
