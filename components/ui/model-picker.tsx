@@ -863,7 +863,7 @@ function Row({
       <span className="relative flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-x-1.5">
           <span
-            title={model.name}
+            title={model.id}
             className={cn(
               "min-w-0 truncate text-[0.8125rem]",
               active || selected ? "text-foreground" : "text-foreground/85",
