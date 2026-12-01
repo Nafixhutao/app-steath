@@ -2,6 +2,7 @@ import { apiData, withAdmin } from "@/lib/platform/api";
 import { assistantConfig } from "@/lib/platform/assistant/config";
 import { priceOf } from "@/lib/platform/assistant/pricing";
 import { listModels } from "@/lib/platform/assistant/provider";
+import { activeAssistantProvider } from "@/lib/platform/assistant/providers";
 import { getUsage, modelSpeeds } from "@/lib/platform/assistant/store";
 import { toolNames } from "@/lib/platform/assistant/tools";
 
@@ -27,13 +28,14 @@ export async function GET(request: Request) {
       });
     }
 
-    const [models, usage, speeds] = await Promise.all([
+    const [models, usage, speeds, provider] = await Promise.all([
       // A cold or restarted agent must not blank the page: the budget and the
       // tool list are still useful, and the composer explains the retry.
       listModels(config).catch(() => []),
       getUsage(actor.userId),
       // Measurement is best-effort: a missing table must not hide the models.
       modelSpeeds().catch((): Record<string, number> => ({})),
+      activeAssistantProvider().catch(() => null),
     ]);
 
     const priced = models.map((model) => {
@@ -46,10 +48,18 @@ export async function GET(request: Request) {
       };
     });
 
+    // The admin-selected default wins, but only while that model is actually
+    // offered; a provider swap must not leave a stale id as the default.
+    const preferred = provider?.defaultModel || config.model;
+    const defaultModel =
+      preferred && priced.some((model) => model.id === preferred)
+        ? preferred
+        : (priced[0]?.id ?? null);
+
     return apiData({
       enabled: true,
       models: priced,
-      defaultModel: config.model || priced[0]?.id || null,
+      defaultModel,
       usage,
       tools: toolNames(),
     });

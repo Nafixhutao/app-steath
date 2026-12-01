@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/platform/api-error";
 import type { AssistantConfig } from "./config";
+import { activeAssistantProvider } from "./providers";
 import type { AgentEvent, AssistantModel } from "./types";
 
 /**
@@ -56,10 +57,12 @@ async function agentFetch(
   return response;
 }
 
-export async function listModels(config: AssistantConfig): Promise<AssistantModel[]> {
-  const response = await agentFetch(config, "/models", { method: "GET" });
-  const payload = (await response.json()) as { models?: AssistantModel[] };
+export type ProviderCredentials = {
+  baseUrl: string;
+  apiKey: string;
+};
 
+function toAssistantModels(payload: { models?: AssistantModel[] }): AssistantModel[] {
   return (payload.models ?? [])
     .filter((model) => typeof model.id === "string" && Number.isFinite(model.contextWindow))
     .map((model) => ({
@@ -71,6 +74,40 @@ export async function listModels(config: AssistantConfig): Promise<AssistantMode
     }));
 }
 
+/**
+ * The provider configured in the Admin Console. The agent makes the upstream
+ * request, so the credential is sent over the same authenticated internal link
+ * as the transcript and is never stored by the agent.
+ */
+export async function listProviderModels(
+  config: AssistantConfig,
+  provider: ProviderCredentials,
+): Promise<AssistantModel[]> {
+  const response = await agentFetch(config, "/models", {
+    method: "POST",
+    body: JSON.stringify({ provider }),
+  });
+  return toAssistantModels((await response.json()) as { models?: AssistantModel[] });
+}
+
+export async function listModels(config: AssistantConfig): Promise<AssistantModel[]> {
+  let provider: Awaited<ReturnType<typeof activeAssistantProvider>> = null;
+  try {
+    provider = await activeAssistantProvider();
+  } catch (error) {
+    // A broken sealed key must not blank the whole settings page; the provider
+    // panel reports the configuration error instead.
+    console.error("assistant provider could not be resolved", error);
+  }
+
+  if (provider?.source === "database") {
+    return listProviderModels(config, provider);
+  }
+
+  const response = await agentFetch(config, "/models", { method: "GET" });
+  return toAssistantModels((await response.json()) as { models?: AssistantModel[] });
+}
+
 export type RunInput = {
   runId: string;
   adminUserId: string;
@@ -80,6 +117,8 @@ export type RunInput = {
   tools: unknown[];
   /** "none" disables provider thinking; low/medium/high opt into it. */
   thinking?: string;
+  /** Per-run provider from the Admin Console. Omitted means the agent env. */
+  provider?: ProviderCredentials;
   signal?: AbortSignal;
 };
 
@@ -104,6 +143,7 @@ export async function* streamRun(
       thinking: input.thinking,
       maxSteps: config.maxSteps,
       maxOutputTokens: config.maxOutputTokens,
+      ...(input.provider ? { provider: input.provider } : {}),
     }),
     signal: input.signal ?? AbortSignal.timeout(config.requestTimeoutMs),
   });

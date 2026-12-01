@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Bell, Check, Gauge, KeyRound, Mail, Settings2 } from "lucide-react";
+import { Bell, Bot, Check, Gauge, KeyRound, Mail, Settings2 } from "lucide-react";
 import {
   AdminHeader,
   AdminPageBody,
@@ -11,6 +11,7 @@ import {
 import { SignInProvidersPanel } from "@/features/admin/settings/sign-in-providers-panel";
 import { Switch } from "@/components/motion/switch";
 import { EmailProvidersContent } from "./email-providers-panel";
+import { AiProvidersPanel } from "./ai-providers-panel";
 
 /**
  * Cloudflare-style Settings surface. It composes the Forge panels from
@@ -23,7 +24,7 @@ const fieldClass =
   "h-10 w-full rounded-md border border-[var(--projects-border)] bg-[var(--projects-control)] px-3 text-[13px] leading-4 text-[var(--projects-text)] outline-none transition-colors focus:border-[var(--projects-accent)]";
 const labelClass = "mb-1.5 block text-[12px] font-medium text-[var(--projects-muted)]";
 
-type TabId = "general" | "telemetry" | "alerting" | "providers" | "email";
+type TabId = "general" | "telemetry" | "alerting" | "providers" | "email" | "ai";
 
 const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
   { id: "general", label: "General", icon: <Settings2 size={14} /> },
@@ -31,6 +32,7 @@ const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
   { id: "alerting", label: "Alerting", icon: <Bell size={14} /> },
   { id: "providers", label: "Sign-in providers", icon: <KeyRound size={14} /> },
   { id: "email", label: "Email providers", icon: <Mail size={14} /> },
+  { id: "ai", label: "AI providers", icon: <Bot size={14} /> },
 ];
 
 function ToggleRow({
@@ -80,7 +82,7 @@ export function CloudflareSettingsPage() {
     <AdminPageBody>
       <AdminHeader
         title="Settings"
-        subtitle="Instance preferences, telemetry, sign-in, and transactional email. Email provider changes apply immediately."
+        subtitle="Instance preferences, telemetry, sign-in, email, and AI providers. Provider changes apply immediately."
       >
         {tab === "general" || tab === "telemetry" || tab === "alerting" ? (
           <button
@@ -226,6 +228,8 @@ export function CloudflareSettingsPage() {
         {tab === "providers" && <SignInProvidersPanel />}
 
         {tab === "email" && <EmailProvidersContent />}
+
+        {tab === "ai" && <AiProvidersPanel />}
       </div>
     </AdminPageBody>
   );

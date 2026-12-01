@@ -11,6 +11,7 @@ import {
   toWireMessages,
 } from "@/lib/platform/assistant/messages";
 import { listModels, streamRun } from "@/lib/platform/assistant/provider";
+import { activeAssistantProvider } from "@/lib/platform/assistant/providers";
 import {
   assertWithinBudget,
   recordModelSpeed,
@@ -108,17 +109,26 @@ export async function POST(request: Request) {
       throw new ApiError(422, "invalid_body", "The conversation has no user message.");
     }
 
+    const provider = await activeAssistantProvider().catch(() => null);
     const models = await listModels(config).catch(() => []);
     const requested = parsed.data.model ?? "";
     const available = models.some((entry) => entry.id === requested);
-    const model = pickModel(models, available ? requested : config.model);
+    const model = pickModel(models, available ? requested : provider?.defaultModel || config.model);
     if (!model) {
       throw new ApiError(
         503,
         "assistant_no_model",
-        "No model is configured for the assistant. Set ADMIN_ASSISTANT_MODEL.",
+        "No model is configured for the assistant. Set a default model in Admin → Settings → AI providers.",
       );
     }
+
+    // The database provider is passed per run so the agent can use a provider
+    // the admin added without a redeploy. The environment fallback stays on the
+    // agent, so its key is not retransmitted on every turn.
+    const providerInput =
+      provider?.source === "database"
+        ? { baseUrl: provider.baseUrl, apiKey: provider.apiKey }
+        : undefined;
 
     // The transcript carries bytes, but only a vision model can read them. Say
     // so before spending a request the provider will reject.
@@ -209,6 +219,7 @@ export async function POST(request: Request) {
             messages: wire,
             tools,
             thinking,
+            provider: providerInput,
             signal: request.signal,
           })) {
             switch (event.type) {
