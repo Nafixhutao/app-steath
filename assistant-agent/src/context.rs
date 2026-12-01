@@ -263,6 +263,102 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
     }
 }
 
+/// Where to cut a conversation so the newest part fits in `keep_budget`.
+///
+/// The kept suffix must never start with a `tool` message, because an orphaned
+/// tool result makes the provider reject the request, and it must contain the
+/// newest user turn: summarising the question the admin just asked would make
+/// the answer unrelated to the prompt.
+pub fn split_for_summary(messages: &[Msg], keep_budget: usize) -> usize {
+    let mut used = 0usize;
+    let mut split = messages.len();
+    for (index, message) in messages.iter().enumerate().rev() {
+        let cost = message.tokens();
+        if used + cost > keep_budget && split < messages.len() {
+            break;
+        }
+        used += cost;
+        split = index;
+    }
+
+    while split < messages.len() && matches!(messages[split], Msg::Tool { .. }) {
+        split += 1;
+    }
+
+    if let Some(last_user) = messages
+        .iter()
+        .rposition(|message| matches!(message, Msg::User { .. }))
+    {
+        split = split.min(last_user);
+    }
+
+    // A prefix without at least one user or assistant turn is not worth a
+    // summarisation call; the caller falls back to plain trimming.
+    if split == 0 {
+        return 0;
+    }
+    if !messages[..split]
+        .iter()
+        .any(|message| matches!(message, Msg::User { .. } | Msg::Assistant { .. }))
+    {
+        return 0;
+    }
+    split
+}
+
+/// Renders the part of the conversation that is about to be replaced by a
+/// summary. Role labels and tool identities stay so the summariser can tell
+/// evidence from questions.
+pub fn transcript(messages: &[Msg], max_chars: usize) -> String {
+    let marker = "\n…[transcript truncated before summarising]";
+    let marker_len = marker.chars().count();
+    let mut out = String::new();
+    let mut cut = false;
+    for message in messages {
+        let rendered = match message {
+            Msg::System { content } => format!("[system]\n{content}\n"),
+            Msg::User { content } => format!(
+                "[user]\n{}\n",
+                content.text().unwrap_or("[image attachment]")
+            ),
+            Msg::Assistant {
+                content,
+                tool_calls,
+            } => {
+                let mut block = String::from("[assistant]\n");
+                if let Some(text) = content.as_deref().filter(|text| !text.trim().is_empty()) {
+                    block.push_str(text);
+                    block.push('\n');
+                }
+                for call in tool_calls {
+                    block.push_str(&format!(
+                        "[tool call {} {}]\n",
+                        call.function.name, call.function.arguments
+                    ));
+                }
+                block
+            }
+            Msg::Tool {
+                tool_call_id,
+                content,
+            } => format!("[tool result {tool_call_id}]\n{content}\n"),
+        };
+        // Reserve room for the marker so the cap still reads as a warning
+        // rather than a silent cut.
+        if !out.is_empty()
+            && out.chars().count() + rendered.chars().count() + marker_len > max_chars
+        {
+            cut = true;
+            break;
+        }
+        out.push_str(&rendered);
+    }
+    if cut {
+        out.push_str(marker);
+    }
+    truncate(&out, max_chars, marker)
+}
+
 pub fn truncate(text: &str, max_chars: usize, marker: &str) -> String {
     if text.chars().count() <= max_chars {
         return text.to_string();
@@ -388,5 +484,46 @@ mod tests {
     fn input_budget_never_collapses_below_the_floor() {
         assert_eq!(input_budget(1_000, 500, 500, 500), 2_048);
         assert_eq!(input_budget(1_000_000, 4_096, 2_048, 5_000), 988_856);
+    }
+
+    #[test]
+    fn summary_split_keeps_the_newest_user_turn_and_no_orphaned_tool_result() {
+        let messages = long_conversation();
+        let split = split_for_summary(&messages, 400);
+
+        assert!(split > 0 && split < messages.len());
+        assert!(
+            !matches!(messages[split], Msg::Tool { .. }),
+            "the kept suffix must not begin with a tool result"
+        );
+        let last_user = messages
+            .iter()
+            .rposition(|message| matches!(message, Msg::User { .. }))
+            .expect("conversation has a user turn");
+        assert!(split <= last_user, "the newest user turn must stay");
+    }
+
+    #[test]
+    fn summary_split_declines_a_conversation_it_cannot_peel() {
+        // One oversized user turn: there is no older material to summarise, so
+        // the caller must fall back to trimming instead of paying for a call.
+        assert_eq!(
+            split_for_summary(&vec![Msg::user("z".repeat(10_000))], 100),
+            0
+        );
+        assert_eq!(split_for_summary(&vec![], 100), 0);
+    }
+
+    #[test]
+    fn transcript_labels_roles_and_tool_evidence() {
+        let rendered = transcript(&long_conversation(), 10_000);
+
+        assert!(rendered.starts_with("[user]\nfirst"));
+        assert!(rendered.contains("[tool call list_deployments"));
+        assert!(rendered.contains("[tool result a]"));
+
+        let capped = transcript(&long_conversation(), 120);
+        assert!(capped.chars().count() <= 160);
+        assert!(capped.contains("transcript truncated before summarising"));
     }
 }

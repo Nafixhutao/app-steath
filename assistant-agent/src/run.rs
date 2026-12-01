@@ -134,6 +134,19 @@ pub async fn execute(
     }
 }
 
+/// Handoff prompt for the compaction call. It asks for the facts a later step
+/// cannot re-derive cheaply, and explicitly forbids inventing data, because a
+/// summary that hallucinates IDs is worse than a trimmed transcript.
+const COMPACT_PROMPT: &str = "You are performing a CONTEXT CHECKPOINT COMPACTION. \
+Write a handoff summary for another assistant that will continue this conversation \
+with a Platform Admin. Include: the questions asked and the answers already \
+established; concrete evidence from tool results that answers depend on (names, \
+ids, statuses, counts, timestamps); decisions and constraints; and what is still \
+open. Keep it factual and compact. Never invent values that are not in the \
+transcript; if the transcript is cut off, say which part is missing.";
+
+const SUMMARY_MAX_OUTPUT: usize = 1_200;
+
 /// Turns the requested policy into the value the provider should receive.
 /// `None` means "omit the field" so a non-reasoning model is not sent a
 /// parameter it may reject.
@@ -181,6 +194,99 @@ fn resolve_thinking(requested: &str, info: &ModelInfo) -> Option<String> {
     Some(value)
 }
 
+/// Keeps the conversation inside the model window without silently deleting the
+/// evidence it holds. When the transcript is too large, the older turns are
+/// replaced by a model-written checkpoint summary; plain trimming is only the
+/// fallback for when that summarisation call fails.
+async fn compact_for_window(
+    messages: Vec<Msg>,
+    budget: usize,
+    client: &reqwest::Client,
+    config: &Config,
+    provider: &Provider,
+    model: &str,
+) -> (Vec<Msg>, usize, usize) {
+    if messages.iter().map(Msg::tokens).sum::<usize>() <= budget {
+        return (messages, 0, 0);
+    }
+
+    // Leave roughly 40% of the budget for the summary itself and the newest
+    // turns, which are the part the next request must not lose.
+    let split = context::split_for_summary(&messages, budget.saturating_mul(6) / 10);
+    if split > 0 {
+        let transcript = context::transcript(
+            &messages[..split],
+            budget.saturating_mul(3).clamp(4_000, 24_000),
+        );
+        if let Some(summary) = summarise(client, config, provider, model, &transcript).await {
+            let mut kept: Vec<Msg> = Vec::with_capacity(messages.len() - split + 1);
+            kept.push(Msg::System {
+                content: format!(
+                    "The {} oldest message(s) of this conversation were compacted into the \
+                     checkpoint below to fit the model window. Treat it as evidence gathered \
+                     earlier; if the answer depends on data newer than the checkpoint, re-run \
+                     the tool.\n\n{summary}",
+                    split
+                ),
+            });
+            kept.extend_from_slice(&messages[split..]);
+
+            // The summary has its own size; enforce the window again so the
+            // request itself can never be rejected for length.
+            let squeezed = context::compact(kept, budget);
+            let dropped = split + squeezed.dropped;
+            eprintln!(
+                "assistant compact summarised={split} dropped={} shrunk={}",
+                squeezed.dropped, squeezed.shrunk
+            );
+            return (squeezed.messages, dropped, squeezed.shrunk);
+        }
+    }
+
+    let compaction = context::compact(messages, budget);
+    (compaction.messages, compaction.dropped, compaction.shrunk)
+}
+
+async fn summarise(
+    client: &reqwest::Client,
+    config: &Config,
+    provider: &Provider,
+    model: &str,
+    transcript: &str,
+) -> Option<String> {
+    let tools = serde_json::json!([]);
+    let result = openai::stream_chat(
+        client,
+        config,
+        provider,
+        model,
+        COMPACT_PROMPT,
+        &tools,
+        &[Msg::user(transcript)],
+        SUMMARY_MAX_OUTPUT,
+        // A summary does not need reasoning tokens; the provider default is
+        // cheaper than requesting a level the gateway may reject.
+        None,
+        |_| {},
+        |_| {},
+    )
+    .await;
+
+    match result {
+        Ok(turn) => {
+            let summary = turn.content.trim();
+            (!summary.is_empty()).then(|| summary.to_string())
+        }
+        Err(error) => {
+            eprintln!(
+                "assistant compact summary failed: {} {}",
+                error.code, error.message
+            );
+            None
+        }
+    }
+}
+
 async fn run(
     config: &Config,
     client: &reqwest::Client,
@@ -224,6 +330,15 @@ async fn run(
 
     loop {
         if steps >= max_steps {
+            // Codex ends a turn semantically, but a chat that just stops looks
+            // like a failure. Say plainly that the budget, not the question,
+            // ended the answer so the admin knows to narrow it.
+            let _ = tx.send(Event::Text {
+                delta: format!(
+                    "\n\nI stopped after this run reached its {max_steps}-step limit, so the \
+                     answer may be incomplete. Ask a narrower question to finish it."
+                ),
+            });
             let _ = tx.send(Event::Done {
                 reason: "max_steps".to_string(),
                 prompt: total_prompt,
@@ -239,15 +354,12 @@ async fn run(
             input_budget(info.context_window, max_output, config.reserve_tokens, budget_overhead)
                 .saturating_sub(fixed)
                 .max(1_024);
-        let compaction = context::compact(messages, budget);
-        if compaction.dropped > 0 || compaction.shrunk > 0 {
-            let _ = tx.send(Event::Compacted {
-                dropped: compaction.dropped,
-                shrunk: compaction.shrunk,
-            });
+        let (next, dropped, shrunk) =
+            compact_for_window(messages, budget, client, config, &provider, &model).await;
+        if dropped > 0 || shrunk > 0 {
+            let _ = tx.send(Event::Compacted { dropped, shrunk });
         }
-        messages = compaction.messages;
-        let dropped = compaction.dropped;
+        messages = next;
 
         let sent_estimate = fixed + messages.iter().map(Msg::tokens).sum::<usize>();
         let _ = tx.send(Event::Step { step: steps });

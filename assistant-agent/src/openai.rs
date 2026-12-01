@@ -167,13 +167,35 @@ fn rejects_reasoning_effort(status: u16, detail: &str) -> bool {
     status == 400 && detail.contains("reasoning_effort")
 }
 
-fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+/// A 429 or 403 whose body names billing or quota is not a burst limit:
+/// retrying it three times only delays the message the admin needs to read.
+/// Rate limits ("too many requests", "rate limit reached") stay retryable.
+fn quota_exhausted(status: u16, detail: &str) -> bool {
+    if status != 429 && status != 403 {
+        return false;
+    }
+    let detail = detail.to_ascii_lowercase();
+    [
+        "insufficient_user_quota",
+        "insufficient_quota",
+        "quota exhausted",
+        "billing",
+        "credit",
+        "payment required",
+    ]
+    .iter()
+    .any(|needle| detail.contains(needle))
+}
+
+/// The raw `Retry-After` value, including waits too long to hold a request
+/// open. The caller decides whether to wait or to surface the delay.
+fn retry_after_raw(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     headers
         .get("retry-after")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<u64>().ok())
-        .filter(|seconds| *seconds <= MAX_RETRY_AFTER_SECONDS)
 }
+
 
 /// Honours a short `Retry-After`, otherwise full-jitter exponential backoff so
 /// several runs do not retry in lockstep. A long `Retry-After` (a daily quota,
@@ -243,7 +265,7 @@ pub async fn stream_chat(
 
         if !response.status().is_success() {
             let status = response.status();
-            let retry_after = retry_after_seconds(response.headers());
+            let raw_retry_after = retry_after_raw(response.headers());
             let detail = response.text().await.unwrap_or_default();
             // Some OpenAI-compatible servers reject `stream_options` outright.
             // Retrying once without it is cheaper than making it a deployment
@@ -258,8 +280,36 @@ pub async fn stream_chat(
                 thinking = None;
                 continue;
             }
+            // Quota and billing failures are terminal: no amount of backoff
+            // fixes them, and the admin needs the real cause, not a timeout.
+            if quota_exhausted(status.as_u16(), &detail) {
+                return Err(AgentError::new(
+                    "provider_quota",
+                    format!(
+                        "The provider rejected this run for quota or billing reasons: {}. \
+                         Top up that provider account or switch provider/model in AI Chat settings.",
+                        trim(&detail, 240)
+                    ),
+                ));
+            }
+            // A long `Retry-After` means the provider is closed for business,
+            // not briefly busy. Waiting would hold the run open past any useful
+            // point, so report the delay instead.
+            if let Some(seconds) =
+                raw_retry_after.filter(|seconds| *seconds > MAX_RETRY_AFTER_SECONDS)
+            {
+                return Err(AgentError::new(
+                    "provider_busy",
+                    format!(
+                        "The provider asked us to wait {seconds}s before trying again, which is \
+                         longer than this run can wait. Try again later or switch models."
+                    ),
+                ));
+            }
+            let waitable_retry_after =
+                raw_retry_after.filter(|seconds| *seconds <= MAX_RETRY_AFTER_SECONDS);
             if retryable_status(status.as_u16()) && attempt < MAX_ATTEMPTS {
-                tokio::time::sleep(retry_delay(attempt, retry_after)).await;
+                tokio::time::sleep(retry_delay(attempt, waitable_retry_after)).await;
                 continue;
             }
             return Err(AgentError::new(
@@ -445,19 +495,36 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_retry_after_too_long_to_wait_for() {
+    fn reads_a_retry_after_even_when_it_is_too_long_to_wait_for() {
         let mut headers = HeaderMap::new();
         headers.insert("retry-after", HeaderValue::from_static("2"));
-        assert_eq!(retry_after_seconds(&headers), Some(2));
+        assert_eq!(retry_after_raw(&headers), Some(2));
 
         headers.insert("retry-after", HeaderValue::from_static("120"));
-        assert_eq!(retry_after_seconds(&headers), None);
+        assert_eq!(retry_after_raw(&headers), Some(120));
+        assert!(retry_after_raw(&headers).unwrap() > MAX_RETRY_AFTER_SECONDS);
 
         headers.insert(
             "retry-after",
             HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
         );
-        assert_eq!(retry_after_seconds(&headers), None);
+        assert_eq!(retry_after_raw(&headers), None);
+    }
+
+    #[test]
+    fn treats_quota_rejections_as_terminal_but_rate_limits_as_retryable() {
+        assert!(quota_exhausted(
+            429,
+            r#"{"error":{"code":"insufficient_user_quota"}}"#
+        ));
+        assert!(quota_exhausted(
+            429,
+            "You exceeded your current quota, please check your billing details"
+        ));
+        assert!(quota_exhausted(403, "payment required"));
+        assert!(!quota_exhausted(429, "rate limit reached, please retry"));
+        assert!(!quota_exhausted(500, "billing"));
+        assert!(!quota_exhausted(400, "insufficient_quota"));
     }
 
     #[test]
