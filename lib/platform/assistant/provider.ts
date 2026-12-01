@@ -67,6 +67,8 @@ function toAssistantModels(payload: { models?: AssistantModel[] }): AssistantMod
     .filter((model) => typeof model.id === "string" && Number.isFinite(model.contextWindow))
     .map((model) => ({
       ...model,
+      // An older agent does not report this field; assume the model can chat.
+      chat: model.chat ?? true,
       vision: (model.vision ?? false) && !NO_VISION_MODELS.has(model.id),
       reasoning: model.reasoning ?? false,
       canDisableThinking: model.canDisableThinking ?? false,

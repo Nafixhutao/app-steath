@@ -20,6 +20,10 @@ pub struct ModelInfo {
     pub context_window: usize,
     pub max_output: usize,
     pub tools: bool,
+    /// The provider serves this model over a chat completion endpoint. Half of
+    /// a gateway catalog is video, image or embedding models that cannot answer
+    /// a prompt, so the picker must not offer them.
+    pub chat: bool,
     pub vision: bool,
     pub reasoning: bool,
     pub thinking_can_disable: bool,
@@ -43,6 +47,11 @@ struct Entry {
     capabilities: Option<Capabilities>,
     #[serde(default)]
     thinking_levels: Vec<String>,
+    /// Gateways publish this as a comma-separated string, e.g. "Text,Image".
+    #[serde(default)]
+    tags: Option<String>,
+    #[serde(default)]
+    supported_endpoint_types: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +74,38 @@ struct Capabilities {
 
 fn default_true() -> bool {
     true
+}
+
+/// Endpoint families that accept a chat completion request. A model that only
+/// lists `image-generation`, `video-generation`, `embeddings` or `audio-chat`
+/// cannot be the target of this chat UI.
+const CHAT_ENDPOINTS: [&str; 6] = [
+    "openai",
+    "openai-response",
+    "gemini",
+    "anthropic",
+    "anthropic-compatible",
+    "system-one",
+];
+
+/// Decide whether a catalog entry can answer a chat turn. When the gateway
+/// publishes neither field, keep the model: a missing list is not evidence that
+/// the model is unusable.
+fn can_chat(entry: &Entry) -> bool {
+    if !entry.supported_endpoint_types.is_empty() {
+        return entry
+            .supported_endpoint_types
+            .iter()
+            .any(|kind| CHAT_ENDPOINTS.contains(&kind.as_str()));
+    }
+
+    match entry.tags.as_deref() {
+        Some(tags) => {
+            let tags = tags.to_ascii_lowercase();
+            tags.split(',').map(str::trim).any(|tag| tag == "text" || tag == "audio")
+        }
+        None => true,
+    }
 }
 
 pub struct CatalogCache {
@@ -144,6 +185,7 @@ impl CatalogCache {
                 context_window: 128_000,
                 max_output: 8_192,
                 tools: true,
+                chat: true,
                 vision: false,
                 // Unknown capability: assume the gateway knows what to do with
                 // an explicit thinking policy rather than silently using the
@@ -199,12 +241,14 @@ async fn fetch(
 }
 
 fn to_model_info(entry: Entry) -> ModelInfo {
+    let chat = can_chat(&entry);
     let capabilities = entry.capabilities;
     ModelInfo {
         id: entry.id,
         context_window: entry.context_length.unwrap_or(128_000),
         max_output: entry.max_completion_tokens.unwrap_or(8_192),
         tools: capabilities.as_ref().map(|cap| cap.tools).unwrap_or(true),
+        chat,
         vision: capabilities.as_ref().map(|cap| cap.vision).unwrap_or(false),
         reasoning: capabilities
             .as_ref()
@@ -255,9 +299,33 @@ mod tests {
         let info = parse(r#"{"data":[{"id": "m"}]}"#);
 
         assert!(info.tools);
+        assert!(info.chat);
         assert!(info.reasoning);
         assert!(info.thinking_can_disable);
         assert!(info.thinking_levels.is_empty());
+    }
+
+    #[test]
+    fn reads_the_endpoint_types_that_decide_whether_a_model_can_chat() {
+        let chat = parse(
+            r#"{"data":[{"id": "vendor/chat", "supported_endpoint_types": ["openai", "openai-response"]}]}"#,
+        );
+        let image = parse(
+            r#"{"data":[{"id": "vendor/image", "supported_endpoint_types": ["image-generation"]}]}"#,
+        );
+        let video = parse(
+            r#"{"data":[{"id": "vendor/video", "supported_endpoint_types": ["video-generation", "video-fetch"], "tags": "Video"}]}"#,
+        );
+
+        assert!(chat.chat);
+        assert!(!image.chat);
+        assert!(!video.chat);
+    }
+
+    #[test]
+    fn falls_back_to_tags_when_endpoint_types_are_absent() {
+        assert!(parse(r#"{"data":[{"id": "m", "tags": "Text,Image"}]}"#).chat);
+        assert!(!parse(r#"{"data":[{"id": "m", "tags": "Embedding"}]}"#).chat);
     }
 }
 

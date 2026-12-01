@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelVendor, pickerModelsOf } from "@/lib/admin/model-picker";
+import { initialChatModel, pickerModelsOf } from "@/lib/admin/model-picker";
 import type { AssistantModel } from "@/lib/platform/assistant/types";
 
 function model(id: string, overrides: Partial<AssistantModel> = {}): AssistantModel {
@@ -55,8 +55,38 @@ describe("chat model picker", () => {
     expect(entry.capabilities).toEqual(["tools", "reasoning"]);
   });
 
-  it("prefills the search only when the model id has a vendor segment", () => {
-    expect(modelVendor("deepseek/deepseek-v4.1-flash-1017")).toBe("deepseek");
-    expect(modelVendor("gpt-4o-mini")).toBe("");
+  it("hides models the provider cannot serve over a chat endpoint", () => {
+    const picker = pickerModelsOf([
+      model("deepseek/deepseek-v4.1-flash-1017", { chat: true }),
+      model("vendor/sora-2", { chat: false }),
+      model("openai/text-embedding-3-small", { tools: false, chat: false }),
+      // An older agent omits the field; the model must stay reachable.
+      model("google/gemini-3.8-flash"),
+    ]);
+
+    expect(picker.map((entry) => entry.id)).toEqual([
+      "deepseek/deepseek-v4.1-flash-1017",
+      "google/gemini-3.8-flash",
+    ]);
+  });
+});
+
+describe("starting model for a stored chat", () => {
+  const offered = ["deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017-free"];
+  const free = "deepseek/deepseek-v4.1-flash-1017-free";
+
+  it("keeps the last model after a successful turn", () => {
+    expect(initialChatModel("deepseek/deepseek-v4.1-flash-1017", free, offered, false)).toBe(
+      "deepseek/deepseek-v4.1-flash-1017",
+    );
+  });
+
+  it("uses the provider default when retrying after a failed turn", () => {
+    expect(initialChatModel("deepseek/deepseek-v4.1-flash-1017", free, offered, true)).toBe(free);
+  });
+
+  it("falls back when the stored model is no longer offered", () => {
+    expect(initialChatModel("gone/model", free, offered, false)).toBe(free);
+    expect(initialChatModel("gone/model", null, offered, false)).toBe("gone/model");
   });
 });

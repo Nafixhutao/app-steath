@@ -431,6 +431,7 @@ mod tests {
             context_window: 1_000_000,
             max_output: 384_000,
             tools: true,
+            chat: true,
             vision: false,
             reasoning,
             thinking_can_disable: can_disable,

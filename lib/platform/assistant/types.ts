@@ -10,6 +10,8 @@ export type AssistantModel = {
   contextWindow: number;
   maxOutputTokens: number;
   tools: boolean;
+  /** The provider serves this model over a chat completion endpoint. */
+  chat?: boolean;
   /** The provider accepts image input for this model. */
   vision: boolean;
   reasoning: boolean;

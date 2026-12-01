@@ -77,6 +77,7 @@ fn catalog_payload(entries: &[ModelInfo]) -> Value {
                 "contextWindow": entry.context_window,
                 "maxOutputTokens": entry.max_output,
                 "tools": entry.tools,
+                "chat": entry.chat,
                 "vision": entry.vision,
                 "reasoning": entry.reasoning,
                 "canDisableThinking": entry.thinking_can_disable,

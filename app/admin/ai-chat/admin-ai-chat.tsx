@@ -25,7 +25,7 @@ import {
   listAssistantConversations,
   type AssistantStatus,
 } from "@/lib/admin/assistant-client";
-import { modelVendor, pickerModelsOf } from "@/lib/admin/model-picker";
+import { initialChatModel, pickerModelsOf } from "@/lib/admin/model-picker";
 import type {
   AssistantContext,
   AssistantConversation,
@@ -456,11 +456,9 @@ function ChatScreen({
       modelPicker={
         pickerModels.length > 0 ? (
           <ModelPicker
-            key={modelVendor(model)}
             models={pickerModels}
             value={model}
             usage={usage}
-            initialQuery={modelVendor(model)}
             onValueChange={onModelChange}
             side="top"
             className="min-w-0"
@@ -503,6 +501,7 @@ function ChatSession({
   conversation,
   initialMessages,
   model,
+  defaultModel,
   modelWindow,
   toolCount,
   userName,
@@ -518,6 +517,7 @@ function ChatSession({
   conversation: AssistantConversation;
   initialMessages: AssistantUIMessage[];
   model: string;
+  defaultModel: string | null;
   modelWindow: number;
   toolCount: number;
   userName: string;
@@ -531,8 +531,19 @@ function ChatSession({
   onSelectConversation: (conversation: Conversation) => void;
 }) {
   // Switching the model only changes the next run; the stored transcript keeps
-  // the model each turn was answered with.
-  const [currentModel, setCurrentModel] = useState(model);
+  // the model each turn was answered with. After a failed turn, start from the
+  // provider default instead of retrying the same dead id.
+  const lastTurn = initialMessages[initialMessages.length - 1];
+  const lastTurnFailed =
+    lastTurn?.role === "assistant" && lastTurn.metadata?.finishReason === "error";
+  const [currentModel, setCurrentModel] = useState(() =>
+    initialChatModel(
+      model,
+      defaultModel,
+      pickerModels.map((entry) => entry.id),
+      lastTurnFailed,
+    ),
+  );
   const changeModel = useCallback(
     (next: string) => {
       setCurrentModel(next);
@@ -893,6 +904,7 @@ export function AdminAiChat({ userName }: { userName: string }) {
         conversation={session.conversation}
         initialMessages={session.messages}
         model={session.conversation.model ?? model}
+        defaultModel={status?.defaultModel ?? null}
         modelWindow={modelWindow}
         toolCount={toolCount}
         userName={userName}

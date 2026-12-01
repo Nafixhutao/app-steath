@@ -71,8 +71,6 @@ export type ModelPickerProps = {
   usage?: { input: number; output: number };
   /** What this chat needs. Models without it are flagged. */
   requires?: ModelRequirement[];
-  /** What the search starts with, so a narrow catalog is explained on open. */
-  initialQuery?: string;
   /** Where the panel opens. A composer at the bottom of a chat opens upward. */
   side?: "top" | "bottom";
   formatCost?: (usd: number) => string;
@@ -233,7 +231,6 @@ export function ModelPicker({
   recommended,
   usage,
   requires = [],
-  initialQuery = "",
   side = "top",
   formatCost = defaultCost,
   labels: labelOverrides,
@@ -253,7 +250,7 @@ export function ModelPicker({
     onHighlightChange,
     null,
   );
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState("");
   const [keyboard, setKeyboard] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -312,7 +309,7 @@ export function ModelPicker({
 
   const setOpenTo = (next: boolean, byUser: boolean) => {
     userOpened.current = byUser && next;
-    if (!next) setQuery(initialQuery);
+    if (!next) setQuery("");
     setOpen(next);
     if (next && highlighted === null) setHighlighted(value || null);
   };
