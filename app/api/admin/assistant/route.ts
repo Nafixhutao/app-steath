@@ -139,6 +139,10 @@ export async function POST(request: Request) {
     let dropped = 0;
     let reason = "stop";
     let usage = { prompt: 0, completion: 0 };
+    // Each `context` event reports one step's real usage. Keeping the sum means
+    // a run that dies mid-loop still charges what it already spent; `done`
+    // stays authoritative because it covers every step.
+    let stepUsage = { prompt: 0, completion: 0 };
     let decodeMs = 0;
     const thinking = parsed.data.thinking ?? "none";
 
@@ -284,6 +288,10 @@ export async function POST(request: Request) {
                   reasoning: event.reasoning,
                   cached: event.cached,
                 };
+                stepUsage = {
+                  prompt: stepUsage.prompt + event.prompt,
+                  completion: stepUsage.completion + event.completion,
+                };
                 // Compaction runs before each step, so a later step reports 0.
                 // The meter should keep the largest trim the run needed.
                 dropped = Math.max(dropped, event.dropped);
@@ -350,7 +358,7 @@ export async function POST(request: Request) {
         const totals =
           usage.prompt + usage.completion > 0
             ? usage
-            : { prompt: context?.prompt ?? 0, completion: context?.completion ?? 0 };
+            : { prompt: stepUsage.prompt, completion: stepUsage.completion };
 
         try {
           await recordUsage(actor.userId, totals.prompt, totals.completion);
