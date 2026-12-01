@@ -118,8 +118,11 @@ services:
 
   # The AI Chat engine (`/admin/ai-chat`). Kept apart from the Control Plane
   # because it is Rust and because it is the only process holding a model
-  # provider credential. It reads nothing itself: tool calls go back to the
-  # Control Plane over the signed `/api/internal/assistant/tool` endpoint.
+  # provider credential. It owns the transcript, the usage counters, and the
+  # provider rows; the Control Plane verifies the admin session and delegates
+  # to its signed `/internal` endpoint. Read-only tools run here against the
+  # same database, with the signed `/api/internal/assistant/tool` route kept as
+  # a fallback.
   ai-chat:
     image: stealth-ai-chat:${STEALTH_TAG:-local}
     build:
@@ -141,6 +144,9 @@ services:
       # Read-only platform data for tools that run inside the Rust process.
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
+      # The sealed provider keys are opened here, in the process that uses
+      # them, so the agent needs the same key the Control Plane writes with.
+      ENV_ENCRYPTION_KEY: ${ENV_ENCRYPTION_KEY}
       ASSISTANT_MAX_STEPS: ${ADMIN_ASSISTANT_MAX_STEPS:-8}
       ASSISTANT_MAX_OUTPUT_TOKENS: ${ADMIN_ASSISTANT_MAX_OUTPUT_TOKENS:-4096}
       RUST_LOG: ${ADMIN_ASSISTANT_LOG:-info}

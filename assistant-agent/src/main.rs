@@ -1,9 +1,11 @@
 mod catalog;
 mod config;
 mod context;
+mod crypto;
 mod local_tools;
 mod openai;
 mod run;
+mod storage;
 mod tools;
 
 use std::sync::Arc;
@@ -15,7 +17,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use hmac::{Hmac, Mac};
 use serde::Deserialize;
+use sha2::Sha256;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 
@@ -179,6 +183,108 @@ async fn runs(
         .expect("static response headers are valid")
 }
 
+type HmacSha256 = Hmac<Sha256>;
+
+/// The Control Plane signs the JSON body and a timestamp, exactly like the tool
+/// gateway it calls in the other direction. Only the two containers hold the
+/// secret, so a request that reaches this port from anywhere else is rejected
+/// before it can name an admin or touch a transcript.
+fn internal_signature_ok(state: &AppState, headers: &HeaderMap, body: &[u8]) -> bool {
+    let timestamp = headers
+        .get("x-assistant-timestamp")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let signature = headers
+        .get("x-assistant-signature")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+
+    let Ok(seconds) = timestamp.parse::<i64>() else {
+        return false;
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or(0);
+    if (now - seconds).abs() > 90 {
+        return false;
+    }
+
+    let Ok(mut mac) = HmacSha256::new_from_slice(state.config.internal_secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(timestamp.as_bytes());
+    mac.update(b".");
+    mac.update(body);
+    let expected = hex::encode(mac.finalize().into_bytes());
+    expected.len() == signature.len()
+        && expected
+            .as_bytes()
+            .iter()
+            .zip(signature.as_bytes())
+            .fold(0u8, |acc, (left, right)| acc | (left ^ right))
+            == 0
+}
+
+/// Storage operations the Control Plane delegates here: transcripts, usage, and
+/// provider rows including the sealed key. It is the same trust boundary as the
+/// tool gateway, just in the other direction.
+async fn internal(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let unauthorized = || {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "error": {
+                    "code": "invalid_signature",
+                    "message": "The assistant request signature is invalid.",
+                }
+            })),
+        )
+            .into_response()
+    };
+    if !internal_signature_ok(&state, &headers, &body) {
+        return unauthorized();
+    }
+
+    let Some(db) = state.db.as_deref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "error": {
+                    "code": "assistant_storage_unavailable",
+                    "message": "The assistant has no database connection.",
+                }
+            })),
+        )
+            .into_response();
+    };
+
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(payload) => payload,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": { "code": "invalid_body", "message": "Invalid assistant request body." }
+                })),
+            )
+                .into_response()
+        }
+    };
+
+    let op = payload.get("op").and_then(Value::as_str).unwrap_or("");
+    // Conversation rows are scoped per admin and validate `adminUserId`
+    // themselves; provider rows are global, so their ops must work without one.
+    match storage::handle(db, op, &payload).await {
+        Ok(data) => Json(json!({ "data": data })).into_response(),
+        Err(error) => (
+            StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+            Json(json!({ "error": { "code": error.code, "message": error.message } })),
+        )
+            .into_response(),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let config = Arc::new(Config::from_env());
@@ -225,6 +331,7 @@ async fn main() {
         .route("/health", get(health))
         .route("/models", get(models).post(models_with_provider))
         .route("/runs", post(runs))
+        .route("/internal", post(internal))
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(state);
 
