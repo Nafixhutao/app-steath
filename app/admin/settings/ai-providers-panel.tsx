@@ -173,11 +173,11 @@ function ProviderCard({
               value={baseUrl}
               onChange={(event) => setBaseUrl(event.target.value)}
               className={fieldClass}
-              placeholder="http://host.docker.internal:20128/v1"
+              placeholder="https://api.example.com/v1"
               spellCheck={false}
             />
             <span className="mt-1 block text-[11px] text-[var(--projects-muted)]">
-              Must be reachable from the assistant container. OpenAI-compatible providers only.
+              OpenAI-compatible base URL. A normal public HTTPS URL is enough.
             </span>
           </label>
 
@@ -368,7 +368,7 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
             className={fieldClass}
-            placeholder="http://host.docker.internal:20128/v1"
+            placeholder="https://api.example.com/v1"
             spellCheck={false}
           />
         </label>
@@ -442,7 +442,7 @@ function DeploymentCard({
     <AdminPanel>
       <AdminPanelHeader
         title="Deployment defaults"
-        subtitle="The assistant is using the provider from the container environment."
+        subtitle="The assistant is using the provider configured by the deployment."
         right={<StatusBadge tone="info" label="Environment" />}
       />
       <dl className="grid gap-2 text-[12px] sm:grid-cols-2">

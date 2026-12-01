@@ -29,7 +29,7 @@ export function normalizeProviderBaseUrl(value: unknown): string {
     throw new ApiError(
       400,
       "invalid_provider_url",
-      "Enter a full URL such as http://host.docker.internal:20128/v1.",
+      "Enter a full URL such as https://api.example.com/v1.",
     );
   }
 
