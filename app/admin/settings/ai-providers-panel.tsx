@@ -46,6 +46,58 @@ function Notice({ text, tone = "ok" }: { text: string; tone?: "ok" | "error" }) 
   );
 }
 
+function modelById(models: AssistantModel[], id: string): AssistantModel | undefined {
+  const value = id.trim();
+  return value ? models.find((model) => model.id === value) : undefined;
+}
+
+/** The facts that decide whether an image can be sent to this model. */
+function ModelFacts({ model }: { model: AssistantModel }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--projects-muted)]">
+      <StatusBadge
+        tone={model.vision ? "success" : "neutral"}
+        label={model.vision ? "Vision" : "Text only"}
+      />
+      <span>{Math.round(model.contextWindow / 1000)}k ctx</span>
+      {model.tools === false ? <span>No tools</span> : null}
+      {model.reasoning ? <span>Reasoning</span> : null}
+    </div>
+  );
+}
+
+/**
+ * The test result, not just a model count: the admin needs to see whether the
+ * model can read images before a chat turns an upload into a 422.
+ */
+function CatalogPreview({ models }: { models: AssistantModel[] }) {
+  if (models.length === 0) return null;
+  return (
+    <div className="rounded-lg border border-[var(--projects-border)] bg-[var(--projects-control)] px-3 py-2.5">
+      <p className="mb-1.5 text-[12px] font-medium text-[var(--projects-muted)]">
+        Provider catalog
+      </p>
+      <div className="space-y-1">
+        {models.slice(0, 6).map((model) => (
+          <p key={model.id} className="text-[11.5px] text-[var(--projects-text)]">
+            <Mono>{model.id}</Mono>
+            <span className="ml-2 text-[var(--projects-muted)]">
+              {Math.round(model.contextWindow / 1000)}k ctx ·{" "}
+              {model.vision ? "vision" : "no vision"}
+              {model.tools === false ? " · no tools" : ""}
+            </span>
+          </p>
+        ))}
+        {models.length > 6 ? (
+          <p className="text-[11px] text-[var(--projects-muted)]">
+            +{models.length - 6} more. Type a model id above to check its capabilities.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function ProviderCard({
   provider,
   onChanged,
@@ -63,6 +115,7 @@ function ProviderCard({
   const [error, setError] = useState("");
 
   const listId = `assistant-models-${provider.id}`;
+  const selectedModel = modelById(models, defaultModel);
 
   async function test() {
     setBusy("test");
@@ -171,7 +224,11 @@ function ProviderCard({
             <span className={labelClass}>Base URL</span>
             <input
               value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
+                // A catalog belongs to the URL that produced it.
+                setModels([]);
+              }}
               className={fieldClass}
               placeholder="https://api.example.com/v1"
               spellCheck={false}
@@ -214,35 +271,20 @@ function ProviderCard({
               ))}
             </datalist>
             <span className="mt-1 block text-[11px] text-[var(--projects-muted)]">
-              Test the connection to load the model list, then pick one. Empty uses the first
-              offered model.
+              Test the connection to load the catalog and see whether the model reads images. Empty
+              uses the first offered model.
             </span>
           </label>
 
-          {models.length > 0 ? (
-            <div className="rounded-lg border border-[var(--projects-border)] bg-[var(--projects-control)] px-3 py-2.5">
-              <p className="mb-1.5 text-[12px] font-medium text-[var(--projects-muted)]">
-                Provider catalog
-              </p>
-              <div className="space-y-1">
-                {models.slice(0, 6).map((model) => (
-                  <p key={model.id} className="text-[11.5px] text-[var(--projects-text)]">
-                    <Mono>{model.id}</Mono>
-                    <span className="ml-2 text-[var(--projects-muted)]">
-                      {Math.round(model.contextWindow / 1000)}k ctx
-                      {model.vision ? " · vision" : ""}
-                      {model.tools === false ? " · no tools" : ""}
-                    </span>
-                  </p>
-                ))}
-                {models.length > 6 ? (
-                  <p className="text-[11px] text-[var(--projects-muted)]">
-                    +{models.length - 6} more
-                  </p>
-                ) : null}
-              </div>
-            </div>
+          {selectedModel ? (
+            <ModelFacts model={selectedModel} />
+          ) : defaultModel.trim() && models.length > 0 ? (
+            <p className="text-[11px] text-[var(--projects-danger)]">
+              That model id is not in this provider&apos;s catalog.
+            </p>
           ) : null}
+
+          <CatalogPreview models={models} />
 
           <div className="space-y-1">
             <Notice text={notice} />
@@ -313,27 +355,60 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [defaultModel, setDefaultModel] = useState("");
+  const [models, setModels] = useState<AssistantModel[]>([]);
+  const [busy, setBusy] = useState<"test" | "create" | null>(null);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
+  const listId = "assistant-models-new";
+  const selectedModel = modelById(models, defaultModel);
+
+  async function test() {
+    setBusy("test");
+    setNotice("");
+    setError("");
+    try {
+      const result = await testAssistantProvider({
+        baseUrl: baseUrl.trim(),
+        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+      });
+      setModels(result.models);
+      if (!defaultModel.trim() && result.models[0]) setDefaultModel(result.models[0].id);
+      setNotice(
+        result.models.length === 0
+          ? "Connected, but the provider returned no models."
+          : `Connected · ${result.models.length} models`,
+      );
+    } catch (cause) {
+      setError(getError(cause));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function create() {
-    setBusy(true);
+    setBusy("create");
+    setNotice("");
     setError("");
     try {
       await createAssistantProvider({
         label,
         baseUrl,
+        defaultModel: defaultModel.trim() || null,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       });
       setLabel("");
       setBaseUrl("");
       setApiKey("");
+      setDefaultModel("");
+      setModels([]);
       setOpen(false);
       onAdded();
     } catch (cause) {
       setError(getError(cause));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -366,7 +441,13 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
           <span className={labelClass}>Base URL</span>
           <input
             value={baseUrl}
-            onChange={(event) => setBaseUrl(event.target.value)}
+            onChange={(event) => {
+              setBaseUrl(event.target.value);
+              // A catalog belongs to the URL that produced it.
+              setModels([]);
+              setDefaultModel("");
+              setNotice("");
+            }}
             className={fieldClass}
             placeholder="https://api.example.com/v1"
             spellCheck={false}
@@ -384,19 +465,68 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
           />
         </label>
       </div>
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-        {error ? (
-          <span role="alert" className="text-[12px] text-[var(--projects-danger)]">
-            {error}
+
+      <div className="mt-3.5">
+        <label className="block">
+          <span className={labelClass}>Default model for new chats</span>
+          <input
+            list={listId}
+            value={defaultModel}
+            onChange={(event) => setDefaultModel(event.target.value)}
+            className={fieldClass}
+            placeholder="provider/model"
+            spellCheck={false}
+          />
+          <datalist id={listId}>
+            {models.map((model) => (
+              <option key={model.id} value={model.id} />
+            ))}
+          </datalist>
+          <span className="mt-1 block text-[11px] text-[var(--projects-muted)]">
+            Test the connection first, then pick a model. Empty uses the first offered model.
           </span>
+        </label>
+
+        {selectedModel ? (
+          <ModelFacts model={selectedModel} />
+        ) : defaultModel.trim() && models.length > 0 ? (
+          <p className="text-[11px] text-[var(--projects-danger)]">
+            That model id is not in this provider&apos;s catalog.
+          </p>
         ) : null}
+      </div>
+
+      <div className="mt-3">
+        <CatalogPreview models={models} />
+      </div>
+
+      <div className="mt-3 space-y-1">
+        <Notice text={notice} />
+        <Notice text={error} tone="error" />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void test()}
+          disabled={busy !== null || !baseUrl.trim()}
+          className={secondaryButtonClass}
+        >
+          {busy === "test" ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <RefreshCw size={14} aria-hidden="true" />
+          )}
+          Test connection
+        </button>
         <button
           type="button"
           onClick={() => {
             setOpen(false);
             setError("");
+            setNotice("");
           }}
-          disabled={busy}
+          disabled={busy !== null}
           className={secondaryButtonClass}
         >
           Cancel
@@ -404,10 +534,12 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
         <button
           type="button"
           onClick={() => void create()}
-          disabled={busy || !label.trim() || !baseUrl.trim()}
+          disabled={busy !== null || !label.trim() || !baseUrl.trim()}
           className={primaryButtonClass}
         >
-          {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+          {busy === "create" ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          ) : null}
           Add provider
         </button>
       </div>
