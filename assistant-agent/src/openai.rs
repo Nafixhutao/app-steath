@@ -161,6 +161,12 @@ fn retryable_status(status: u16) -> bool {
     matches!(status, 408 | 409 | 425 | 429 | 500 | 502 | 503 | 504)
 }
 
+/// Some OpenAI-compatible gateways accept only their own reasoning levels and
+/// reject the `"none"` policy. Omitting the field is the portable fallback.
+fn rejects_reasoning_effort(status: u16, detail: &str) -> bool {
+    status == 400 && detail.contains("reasoning_effort")
+}
+
 fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     headers
         .get("retry-after")
@@ -202,6 +208,7 @@ pub async fn stream_chat(
 ) -> Result<Turn, AgentError> {
     let url = format!("{}/chat/completions", provider.base_url);
     let mut include_usage = config.include_usage;
+    let mut thinking = thinking;
     let mut attempt = 0;
 
     loop {
@@ -243,6 +250,12 @@ pub async fn stream_chat(
             // decision for every provider.
             if include_usage && status.as_u16() == 400 && detail.contains("stream_options") {
                 include_usage = false;
+                continue;
+            }
+            // A gateway with a different reasoning scale rejects `"none"`.
+            // Leave the field out instead of failing the whole turn.
+            if thinking.is_some() && rejects_reasoning_effort(status.as_u16(), &detail) {
+                thinking = None;
                 continue;
             }
             if retryable_status(status.as_u16()) && attempt < MAX_ATTEMPTS {
@@ -467,6 +480,16 @@ mod tests {
 
         assert_eq!(body["reasoning_effort"], "none");
         assert_eq!(body["stream_options"]["include_usage"], true);
+    }
+
+    #[test]
+    fn retries_without_reasoning_effort_when_the_gateway_rejects_it() {
+        let detail =
+            r#"{"error":{"message":"reasoning_effort must be low, high, xhigh, max, or an integer within [1, 100]"}}"#;
+
+        assert!(rejects_reasoning_effort(400, detail));
+        assert!(!rejects_reasoning_effort(400, "some other validation error"));
+        assert!(!rejects_reasoning_effort(403, detail));
     }
 
     #[test]
