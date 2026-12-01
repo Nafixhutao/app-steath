@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
 
 use crate::catalog::{ModelInfo, SharedCatalog};
 use crate::config::Config;
@@ -102,12 +103,19 @@ pub async fn execute(
     catalog: SharedCatalog,
     request: RunRequest,
     tx: UnboundedSender<Event>,
+    mut cancel: watch::Receiver<bool>,
 ) {
-    let outcome = tokio::time::timeout(
-        Duration::from_millis(config.run_timeout_ms),
-        run(&config, &client, &catalog, request, &tx),
-    )
-    .await;
+    let outcome = tokio::select! {
+        // The caller dropped the response: the admin pressed Stop, closed the
+        // tab, or the proxy went away. Dropping the run future also drops the
+        // provider stream, so the loop stops instead of paying for the rest of
+        // an answer nobody will read.
+        _ = cancel.changed() => return,
+        outcome = tokio::time::timeout(
+            Duration::from_millis(config.run_timeout_ms),
+            run(&config, &client, &catalog, request, &tx),
+        ) => outcome,
+    };
 
     match outcome {
         Ok(()) => {}

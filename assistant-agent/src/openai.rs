@@ -151,6 +151,39 @@ fn request_body(
     body
 }
 
+/// How many times one completion may be attempted. Only transport failures and
+/// statuses that mean "try later" are retried; a 4xx the provider will keep
+/// returning is surfaced on the first attempt.
+const MAX_ATTEMPTS: u32 = 3;
+const MAX_RETRY_AFTER_SECONDS: u64 = 10;
+
+fn retryable_status(status: u16) -> bool {
+    matches!(status, 408 | 409 | 425 | 429 | 500 | 502 | 503 | 504)
+}
+
+fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds <= MAX_RETRY_AFTER_SECONDS)
+}
+
+/// Honours a short `Retry-After`, otherwise full-jitter exponential backoff so
+/// several runs do not retry in lockstep. A long `Retry-After` (a daily quota,
+/// not a burst limit) is not worth holding the request open for.
+fn retry_delay(attempt: u32, retry_after: Option<u64>) -> std::time::Duration {
+    if let Some(seconds) = retry_after {
+        return std::time::Duration::from_secs(seconds.max(1));
+    }
+    let cap_ms = 400u64.saturating_mul(1u64 << attempt.saturating_sub(1).min(4));
+    let noise = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.subsec_nanos() as u64 % 250)
+        .unwrap_or(0);
+    std::time::Duration::from_millis(cap_ms + noise)
+}
+
 /// Streams one completion, forwarding text deltas as they arrive and returning
 /// the assembled assistant turn. Tool call arguments arrive in fragments keyed
 /// by index, so they are concatenated before the turn is handed back.
@@ -167,6 +200,7 @@ pub async fn stream_chat(
     mut on_text: impl FnMut(&str),
 ) -> Result<Turn, AgentError> {
     let url = format!("{}/chat/completions", config.provider_base_url);
+    let mut include_usage = config.include_usage;
     let mut attempt = 0;
 
     loop {
@@ -178,23 +212,40 @@ pub async fn stream_chat(
             messages,
             max_tokens,
             thinking,
-            config.include_usage && attempt == 1,
+            include_usage,
         );
 
-        let response = client
+        let response = match client
             .post(&url)
             .bearer_auth(&config.provider_api_key)
             .json(&body)
             .send()
-            .await?;
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                let transient = error.is_timeout() || error.is_connect();
+                if transient && attempt < MAX_ATTEMPTS {
+                    tokio::time::sleep(retry_delay(attempt, None)).await;
+                    continue;
+                }
+                return Err(error.into());
+            }
+        };
 
         if !response.status().is_success() {
             let status = response.status();
+            let retry_after = retry_after_seconds(response.headers());
             let detail = response.text().await.unwrap_or_default();
             // Some OpenAI-compatible servers reject `stream_options` outright.
             // Retrying once without it is cheaper than making it a deployment
             // decision for every provider.
-            if attempt == 1 && status.as_u16() == 400 && detail.contains("stream_options") {
+            if include_usage && status.as_u16() == 400 && detail.contains("stream_options") {
+                include_usage = false;
+                continue;
+            }
+            if retryable_status(status.as_u16()) && attempt < MAX_ATTEMPTS {
+                tokio::time::sleep(retry_delay(attempt, retry_after)).await;
                 continue;
             }
             return Err(AgentError::new(
@@ -357,7 +408,41 @@ fn trim(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reqwest::header::{HeaderMap, HeaderValue};
     use serde_json::json;
+    use std::time::Duration;
+
+    #[test]
+    fn retries_only_statuses_that_can_succeed_later() {
+        for status in [408, 409, 425, 429, 500, 502, 503, 504] {
+            assert!(retryable_status(status), "{status} should be retried");
+        }
+        for status in [400, 401, 403, 404, 413, 422] {
+            assert!(!retryable_status(status), "{status} should not be retried");
+        }
+    }
+
+    #[test]
+    fn honours_a_short_retry_after_instead_of_backoff() {
+        assert_eq!(retry_delay(1, Some(3)), Duration::from_secs(3));
+        assert_eq!(retry_delay(1, Some(0)), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn rejects_a_retry_after_too_long_to_wait_for() {
+        let mut headers = HeaderMap::new();
+        headers.insert("retry-after", HeaderValue::from_static("2"));
+        assert_eq!(retry_after_seconds(&headers), Some(2));
+
+        headers.insert("retry-after", HeaderValue::from_static("120"));
+        assert_eq!(retry_after_seconds(&headers), None);
+
+        headers.insert(
+            "retry-after",
+            HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
+        );
+        assert_eq!(retry_after_seconds(&headers), None);
+    }
 
     #[test]
     fn sends_the_explicit_thinking_policy() {

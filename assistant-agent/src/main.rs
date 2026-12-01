@@ -15,7 +15,18 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
+
+/// Signals the run when the response body is dropped. The agent otherwise keeps
+/// looping after the admin presses Stop, because dropping an HTTP response does
+/// not cancel a task that was spawned for it.
+struct CancelOnDrop(watch::Sender<bool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.send(true);
+    }
+}
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_stream::StreamExt;
 
@@ -97,15 +108,20 @@ async fn runs(
     }
 
     let (sender, receiver) = mpsc::unbounded_channel::<run::Event>();
+    let (cancel_tx, cancel_rx) = watch::channel(false);
     tokio::spawn(run::execute(
         state.config.clone(),
         state.client.clone(),
         state.catalog.clone(),
         request,
         sender,
+        cancel_rx,
     ));
 
-    let body = UnboundedReceiverStream::new(receiver).map(|event| {
+    let cancel = CancelOnDrop(cancel_tx);
+    let body = UnboundedReceiverStream::new(receiver).map(move |event| {
+        // Keeping the guard alive ties the run's lifetime to this stream.
+        let _guard = &cancel;
         let mut line = serde_json::to_string(&event).unwrap_or_else(|_| {
             r#"{"type":"error","code":"encode_failed","message":"event encoding failed"}"#
                 .to_string()
