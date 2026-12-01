@@ -12,9 +12,9 @@ pub struct Provider {
     pub api_key: String,
 }
 
-/// Everything the agent needs is deployment configuration; there is no database
-/// access. The Control Plane owns auth, data, and auditing, so this process
-/// stays a pure model-facing loop.
+/// Everything the agent needs is deployment configuration. The Control Plane
+/// still owns auth and writes, but the read-only tools run here so a
+/// `platform_overview` answer does not cross back into the Node process.
 pub struct Config {
     pub provider_base_url: String,
     pub provider_api_key: String,
@@ -34,6 +34,10 @@ pub struct Config {
     pub request_timeout_ms: u64,
     pub include_usage: bool,
     pub listen: String,
+    /// Read-only platform data for tools that run in this process. Missing means
+    /// those tools fall back to the Control Plane endpoint.
+    pub database_url: Option<String>,
+    pub redis_url: Option<String>,
 }
 
 fn var(name: &str, default: Option<&str>) -> String {
@@ -49,8 +53,14 @@ fn var(name: &str, default: Option<&str>) -> String {
     }
 }
 
-fn number<T: std::str::FromStr>(name: &str, default: T) -> T {
+fn optional(name: &str) -> Option<String> {
     match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => Some(value),
+        _ => None,
+    }
+}
+
+fn number<T: std::str::FromStr>(name: &str, default: T) -> T {    match env::var(name) {
         Ok(value) if !value.trim().is_empty() => value.trim().parse().unwrap_or_else(|_| {
             eprintln!("{name} is not a valid number; using the default");
             default
@@ -89,6 +99,8 @@ impl Config {
             request_timeout_ms: number("ASSISTANT_REQUEST_TIMEOUT_MS", 120_000),
             include_usage: number::<u8>("ASSISTANT_INCLUDE_USAGE", 1) == 1,
             listen: var("ASSISTANT_LISTEN", Some("0.0.0.0:8082")),
+            database_url: optional("DATABASE_URL"),
+            redis_url: optional("REDIS_URL"),
         }
     }
 }

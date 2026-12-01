@@ -1,6 +1,7 @@
 mod catalog;
 mod config;
 mod context;
+mod local_tools;
 mod openai;
 mod run;
 mod tools;
@@ -40,6 +41,9 @@ struct AppState {
     config: Arc<Config>,
     client: reqwest::Client,
     catalog: Arc<CatalogCache>,
+    /// Read-only platform data for tools that run in this process. Missing means
+    /// the tool falls back to the Control Plane endpoint.
+    db: Option<Arc<tokio_postgres::Client>>,
 }
 
 fn authorized(headers: &HeaderMap, state: &AppState) -> bool {
@@ -147,6 +151,7 @@ async fn runs(
         state.config.clone(),
         state.client.clone(),
         state.catalog.clone(),
+        state.db.clone(),
         request,
         sender,
         cancel_rx,
@@ -182,10 +187,29 @@ async fn main() {
         .build()
         .expect("the HTTP client configuration is static");
 
+    let db = match config.database_url.as_deref() {
+        Some(url) => match tokio_postgres::connect(url, tokio_postgres::NoTls).await {
+            Ok((client, connection)) => {
+                tokio::spawn(async move {
+                    if let Err(error) = connection.await {
+                        eprintln!("assistant database connection ended: {error}");
+                    }
+                });
+                Some(Arc::new(client))
+            }
+            Err(error) => {
+                eprintln!("assistant database unavailable; tools will use the Control Plane: {error}");
+                None
+            }
+        },
+        None => None,
+    };
+
     let state = AppState {
         config: config.clone(),
         client,
         catalog: Arc::new(CatalogCache::new()),
+        db,
     };
 
     // Warm the provider catalog while the listener starts: the upstream

@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use crate::catalog::{ModelInfo, SharedCatalog};
 use crate::config::{Config, Provider};
 use crate::context::{self, estimate, input_budget, Msg};
+use crate::local_tools;
 use crate::openai;
 use crate::tools;
 
@@ -105,6 +106,7 @@ pub async fn execute(
     config: Arc<Config>,
     client: reqwest::Client,
     catalog: SharedCatalog,
+    db: Option<Arc<tokio_postgres::Client>>,
     request: RunRequest,
     tx: UnboundedSender<Event>,
     mut cancel: watch::Receiver<bool>,
@@ -117,7 +119,7 @@ pub async fn execute(
         _ = cancel.changed() => return,
         outcome = tokio::time::timeout(
             Duration::from_millis(config.run_timeout_ms),
-            run(&config, &client, &catalog, request, &tx),
+            run(&config, &client, &catalog, db, request, &tx),
         ) => outcome,
     };
 
@@ -183,6 +185,7 @@ async fn run(
     config: &Config,
     client: &reqwest::Client,
     catalog: &SharedCatalog,
+    db: Option<Arc<tokio_postgres::Client>>,
     request: RunRequest,
     tx: &UnboundedSender<Event>,
 ) {
@@ -365,15 +368,52 @@ async fn run(
             }
 
             let started = Instant::now();
-            let outcome = tools::call(
-                client,
-                config,
-                &request.run_id,
-                &request.admin_user_id,
-                &call.function.name,
-                &input,
-            )
-            .await;
+            // Every read-only tool runs in this process against PostgreSQL. A
+            // local failure falls back to the signed Control Plane endpoint
+            // rather than breaking the answer the admin is waiting for.
+            let local = match db.as_deref() {
+                Some(db) => {
+                    local_tools::execute(
+                        db,
+                        config.redis_url.as_deref(),
+                        config.max_tool_result_chars,
+                        &call.function.name,
+                        &input,
+                        &request.admin_user_id,
+                    )
+                    .await
+                }
+                None => None,
+            };
+            let outcome = match local {
+                Some(local) if local.ok => local,
+                Some(local) => {
+                    eprintln!(
+                        "{} failed in Rust, falling back to the Control Plane: {:?}",
+                        call.function.name, local.error
+                    );
+                    tools::call(
+                        client,
+                        config,
+                        &request.run_id,
+                        &request.admin_user_id,
+                        &call.function.name,
+                        &input,
+                    )
+                    .await
+                }
+                None => {
+                    tools::call(
+                        client,
+                        config,
+                        &request.run_id,
+                        &request.admin_user_id,
+                        &call.function.name,
+                        &input,
+                    )
+                    .await
+                }
+            };
 
             let _ = tx.send(Event::ToolResult {
                 id: call.id.clone(),
