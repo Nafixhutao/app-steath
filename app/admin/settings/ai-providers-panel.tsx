@@ -60,10 +60,21 @@ function ModelFacts({ model }: { model: AssistantModel }) {
         label={model.vision ? "Vision" : "Text only"}
       />
       <span>{Math.round(model.contextWindow / 1000)}k ctx</span>
+      <span>{priceLabel(model)}</span>
+      {model.chat === false ? (
+        <span className="text-[var(--projects-danger)]">Cannot chat</span>
+      ) : null}
       {model.tools === false ? <span>No tools</span> : null}
       {model.reasoning ? <span>Reasoning</span> : null}
     </div>
   );
+}
+
+/** The provider reports neither a price nor (often) a context window. */
+function priceLabel(model: AssistantModel): string {
+  return model.price
+    ? `$${model.price.input} / $${model.price.output} per 1M`
+    : "price not published";
 }
 
 /**
@@ -72,28 +83,35 @@ function ModelFacts({ model }: { model: AssistantModel }) {
  */
 function CatalogPreview({ models }: { models: AssistantModel[] }) {
   if (models.length === 0) return null;
+  const chatModels = models.filter((model) => model.chat !== false);
+  if (chatModels.length === 0) return null;
   return (
     <div className="rounded-lg border border-[var(--projects-border)] bg-[var(--projects-control)] px-3 py-2.5">
       <p className="mb-1.5 text-[12px] font-medium text-[var(--projects-muted)]">
         Provider catalog
       </p>
       <div className="space-y-1">
-        {models.slice(0, 6).map((model) => (
+        {chatModels.slice(0, 6).map((model) => (
           <p key={model.id} className="text-[11.5px] text-[var(--projects-text)]">
             <Mono>{model.id}</Mono>
             <span className="ml-2 text-[var(--projects-muted)]">
-              {Math.round(model.contextWindow / 1000)}k ctx ·{" "}
+              {Math.round(model.contextWindow / 1000)}k ctx · {priceLabel(model)} ·{" "}
               {model.vision ? "vision" : "no vision"}
               {model.tools === false ? " · no tools" : ""}
             </span>
           </p>
         ))}
-        {models.length > 6 ? (
+        {chatModels.length > 6 ? (
           <p className="text-[11px] text-[var(--projects-muted)]">
-            +{models.length - 6} more. Type a model id above to check its capabilities.
+            +{chatModels.length - 6} more chat models. Type a model id above to check its
+            capabilities.
           </p>
         ) : null}
       </div>
+      <p className="mt-1.5 text-[11px] text-[var(--projects-muted)]">
+        Context and price come from the provider&apos;s catalog and the vendor list price. When the
+        provider does not publish a context window, 128k is assumed.
+      </p>
     </div>
   );
 }
@@ -116,6 +134,7 @@ function ProviderCard({
 
   const listId = `assistant-models-${provider.id}`;
   const selectedModel = modelById(models, defaultModel);
+  const chatModels = models.filter((model) => model.chat !== false);
 
   async function test() {
     setBusy("test");
@@ -128,12 +147,13 @@ function ProviderCard({
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       });
       setModels(result.models);
+      const offered = result.models.filter((model) => model.chat !== false);
       setNotice(
         result.models.length === 0
           ? "Connected, but the provider returned no models."
-          : `Connected · ${result.models.length} models`,
+          : `Connected · ${offered.length} chat models`,
       );
-      if (!defaultModel && result.models[0]) setDefaultModel(result.models[0].id);
+      if (!defaultModel && offered[0]) setDefaultModel(offered[0].id);
     } catch (cause) {
       setError(getError(cause));
     } finally {
@@ -266,13 +286,13 @@ function ProviderCard({
               spellCheck={false}
             />
             <datalist id={listId}>
-              {models.map((model) => (
+              {chatModels.map((model) => (
                 <option key={model.id} value={model.id} />
               ))}
             </datalist>
             <span className="mt-1 block text-[11px] text-[var(--projects-muted)]">
               Test the connection to load the catalog and see whether the model reads images. Empty
-              uses the first offered model.
+              uses the first chat model.
             </span>
           </label>
 
@@ -284,7 +304,7 @@ function ProviderCard({
             </p>
           ) : null}
 
-          <CatalogPreview models={models} />
+          <CatalogPreview models={chatModels} />
 
           <div className="space-y-1">
             <Notice text={notice} />
@@ -363,6 +383,7 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
 
   const listId = "assistant-models-new";
   const selectedModel = modelById(models, defaultModel);
+  const chatModels = models.filter((model) => model.chat !== false);
 
   async function test() {
     setBusy("test");
@@ -374,11 +395,12 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       });
       setModels(result.models);
-      if (!defaultModel.trim() && result.models[0]) setDefaultModel(result.models[0].id);
+      const offered = result.models.filter((model) => model.chat !== false);
+      if (!defaultModel.trim() && offered[0]) setDefaultModel(offered[0].id);
       setNotice(
         result.models.length === 0
           ? "Connected, but the provider returned no models."
-          : `Connected · ${result.models.length} models`,
+          : `Connected · ${offered.length} chat models`,
       );
     } catch (cause) {
       setError(getError(cause));
@@ -478,12 +500,12 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
             spellCheck={false}
           />
           <datalist id={listId}>
-            {models.map((model) => (
+            {chatModels.map((model) => (
               <option key={model.id} value={model.id} />
             ))}
           </datalist>
           <span className="mt-1 block text-[11px] text-[var(--projects-muted)]">
-            Test the connection first, then pick a model. Empty uses the first offered model.
+            Test the connection first, then pick a model. Empty uses the first chat model.
           </span>
         </label>
 
@@ -497,7 +519,7 @@ function AddProvider({ onAdded }: { onAdded: () => void }) {
       </div>
 
       <div className="mt-3">
-        <CatalogPreview models={models} />
+        <CatalogPreview models={chatModels} />
       </div>
 
       <div className="mt-3 space-y-1">

@@ -1,6 +1,7 @@
 import { apiData, readJson, withAdmin } from "@/lib/platform/api";
 import { ApiError } from "@/lib/platform/api-error";
 import { assistantConfig } from "@/lib/platform/assistant/config";
+import { priceOf } from "@/lib/platform/assistant/pricing";
 import { normalizeProviderBaseUrl } from "@/lib/platform/assistant/provider-config";
 import { listProviderModels } from "@/lib/platform/assistant/provider";
 import { storedAssistantProvider } from "@/lib/platform/assistant/providers";
@@ -33,6 +34,12 @@ export async function POST(request: Request) {
     const apiKey = typedKey || stored?.apiKey || "";
 
     const models = await listProviderModels(config, { baseUrl, apiKey });
-    return apiData({ baseUrl, models });
+    return apiData({
+      baseUrl,
+      models: models.map((model) => {
+        const price = priceOf(model.id);
+        return price ? { ...model, price } : model;
+      }),
+    });
   });
 }
