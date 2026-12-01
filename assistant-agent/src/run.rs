@@ -214,9 +214,13 @@ async fn compact_for_window(
     // turns, which are the part the next request must not lose.
     let split = context::split_for_summary(&messages, budget.saturating_mul(6) / 10);
     if split > 0 {
+        // The summariser has the same window as the model, so give it as much
+        // of the dropped prefix as is worth paying for: 3 chars per token is
+        // conservative against `estimate`, capped so one enormous transcript
+        // cannot turn a compaction into a full-price request.
         let transcript = context::transcript(
             &messages[..split],
-            budget.saturating_mul(3).clamp(4_000, 24_000),
+            budget.saturating_mul(3).clamp(4_000, 200_000),
         );
         if let Some(summary) = summarise(client, config, provider, model, &transcript).await {
             let mut kept: Vec<Msg> = Vec::with_capacity(messages.len() - split + 1);
