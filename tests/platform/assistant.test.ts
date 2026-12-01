@@ -214,4 +214,26 @@ describe("pricing", () => {
   it("leaves a model with no published price unknown instead of free", () => {
     expect(priceOf("Laudddddd/Atria-Dawn")).toBeNull();
   });
+
+  it("charges the base list price for checkpoint and tuning variants", () => {
+    expect(priceOf("Garter/deepseek-v4.1-flash-1017")).toEqual({ input: 0.3, output: 1.2 });
+    expect(priceOf("Garter/deepseek-v4.1-flash-1017-uncen")).toEqual({
+      input: 0.3,
+      output: 1.2,
+    });
+    expect(priceOf("Koromha/az/DeepSeek-V4.1-Flash-1017")).toEqual({
+      input: 0.3,
+      output: 1.2,
+    });
+    expect(priceOf("Koromha/fw/deepseek-v4p1-flash-1017")).toEqual({
+      input: 0.3,
+      output: 1.2,
+    });
+  });
+
+  it("does not reuse the list price for a different commercial offer", () => {
+    expect(priceOf("Purffu/deepseek-v4.1-flash-economy")).toBeNull();
+    expect(priceOf("Koromha/deepseek-v4.1-flash-fast")).toBeNull();
+    expect(priceOf("tokenrouter/deepseek/deepseek-v4.1-flash-1017-free")).toBeNull();
+  });
 });

@@ -19,7 +19,27 @@ const MODEL_PRICES: Record<string, ModelPrice> = {
   "hy4-flash": { input: 0.07, output: 0.281 },
 };
 
+/**
+ * The gateway appends a checkpoint or a tuning suffix to the same published
+ * model. Those variants keep the vendor's list price, so they resolve to the
+ * base id. Suffixes that change the commercial offer — `free`, `fast`,
+ * `economy`, `sg` — are deliberately not stripped: their price is unknown, not
+ * the list price.
+ */
+const PRICE_SUFFIXES = ["-1017-uncen", "-1017", "-uncensored", "-abliterated", "-uncen"];
+
+function baseName(name: string): string {
+  const lower = name.toLowerCase();
+  const suffix = PRICE_SUFFIXES.find((candidate) => lower.endsWith(candidate));
+  const withoutSuffix = suffix ? lower.slice(0, -suffix.length) : lower;
+
+  // The same V4.1 id is spelled `v4p1` or `v4-1` by some upstreams.
+  return withoutSuffix
+    .replace(/^deepseek-v4p1-/, "deepseek-v4.1-")
+    .replace(/^deepseek-v4-1-/, "deepseek-v4.1-");
+}
+
 export function priceOf(model: string): ModelPrice | null {
-  const name = model.slice(model.lastIndexOf("/") + 1).toLowerCase();
-  return MODEL_PRICES[name] ?? null;
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return MODEL_PRICES[baseName(name)] ?? null;
 }
