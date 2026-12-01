@@ -73,9 +73,16 @@ function isToolPart(part: Part): boolean {
   return part.type.startsWith("tool-") && part.type !== "tool-approval-request";
 }
 
-/** Caps chosen so a turn with a few screenshots still fits MAX_BODY_CHARS. */
+/**
+ * Caps chosen so a turn with a few screenshots still fits MAX_BODY_CHARS. The
+ * request cap matters as much as the per-message one: a transcript is replayed
+ * on every turn, so without it a thread with one photo per message would resend
+ * every photo until the body exceeded the limit.
+ */
 const MAX_IMAGES = 3;
 const MAX_IMAGE_URL_CHARS = 240_000;
+const MAX_REQUEST_IMAGES = 3;
+const MAX_REQUEST_IMAGE_CHARS = 600_000;
 
 type WireImage = { type: "image_url"; image_url: { url: string } };
 
@@ -84,17 +91,70 @@ type WireImage = { type: "image_url"; image_url: { url: string } };
  * make the server fetch a host chosen by the client, so the wire format stays
  * limited to bytes the browser already read.
  */
-function imageParts(parts: Part[]): WireImage[] {
+function imageUrl(part: Part): string | null {
+  if (part.type !== "file") return null;
+  const url = typeof part.url === "string" ? part.url : "";
+  if (url.length > MAX_IMAGE_URL_CHARS) return null;
+  if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) return null;
+  return url;
+}
+
+/**
+ * Which image parts may be sent this turn, newest first. The newest images are
+ * kept because a follow-up question is usually about the screenshot just sent;
+ * older ones become a text note so the model knows it is not seeing them.
+ */
+function imageAllowance(messages: AssistantUIMessage[]): Map<number, Set<number>> {
+  const allowed = new Map<number, Set<number>>();
+  let images = 0;
+  let chars = 0;
+
+  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+    const parts = (messages[messageIndex].parts ?? []) as Part[];
+    for (let partIndex = parts.length - 1; partIndex >= 0; partIndex -= 1) {
+      const url = imageUrl(parts[partIndex]);
+      if (!url) continue;
+      if (images >= MAX_REQUEST_IMAGES || chars + url.length > MAX_REQUEST_IMAGE_CHARS) continue;
+
+      const keep = allowed.get(messageIndex) ?? new Set<number>();
+      keep.add(partIndex);
+      allowed.set(messageIndex, keep);
+      images += 1;
+      chars += url.length;
+    }
+  }
+
+  return allowed;
+}
+
+function userContent(
+  parts: Part[],
+  allowed?: Set<number>,
+): {
+  text: string;
+  images: WireImage[];
+  omitted: number;
+} {
+  const text = textOf(parts);
   const images: WireImage[] = [];
-  for (const part of parts) {
-    if (images.length >= MAX_IMAGES) break;
-    if (part.type !== "file") continue;
-    const url = typeof part.url === "string" ? part.url : "";
-    if (url.length > MAX_IMAGE_URL_CHARS) continue;
-    if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) continue;
+  let omitted = 0;
+
+  for (const [index, part] of parts.entries()) {
+    const url = imageUrl(part);
+    if (!url) continue;
+    if (!allowed?.has(index) || images.length >= MAX_IMAGES) {
+      omitted += 1;
+      continue;
+    }
     images.push({ type: "image_url", image_url: { url } });
   }
-  return images;
+
+  return { text, images, omitted };
+}
+
+function omittedNote(count: number): string {
+  if (count === 0) return "";
+  return `[${count} image${count === 1 ? " was" : "s were"} sent earlier and omitted from this turn to keep the request small]`;
 }
 
 function toolResult(
@@ -140,61 +200,75 @@ function toolText(output: unknown): string {
  * Converts the stored AI SDK transcript into the OpenAI wire shape. Grouping
  * matters: every `tool` message must follow the assistant message that declared
  * the call, or the provider rejects the whole request.
+ *
+ * A single UI message can hold several steps (text, tool call, result, text).
+ * They are split on `step-start` so the replay matches what actually happened:
+ * the model's later text must not be replayed before the tool result it was
+ * written from. Flattening a turn also makes the model believe it already
+ * answered and then received the data anyway.
  */
 export function toWireMessages(messages: AssistantUIMessage[]): WireMessage[] {
   const wire: WireMessage[] = [];
+  const images = imageAllowance(messages);
 
-  for (const message of messages) {
+  for (const [messageIndex, message] of messages.entries()) {
     const parts = (message.parts ?? []) as Part[];
 
     if (message.role === "user") {
-      const text = textOf(parts);
-      const images = imageParts(parts);
-      if (images.length > 0) {
+      const { text, images: attached, omitted } = userContent(parts, images.get(messageIndex));
+      const content = [text ? truncate(text, MAX_MESSAGE_CHARS) : "", omittedNote(omitted)]
+        .filter(Boolean)
+        .join("\n\n");
+
+      if (attached.length > 0) {
         wire.push({
           role: "user",
-          content: [
-            ...(text ? [{ type: "text" as const, text: truncate(text, MAX_MESSAGE_CHARS) }] : []),
-            ...images,
-          ],
+          content: [...(content ? [{ type: "text" as const, text: content }] : []), ...attached],
         });
-      } else if (text) {
-        wire.push({ role: "user", content: truncate(text, MAX_MESSAGE_CHARS) });
+      } else if (content) {
+        wire.push({ role: "user", content });
       }
       continue;
     }
 
     if (message.role !== "assistant") continue;
 
-    const content = textOf(parts);
-    const calls = parts
-      .filter(isToolPart)
-      .map(toolResult)
-      .filter((call): call is NonNullable<typeof call> => call !== null);
+    let segment: Part[] = [];
+    const flush = () => {
+      if (segment.length === 0) return;
+      const content = textOf(segment);
+      const calls = segment
+        .filter(isToolPart)
+        .map(toolResult)
+        .filter((call): call is NonNullable<typeof call> => call !== null);
 
-    if (calls.length === 0) {
-      if (content)
+      if (content || calls.length > 0) {
         wire.push({
           role: "assistant",
-          content: truncate(content, MAX_MESSAGE_CHARS),
-          tool_calls: [],
+          content: content ? truncate(content, MAX_MESSAGE_CHARS) : null,
+          tool_calls: calls.map((call) => ({
+            id: call.callId,
+            type: "function" as const,
+            function: { name: call.name, arguments: JSON.stringify(call.input) },
+          })),
         });
-      continue;
-    }
 
-    wire.push({
-      role: "assistant",
-      content: content ? truncate(content, MAX_MESSAGE_CHARS) : null,
-      tool_calls: calls.map((call) => ({
-        id: call.callId,
-        type: "function" as const,
-        function: { name: call.name, arguments: JSON.stringify(call.input) },
-      })),
-    });
+        for (const call of calls) {
+          wire.push({ role: "tool", tool_call_id: call.callId, content: call.output });
+        }
+      }
 
-    for (const call of calls) {
-      wire.push({ role: "tool", tool_call_id: call.callId, content: call.output });
+      segment = [];
+    };
+
+    for (const part of parts) {
+      if (part.type === "step-start") {
+        flush();
+        continue;
+      }
+      segment.push(part);
     }
+    flush();
   }
 
   return wire;

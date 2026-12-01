@@ -76,13 +76,13 @@ describe("toWireMessages", () => {
       ]),
     ]);
 
-    expect(wire).toHaveLength(3);
+    expect(wire).toHaveLength(4);
     expect(wire[0]).toEqual({ role: "user", content: "why did it fail?" });
 
     const assistant = wire[1];
     expect(assistant.role).toBe("assistant");
     if (assistant.role !== "assistant") throw new Error("unreachable");
-    expect(assistant.content).toBe("The build failed.");
+    expect(assistant.content).toBeNull();
     expect(assistant.tool_calls).toEqual([
       {
         id: "call_1",
@@ -93,6 +93,14 @@ describe("toWireMessages", () => {
 
     // The model must see the exact text it read, not the UI wrapper.
     expect(wire[2]).toEqual({ role: "tool", tool_call_id: "call_1", content: '{"error":"boom"}' });
+
+    // The answer was written after the result, so replay must keep it after the
+    // result instead of moving it in front of the call that produced it.
+    expect(wire[3]).toEqual({
+      role: "assistant",
+      content: "The build failed.",
+      tool_calls: [],
+    });
   });
 
   it("ignores parts that carry no wire meaning", () => {
@@ -142,6 +150,50 @@ describe("toWireMessages", () => {
 
     expect(wire).toEqual([]);
     expect(hasImageContent(wire)).toBe(false);
+  });
+
+  it("does not resend every historical image on every turn", () => {
+    const photo = (id: number) => `data:image/png;base64,${"A".repeat(1_000)}${id}`;
+    const wire = toWireMessages(
+      [1, 2, 3, 4].map((id) =>
+        uiMessage(
+          "user",
+          [
+            { type: "text", text: `photo ${id}` },
+            { type: "file", mediaType: "image/png", url: photo(id) },
+          ],
+          `m${id}`,
+        ),
+      ),
+    );
+
+    // Only the newest three images are attached; the oldest becomes a note.
+    const attached = wire.filter((message) => Array.isArray(message.content));
+    expect(attached).toHaveLength(3);
+    expect(wire[0]).toMatchObject({ role: "user" });
+    expect((wire[0] as { content: string }).content).toContain("omitted");
+    expect((wire[0] as { content: string }).content).toContain("photo 1");
+    expect(hasImageContent(wire)).toBe(true);
+  });
+
+  it("stops attaching images before the request body limit", () => {
+    // Each URL is under the per-image cap but three of them exceed the request
+    // budget, so only the two newest may be sent.
+    const url = `data:image/png;base64,${"A".repeat(230_000)}`;
+    const wire = toWireMessages(
+      [1, 2, 3].map((id) =>
+        uiMessage(
+          "user",
+          [
+            { type: "text", text: `photo ${id}` },
+            { type: "file", mediaType: "image/png", url },
+          ],
+          `m${id}`,
+        ),
+      ),
+    );
+
+    expect(wire.filter((message) => Array.isArray(message.content))).toHaveLength(2);
   });
 });
 
