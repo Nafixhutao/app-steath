@@ -215,7 +215,7 @@ export async function POST(request: Request) {
             runId,
             adminUserId: actor.userId,
             model,
-            system: assistantInstructions(),
+            system: assistantInstructions(new Date(), model),
             messages: wire,
             tools,
             thinking,
