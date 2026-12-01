@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
-use crate::config::Config;
+use crate::config::Provider;
 
 /// The provider's `/models` endpoint can take seconds. A catalog older than this
 /// is refreshed behind the request, never in front of the first token.
@@ -72,7 +72,9 @@ pub struct CatalogCache {
 }
 
 struct Inner {
-    entries: Mutex<Option<(Instant, Vec<ModelInfo>)>>,
+    /// The base URL is part of the cache key: switching the active provider must
+    /// not serve the previous provider's model list.
+    entries: Mutex<Option<(String, Instant, Vec<ModelInfo>)>>,
     /// Only one background refresh runs at a time; a provider outage must not
     /// turn every request into its own fetch attempt.
     refreshing: AtomicBool,
@@ -88,47 +90,41 @@ impl CatalogCache {
         }
     }
 
-    pub async fn list(&self, client: &reqwest::Client, config: &Config) -> Vec<ModelInfo> {
+    pub async fn list(&self, client: &reqwest::Client, provider: &Provider) -> Vec<ModelInfo> {
         // A cached catalog is served even after it ages out. The upstream call
         // is slow enough that waiting on it delays the first visible token, so
         // the stale copy is returned and a refresh happens in the background.
         let cached = {
             let guard = self.inner.entries.lock().await;
-            guard.as_ref().map(|(at, entries)| (*at, entries.clone()))
+            guard
+                .as_ref()
+                .map(|(base_url, at, entries)| (base_url.clone(), *at, entries.clone()))
         };
 
-        if let Some((fetched_at, entries)) = cached {
-            if fetched_at.elapsed() >= FRESH_FOR {
-                self.refresh_in_background(
-                    client.clone(),
-                    config.provider_base_url.clone(),
-                    config.provider_api_key.clone(),
-                );
+        if let Some((base_url, fetched_at, entries)) = cached {
+            if base_url == provider.base_url {
+                if fetched_at.elapsed() >= FRESH_FOR {
+                    self.refresh_in_background(client.clone(), provider.clone());
+                }
+                return entries;
             }
-            return entries;
         }
 
-        self.refresh(client, &config.provider_base_url, &config.provider_api_key)
-            .await
+        self.refresh(client, provider).await
     }
 
-    async fn refresh(
-        &self,
-        client: &reqwest::Client,
-        base_url: &str,
-        api_key: &str,
-    ) -> Vec<ModelInfo> {
-        refresh_into(&self.inner, client, base_url, api_key).await
+    async fn refresh(&self, client: &reqwest::Client, provider: &Provider) -> Vec<ModelInfo> {
+        refresh_into(&self.inner, client, provider).await
     }
 
-    fn refresh_in_background(&self, client: reqwest::Client, base_url: String, api_key: String) {
+    fn refresh_in_background(&self, client: reqwest::Client, provider: Provider) {
         if self.inner.refreshing.swap(true, Ordering::AcqRel) {
             return;
         }
 
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
-            refresh_into(&inner, &client, &base_url, &api_key).await;
+            refresh_into(&inner, &client, &provider).await;
             inner.refreshing.store(false, Ordering::Release);
         });
     }
@@ -136,10 +132,10 @@ impl CatalogCache {
     pub async fn resolve(
         &self,
         client: &reqwest::Client,
-        config: &Config,
+        provider: &Provider,
         model: &str,
     ) -> ModelInfo {
-        let entries = self.list(client, config).await;
+        let entries = self.list(client, provider).await;
         entries
             .into_iter()
             .find(|entry| entry.id == model)
@@ -162,12 +158,12 @@ impl CatalogCache {
 async fn refresh_into(
     inner: &Inner,
     client: &reqwest::Client,
-    base_url: &str,
-    api_key: &str,
+    provider: &Provider,
 ) -> Vec<ModelInfo> {
-    match fetch(client, base_url, api_key).await {
+    match fetch(client, &provider.base_url, &provider.api_key).await {
         Ok(entries) if !entries.is_empty() => {
-            *inner.entries.lock().await = Some((Instant::now(), entries.clone()));
+            *inner.entries.lock().await =
+                Some((provider.base_url.clone(), Instant::now(), entries.clone()));
             entries
         }
         // A provider that does not implement /models still works; the run

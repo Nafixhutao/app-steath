@@ -1,8 +1,20 @@
 use std::env;
 
+use serde::Deserialize;
+
+/// The credential a run talks to. The Control Plane may send one per request
+/// when an admin configured a provider in the console; otherwise the agent
+/// falls back to the provider from its own environment.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provider {
+    pub base_url: String,
+    pub api_key: String,
+}
+
 /// Everything the agent needs is deployment configuration; there is no database
-/// access and no per-request credential. The Control Plane owns auth, data, and
-/// auditing, so this process stays a pure model-facing loop.
+/// access. The Control Plane owns auth, data, and auditing, so this process
+/// stays a pure model-facing loop.
 pub struct Config {
     pub provider_base_url: String,
     pub provider_api_key: String,
@@ -48,6 +60,14 @@ fn number<T: std::str::FromStr>(name: &str, default: T) -> T {
 }
 
 impl Config {
+    /// The deployment provider, used when a request does not carry one.
+    pub fn provider(&self) -> Provider {
+        Provider {
+            base_url: self.provider_base_url.clone(),
+            api_key: self.provider_api_key.clone(),
+        }
+    }
+
     pub fn from_env() -> Self {
         let base = var("ASSISTANT_PROVIDER_BASE_URL", None);
         Self {

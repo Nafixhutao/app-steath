@@ -5,7 +5,7 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::config::Config;
+use crate::config::{Config, Provider};
 use crate::context::{FunctionCall, Msg, ToolCall};
 
 #[derive(Debug)]
@@ -190,6 +190,7 @@ fn retry_delay(attempt: u32, retry_after: Option<u64>) -> std::time::Duration {
 pub async fn stream_chat(
     client: &reqwest::Client,
     config: &Config,
+    provider: &Provider,
     model: &str,
     system: &str,
     tools: &Value,
@@ -199,7 +200,7 @@ pub async fn stream_chat(
     mut on_reasoning: impl FnMut(&str),
     mut on_text: impl FnMut(&str),
 ) -> Result<Turn, AgentError> {
-    let url = format!("{}/chat/completions", config.provider_base_url);
+    let url = format!("{}/chat/completions", provider.base_url);
     let mut include_usage = config.include_usage;
     let mut attempt = 0;
 
@@ -217,7 +218,7 @@ pub async fn stream_chat(
 
         let response = match client
             .post(&url)
-            .bearer_auth(&config.provider_api_key)
+            .bearer_auth(&provider.api_key)
             .json(&body)
             .send()
             .await

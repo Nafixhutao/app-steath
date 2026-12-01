@@ -7,7 +7,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 
 use crate::catalog::{ModelInfo, SharedCatalog};
-use crate::config::Config;
+use crate::config::{Config, Provider};
 use crate::context::{self, estimate, input_budget, Msg};
 use crate::openai;
 use crate::tools;
@@ -35,6 +35,10 @@ pub struct RunRequest {
     pub max_steps: Option<usize>,
     #[serde(default)]
     pub max_output_tokens: Option<usize>,
+    /// Provider configured in the Admin Console. Missing means the deployment
+    /// environment, which keeps the key out of every request when it is static.
+    #[serde(default)]
+    pub provider: Option<Provider>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -186,8 +190,12 @@ async fn run(
         .model
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| config.default_model.clone());
+    let provider = request
+        .provider
+        .clone()
+        .unwrap_or_else(|| config.provider());
 
-    let info = catalog.resolve(client, config, &model).await;
+    let info = catalog.resolve(client, &provider, &model).await;
     let thinking = resolve_thinking(
         request.thinking.as_deref().unwrap_or(&config.thinking),
         &info,
@@ -248,6 +256,7 @@ async fn run(
             let result = openai::stream_chat(
                 client,
                 config,
+                &provider,
                 &model,
                 &request.system,
                 &request.tools,

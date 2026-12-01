@@ -14,6 +14,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 
@@ -30,8 +31,8 @@ impl Drop for CancelOnDrop {
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_stream::StreamExt;
 
-use crate::catalog::CatalogCache;
-use crate::config::Config;
+use crate::catalog::{CatalogCache, ModelInfo};
+use crate::config::{Config, Provider};
 use crate::run::RunRequest;
 
 #[derive(Clone)]
@@ -67,13 +68,8 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &state) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
-
-    let entries = state.catalog.list(&state.client, &state.config).await;
-    Json(json!({
+fn catalog_payload(entries: &[ModelInfo]) -> Value {
+    json!({
         "models": entries
             .iter()
             .map(|entry| json!({
@@ -87,8 +83,45 @@ async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
                 "thinkingLevels": entry.thinking_levels,
             }))
             .collect::<Vec<_>>(),
-    }))
-    .into_response()
+    })
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ModelsRequest {
+    /// Missing means the deployment provider.
+    #[serde(default)]
+    provider: Option<Provider>,
+}
+
+/// The deployment provider. Kept for a Control Plane that has not imported a
+/// provider yet, and for the health check.
+async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &state) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let entries = state
+        .catalog
+        .list(&state.client, &state.config.provider())
+        .await;
+    Json(catalog_payload(&entries)).into_response()
+}
+
+/// The provider chosen in the Admin Console. The Control Plane sends the
+/// resolved credential here so a provider can be added without a redeploy.
+async fn models_with_provider(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ModelsRequest>,
+) -> Response {
+    if !authorized(&headers, &state) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let provider = request.provider.unwrap_or_else(|| state.config.provider());
+    let entries = state.catalog.list(&state.client, &provider).await;
+    Json(catalog_payload(&entries)).into_response()
 }
 
 async fn runs(
@@ -158,12 +191,14 @@ async fn main() {
     // /models call takes seconds, and the first admin request should not pay it.
     let warm = state.clone();
     tokio::spawn(async move {
-        warm.catalog.list(&warm.client, &warm.config).await;
+        warm.catalog
+            .list(&warm.client, &warm.config.provider())
+            .await;
     });
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/models", get(models))
+        .route("/models", get(models).post(models_with_provider))
         .route("/runs", post(runs))
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(state);
