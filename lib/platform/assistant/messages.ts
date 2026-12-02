@@ -278,6 +278,44 @@ export function hasImageContent(messages: WireMessage[]): boolean {
   return messages.some((message) => message.role === "user" && typeof message.content !== "string");
 }
 
+/**
+ * Rough size of the request the provider will see, used to claim budget before
+ * a run starts. Text is ~4 characters per token; an image is charged a flat
+ * estimate because its base64 data URL says nothing about the decoded size.
+ * This is a reservation, not a bill: the agent's `context` events report the
+ * real usage and `recordUsage` reconciles against it.
+ */
+export function estimateWireTokens(wire: WireMessage[]): number {
+  let chars = 0;
+  let images = 0;
+
+  for (const message of wire) {
+    if (message.role === "user") {
+      if (typeof message.content === "string") {
+        chars += message.content.length;
+      } else {
+        for (const part of message.content) {
+          if (part.type === "text") chars += part.text.length;
+          else images += 1;
+        }
+      }
+      continue;
+    }
+
+    if (message.role === "assistant") {
+      chars += message.content?.length ?? 0;
+      for (const call of message.tool_calls) {
+        chars += call.function.name.length + call.function.arguments.length;
+      }
+      continue;
+    }
+
+    chars += message.content.length;
+  }
+
+  return Math.ceil(chars / 4) + images * 1_500;
+}
+
 export function lastUserText(messages: AssistantUIMessage[]): string {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];

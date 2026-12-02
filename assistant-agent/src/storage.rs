@@ -239,26 +239,63 @@ async fn save_messages(db: &Client, body: &Value) -> Result<Value, OpError> {
         .cloned()
         .unwrap_or_default();
 
+    // A regenerate replaces the answer that followed this user turn. Without
+    // this, every retry appended another assistant message and the reopened
+    // conversation showed two replies to the same question.
+    if body.get("regenerate").and_then(Value::as_bool).unwrap_or(false) {
+        if let Some(user_id) = messages
+            .iter()
+            .rev()
+            .find(|message| message.get("role").and_then(Value::as_str) == Some("user"))
+            .and_then(|message| message.get("id").and_then(Value::as_str))
+        {
+            db.execute(
+                r#"DELETE FROM "admin_assistant_message" AS m
+                   WHERE m."conversationId" = $1
+                     AND m."id" <> $2
+                     AND m."createdAt" >= COALESCE(
+                       (SELECT u."createdAt" FROM "admin_assistant_message" u
+                        WHERE u."id" = $2 AND u."conversationId" = $1),
+                       now())"#,
+                &[&conversation_id, &user_id],
+            )
+            .await?;
+        }
+    }
+
     for message in &messages {
         let id = required(message, "id")?;
         let role = string_of(message, "role").unwrap_or_default();
         let parts = message.get("parts").cloned().unwrap_or_else(|| json!([]));
         let metadata = message.get("metadata").cloned();
 
-        db.execute(
-            r#"INSERT INTO "admin_assistant_message" ("id", "conversationId", "role", "parts", "metadata")
-               VALUES ($1, $2, $3, $4, $5)
-               ON CONFLICT ("id") DO UPDATE
-               SET "parts" = EXCLUDED."parts", "metadata" = EXCLUDED."metadata""#,
-            &[
-                &id,
-                &conversation_id,
-                &role,
-                &parts,
-                &metadata.as_ref(),
-            ],
-        )
-        .await?;
+        // Message ids come from the client, so an id that already belongs to
+        // another conversation must not be overwritten. The conflict predicate
+        // makes that a no-op instead of a cross-conversation write; a zero row
+        // count is then reported rather than silently dropping the message.
+        let changed = db
+            .execute(
+                r#"INSERT INTO "admin_assistant_message" ("id", "conversationId", "role", "parts", "metadata")
+                   VALUES ($1, $2, $3, $4, $5)
+                   ON CONFLICT ("id") DO UPDATE
+                   SET "parts" = EXCLUDED."parts", "metadata" = EXCLUDED."metadata"
+                   WHERE "admin_assistant_message"."conversationId" = EXCLUDED."conversationId""#,
+                &[
+                    &id,
+                    &conversation_id,
+                    &role,
+                    &parts,
+                    &metadata.as_ref(),
+                ],
+            )
+            .await?;
+        if changed == 0 {
+            return Err(OpError::new(
+                409,
+                "message_id_conflict",
+                "A message id from another conversation cannot be reused.",
+            ));
+        }
     }
 
     let title = title_from(&messages);
@@ -311,6 +348,69 @@ async fn usage(db: &Client, body: &Value) -> Result<Value, OpError> {
     })
 }
 
+/// Claims part of the daily budget before a run starts. The check and the
+/// increment are one statement, so two tabs cannot both read "not spent" and
+/// then spend the same tokens. The claim is added to `promptTokens` and
+/// subtracted again when the run settles, so a crash leaves the budget
+/// under-spent rather than over-spent.
+async fn reserve_usage(db: &Client, body: &Value) -> Result<Value, OpError> {
+    let admin_user_id = admin_id(body)?;
+    let tokens = body
+        .get("tokens")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(1);
+    let budget = body
+        .get("budgetTokens")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(0);
+
+    let row = db
+        .query_opt(
+            r#"WITH used AS (
+                   SELECT COALESCE((
+                     SELECT ("promptTokens" + "completionTokens")::bigint
+                     FROM "admin_assistant_usage"
+                     WHERE "adminUserId" = $1
+                       AND "day" = (now() AT TIME ZONE 'utc')::date
+                   ), 0) AS total
+               )
+               INSERT INTO "admin_assistant_usage"
+                   ("adminUserId", "day", "requests", "promptTokens", "completionTokens")
+               SELECT $1, (now() AT TIME ZONE 'utc')::date, 0, $2, 0
+               FROM used
+               WHERE used.total + $2 <= $3
+               ON CONFLICT ("adminUserId", "day") DO UPDATE
+               SET "promptTokens" = "admin_assistant_usage"."promptTokens" + EXCLUDED."promptTokens"
+               WHERE ("admin_assistant_usage"."promptTokens" + "admin_assistant_usage"."completionTokens")
+                     + EXCLUDED."promptTokens" <= $3
+               RETURNING ("promptTokens" + "completionTokens")::bigint AS used"#,
+            &[&admin_user_id, &tokens, &budget],
+        )
+        .await?;
+
+    let (reserved, used) = match row {
+        Some(row) => (true, row.get::<_, i64>("used")),
+        None => {
+            let used = db
+                .query_opt(
+                    r#"SELECT ("promptTokens" + "completionTokens")::bigint AS used
+                       FROM "admin_assistant_usage"
+                       WHERE "adminUserId" = $1
+                         AND "day" = (now() AT TIME ZONE 'utc')::date"#,
+                    &[&admin_user_id],
+                )
+                .await?
+                .map(|row| row.get::<_, i64>("used"))
+                .unwrap_or(0);
+            (false, used)
+        }
+    };
+
+    Ok(json!({ "reserved": reserved, "used": used, "budget": budget }))
+}
+
 async fn record_usage(db: &Client, body: &Value) -> Result<Value, OpError> {
     let admin_user_id = admin_id(body)?;
     let prompt = body.get("promptTokens").and_then(Value::as_i64).unwrap_or(0).max(0);
@@ -319,14 +419,22 @@ async fn record_usage(db: &Client, body: &Value) -> Result<Value, OpError> {
         .and_then(Value::as_i64)
         .unwrap_or(0)
         .max(0);
+    // `reserve_usage` already added its claim to `promptTokens`. Subtract that
+    // claim here and add what the provider actually billed, so the stored total
+    // stays exact even when the estimate was wrong.
+    let reserved = body
+        .get("reservedTokens")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(0);
     db.execute(
         r#"INSERT INTO "admin_assistant_usage" ("adminUserId", "day", "requests", "promptTokens", "completionTokens")
-           VALUES ($1, (now() AT TIME ZONE 'utc')::date, 1, $2, $3)
+           VALUES ($1, (now() AT TIME ZONE 'utc')::date, 1, $2::bigint - $4::bigint, $3)
            ON CONFLICT ("adminUserId", "day") DO UPDATE
            SET "requests" = "admin_assistant_usage"."requests" + 1,
-               "promptTokens" = "admin_assistant_usage"."promptTokens" + EXCLUDED."promptTokens",
+               "promptTokens" = GREATEST("admin_assistant_usage"."promptTokens" + EXCLUDED."promptTokens", 0),
                "completionTokens" = "admin_assistant_usage"."completionTokens" + EXCLUDED."completionTokens""#,
-        &[&admin_user_id, &prompt, &completion],
+        &[&admin_user_id, &prompt, &completion, &reserved],
     )
     .await?;
     Ok(json!({ "recorded": true }))
@@ -710,6 +818,7 @@ pub async fn handle(db: &Client, op: &str, body: &Value) -> Result<Value, OpErro
         "archive_conversation" => archive_conversation(db, body).await,
         "save_messages" => save_messages(db, body).await,
         "usage" => usage(db, body).await,
+        "reserve_usage" => reserve_usage(db, body).await,
         "record_usage" => record_usage(db, body).await,
         "record_model_speed" => record_model_speed(db, body).await,
         "model_speeds" => model_speeds(db).await,
@@ -831,6 +940,77 @@ mod tests {
         assert_eq!(detail["messages"].as_array().expect("messages").len(), 2);
         assert_eq!(detail["messages"][0]["metadata"]["createdAt"].as_str().is_some(), true);
 
+        // Regenerating replaces the answer instead of appending a second one.
+        handle(
+            &client,
+            "save_messages",
+            &json!({
+                "adminUserId": admin,
+                "conversationId": conversation_id,
+                "model": "test/model",
+                "regenerate": true,
+                "messages": [
+                    {
+                        "id": "msg-user",
+                        "role": "user",
+                        "parts": [{ "type": "text", "text": "Kenapa deploy gagal?" }]
+                    },
+                    {
+                        "id": "msg-assistant-2",
+                        "role": "assistant",
+                        "parts": [{ "type": "text", "text": "Karena image lama." }],
+                        "metadata": { "model": "test/model" }
+                    }
+                ]
+            }),
+        )
+        .await
+        .expect("regenerate messages");
+
+        let regenerated = handle(
+            &client,
+            "get_conversation",
+            &json!({ "adminUserId": admin, "conversationId": conversation_id }),
+        )
+        .await
+        .expect("get regenerated conversation");
+        let messages = regenerated["messages"].as_array().expect("messages");
+        assert_eq!(messages.len(), 2, "regenerate must not keep the old answer");
+        assert_eq!(messages[1]["id"], "msg-assistant-2");
+
+        // A message id from another conversation must not be overwritten.
+        let other = handle(
+            &client,
+            "create_conversation",
+            &json!({ "adminUserId": admin, "model": "test/model" }),
+        )
+        .await
+        .expect("create second conversation");
+        let other_id = other["id"].as_str().expect("id").to_string();
+        let conflict = handle(
+            &client,
+            "save_messages",
+            &json!({
+                "adminUserId": admin,
+                "conversationId": other_id,
+                "model": "test/model",
+                "messages": [{
+                    "id": "msg-user",
+                    "role": "user",
+                    "parts": [{ "type": "text", "text": "Hijack" }]
+                }]
+            }),
+        )
+        .await;
+        assert_eq!(conflict.expect_err("must reject").status, 409);
+        handle(
+            &client,
+            "archive_conversation",
+            &json!({ "adminUserId": admin, "conversationId": other_id }),
+        )
+        .await
+        .expect("archive second conversation");
+
         let list = handle(&client, "list_conversations", &json!({ "adminUserId": admin }))
             .await
             .expect("list conversations");
@@ -898,6 +1078,57 @@ mod tests {
                 "the Control Plane's sealed key must decrypt here"
             );
         }
+
+        // A reservation is a claim, and the settle must replace it with the
+        // real cost instead of adding to it.
+        let first = handle(
+            &client,
+            "reserve_usage",
+            &json!({ "adminUserId": admin, "tokens": 400, "budgetTokens": 1_000 }),
+        )
+        .await
+        .expect("reserve");
+        assert_eq!(first["reserved"], true);
+        assert_eq!(first["used"], 400);
+
+        let over = handle(
+            &client,
+            "reserve_usage",
+            &json!({ "adminUserId": admin, "tokens": 700, "budgetTokens": 1_000 }),
+        )
+        .await
+        .expect("reserve over budget");
+        assert_eq!(over["reserved"], false);
+        assert_eq!(over["used"], 400);
+
+        handle(
+            &client,
+            "record_usage",
+            &json!({
+                "adminUserId": admin,
+                "promptTokens": 250,
+                "completionTokens": 50,
+                "reservedTokens": 400
+            }),
+        )
+        .await
+        .expect("record usage");
+
+        let usage = handle(&client, "usage", &json!({ "adminUserId": admin }))
+            .await
+            .expect("usage");
+        assert_eq!(usage["requests"], 1);
+        assert_eq!(usage["promptTokens"], 250);
+        assert_eq!(usage["completionTokens"], 50);
+
+        let fits = handle(
+            &client,
+            "reserve_usage",
+            &json!({ "adminUserId": admin, "tokens": 700, "budgetTokens": 1_000 }),
+        )
+        .await
+        .expect("reserve after settle");
+        assert_eq!(fits["reserved"], true, "300 spent leaves room for 700");
 
         client.batch_execute("ROLLBACK").await.expect("rollback");
     }

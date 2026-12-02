@@ -558,11 +558,12 @@ function ChatSession({
     () =>
       new DefaultChatTransport<AssistantUIMessage>({
         api: "/api/admin/assistant",
-        prepareSendMessagesRequest: ({ messages, body }) => ({
+        prepareSendMessagesRequest: ({ messages, body, trigger }) => ({
           body: {
             id: conversation.id,
             messages,
             model: typeof body?.model === "string" ? body.model : currentModel,
+            trigger,
           },
         }),
       }),

@@ -6,6 +6,7 @@ import { assistantInstructions } from "@/lib/platform/assistant/instructions";
 import {
   MAX_BODY_CHARS,
   MAX_MESSAGES,
+  estimateWireTokens,
   hasImageContent,
   requestSchema,
   toWireMessages,
@@ -13,10 +14,10 @@ import {
 import { listModels, streamRun } from "@/lib/platform/assistant/provider";
 import { activeAssistantProvider } from "@/lib/platform/assistant/providers";
 import {
-  assertWithinBudget,
   recordModelSpeed,
   recordUsage,
   requireConversation,
+  reserveBudget,
   saveMessages,
 } from "@/lib/platform/assistant/store";
 import { toolDefinitions } from "@/lib/platform/assistant/tools";
@@ -98,7 +99,6 @@ export async function POST(request: Request) {
     const uiMessages = all.slice(start);
 
     await requireConversation(actor.userId, conversationId);
-    await assertWithinBudget(actor.userId);
 
     if (uiMessages[uiMessages.length - 1]?.role !== "user") {
       throw new ApiError(422, "invalid_body", "The last message must be from the user.");
@@ -140,10 +140,29 @@ export async function POST(request: Request) {
       );
     }
 
+    // Claim the budget before the provider is called. The prompt estimate is
+    // capped at the model window because the agent compacts anything larger,
+    // and the output allowance is added so a normal run cannot spend the day
+    // over its cap without having claimed the tokens first.
+    const contextWindow = models.find((entry) => entry.id === model)?.contextWindow ?? 128_000;
+    const reservedTokens =
+      Math.min(estimateWireTokens(wire), contextWindow) + config.maxOutputTokens;
+    const reservation = await reserveBudget(actor.userId, reservedTokens);
+    if (!reservation.reserved) {
+      throw new ApiError(
+        429,
+        "assistant_budget_exhausted",
+        `The daily assistant budget of ${config.dailyTokenBudget.toLocaleString("en-US")} tokens is spent. It resets at 00:00 UTC.`,
+      );
+    }
+
     const runId = generateId();
     const assistantMessageId = generateId();
     const tools = toolDefinitions();
     const startedAt = Date.now();
+    // A regenerate re-sends the same user turn with the answer removed, so the
+    // store has to replace the old answer instead of appending a second one.
+    const regenerate = parsed.data.trigger === "regenerate-message";
 
     let context: AssistantContext | undefined;
     let dropped = 0;
@@ -371,6 +390,7 @@ export async function POST(request: Request) {
             conversationId,
             model,
             messages,
+            regenerate,
           });
         } catch (error) {
           console.error(`assistant could not persist conversation ${conversationId}`, error);
@@ -382,7 +402,7 @@ export async function POST(request: Request) {
             : { prompt: stepUsage.prompt, completion: stepUsage.completion };
 
         try {
-          await recordUsage(actor.userId, totals.prompt, totals.completion);
+          await recordUsage(actor.userId, totals.prompt, totals.completion, reservedTokens);
         } catch (error) {
           console.error("assistant could not record usage", error);
         }

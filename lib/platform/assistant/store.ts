@@ -1,4 +1,3 @@
-import { ApiError } from "@/lib/platform/api-error";
 import { assistantConfig } from "./config";
 import { assistantInternal } from "./bridge";
 import type {
@@ -69,12 +68,14 @@ export async function saveMessages(input: {
   conversationId: string;
   model: string;
   messages: AssistantUIMessage[];
+  regenerate?: boolean;
 }): Promise<void> {
   await assistantInternal<{ saved: number }>("save_messages", {
     adminUserId: input.adminUserId,
     conversationId: input.conversationId,
     model: input.model,
     messages: input.messages,
+    regenerate: input.regenerate === true,
   });
 }
 
@@ -93,26 +94,35 @@ export async function getUsage(adminUserId: string): Promise<AssistantUsage> {
   };
 }
 
-export async function assertWithinBudget(adminUserId: string): Promise<void> {
-  const usage = await getUsage(adminUserId);
-  if (usage.promptTokens + usage.completionTokens >= usage.budgetTokens) {
-    throw new ApiError(
-      429,
-      "assistant_budget_exhausted",
-      `The daily assistant budget of ${usage.budgetTokens.toLocaleString("en-US")} tokens is spent. It resets at 00:00 UTC.`,
-    );
-  }
+/**
+ * Claims part of the daily budget before a run starts. The check and the
+ * increment happen in one statement inside the agent, so two tabs cannot both
+ * read "not spent" and then spend the same tokens. The claim is reconciled with
+ * the real usage when the run settles.
+ */
+export async function reserveBudget(
+  adminUserId: string,
+  tokens: number,
+): Promise<{ reserved: boolean; used: number }> {
+  const config = assistantConfig();
+  return assistantInternal<{ reserved: boolean; used: number }>("reserve_usage", {
+    adminUserId,
+    tokens: Math.max(1, Math.ceil(tokens)),
+    budgetTokens: config.dailyTokenBudget,
+  });
 }
 
 export async function recordUsage(
   adminUserId: string,
   promptTokens: number,
   completionTokens: number,
+  reservedTokens = 0,
 ): Promise<void> {
   await assistantInternal<{ recorded: boolean }>("record_usage", {
     adminUserId,
     promptTokens,
     completionTokens,
+    reservedTokens,
   });
 }
 

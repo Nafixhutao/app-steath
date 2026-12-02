@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { redact, redactEmails, redactValue } from "@/lib/platform/assistant/redact";
-import { toWireMessages, hasImageContent } from "@/lib/platform/assistant/messages";
+import {
+  toWireMessages,
+  hasImageContent,
+  estimateWireTokens,
+} from "@/lib/platform/assistant/messages";
 import { priceOf } from "@/lib/platform/assistant/pricing";
 import { truncate } from "@/lib/platform/assistant/text";
 import type { AssistantUIMessage } from "@/lib/platform/assistant/types";
@@ -150,6 +154,20 @@ describe("toWireMessages", () => {
 
     expect(wire).toEqual([]);
     expect(hasImageContent(wire)).toBe(false);
+  });
+
+  it("estimates text at four characters per token and images at a flat cost", () => {
+    const wire = toWireMessages([uiMessage("user", [{ type: "text", text: "a".repeat(400) }])]);
+    expect(estimateWireTokens(wire)).toBe(100);
+
+    const withImage = toWireMessages([
+      uiMessage("user", [
+        { type: "text", text: "look" },
+        { type: "file", mediaType: "image/png", url: `data:image/png;base64,${"A".repeat(4_000)}` },
+      ]),
+    ]);
+    // The base64 length must not be read as prompt text; one image is 1,500.
+    expect(estimateWireTokens(withImage)).toBe(1_501);
   });
 
   it("does not resend every historical image on every turn", () => {
