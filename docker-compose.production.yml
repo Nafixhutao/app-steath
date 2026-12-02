@@ -44,6 +44,10 @@ x-app: &app
     # internal secret, provider key) comes from `.env`; only the in-network
     # address is fixed, because it is Compose's DNS name.
     ADMIN_ASSISTANT_AGENT_URL: http://ai-chat:8082
+    # The AI Agent runtime. The Control Plane signs every call with the same
+    # secret; the address is the Compose DNS name of the Rust service below.
+    AI_AGENT_RUNTIME_URL: http://ai-agent-runtime:8790
+    AI_AGENT_RUNTIME_SECRET: ${AI_AGENT_RUNTIME_SECRET}
   restart: unless-stopped
   logging: *logging
 
@@ -177,6 +181,51 @@ services:
       retries: 4
       start_period: 5s
 
+  # The AI Agent runtime (`/dashboard/ai-agent`). A Rust service that owns the
+  # Codex sessions: one shared bare mirror per repository, one `git worktree`
+  # per session, and `codex exec --json` running inside it. It holds the model
+  # provider credential and is the only process that clones customer code, so
+  # the Control Plane only reaches it over the signed internal API and never
+  # publishes a port.
+  ai-agent-runtime:
+    image: stealth-agent-runtime:${STEALTH_TAG:-local}
+    build:
+      context: ./agent-runtime
+      dockerfile: Dockerfile
+    container_name: stealth-ai-agent-runtime
+    restart: unless-stopped
+    logging: *logging
+    # The provider runs on the host (9router on 127.0.0.1:20128), so the
+    # container needs a route to the host gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      AGENT_RUNTIME_LISTEN: 0.0.0.0:8790
+      AGENT_RUNTIME_SECRET: ${AI_AGENT_RUNTIME_SECRET}
+      AGENT_RUNTIME_DATA_DIR: /var/lib/stealth-agent-runtime
+      AGENT_RUNTIME_CODEX_BIN: codex
+      AGENT_RUNTIME_CODEX_MODEL: ${AI_AGENT_CODEX_MODEL:-gpt-5.1-codex}
+      AGENT_RUNTIME_CODEX_BASE_URL: ${AI_AGENT_CODEX_BASE_URL}
+      AGENT_RUNTIME_CODEX_API_KEY: ${AI_AGENT_CODEX_API_KEY}
+      AGENT_RUNTIME_MAX_SESSIONS: ${AI_AGENT_MAX_SESSIONS:-4}
+      RUST_LOG: info
+    volumes:
+      - agent_runtime_data:/var/lib/stealth-agent-runtime
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    # Each active Codex turn is a Node-free native binary plus one or two git
+    # processes. 1 GB bounds a runaway session without letting it crowd the VPS.
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8790/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 10s
+
   # One shared object-storage server for every Project bucket. The Agent owns
   # its admin credentials and provisions tenant buckets/IAM users through `mc`;
   # neither the API nor the dashboard publishes a port. Caddy serves the public
@@ -284,3 +333,4 @@ volumes:
   caddy_data:
   caddy_config:
   agent_work:
+  agent_runtime_data:

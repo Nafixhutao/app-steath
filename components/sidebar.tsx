@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import {
   Archive,
+  Bot,
   Boxes,
   Check,
   ChevronDown,
@@ -38,6 +39,7 @@ type NavItem = { label: string; href: string; icon: LucideIcon };
 
 const primaryItems: NavItem[] = [
   { label: "Project", href: "/dashboard/projects", icon: Boxes },
+  { label: "AI Agent", href: "/dashboard/ai-agent", icon: Bot },
   { label: "Tim", href: "/dashboard/members", icon: Users },
   { label: "Service", href: "/dashboard/services", icon: Container },
   { label: "Database", href: "/dashboard/databases", icon: Database },

@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:go": "cd agent && go test ./...",
     "test:assistant": "cd assistant-agent && cargo test --locked --all-targets",
+    "test:agent-runtime": "cd agent-runtime && cargo test --locked --all-targets",
     "test:all": "npm run test && npm run test:go && npm run contract:check",
     "contract:generate": "npm run contract:generate:ts && npm run contract:generate:go",
     "contract:generate:ts": "openapi-typescript contracts/agent.openapi.yaml -o contracts/generated/agent.d.ts",

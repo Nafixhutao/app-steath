@@ -1,0 +1,19 @@
+# AI Agent memakai Codex CLI di worktree terisolasi
+
+Halaman `/dashboard/ai-agent` menjalankan agent coding di atas Codex CLI. Control Plane tetap menjadi satu-satunya gateway autentikasi dan kepemilikan Organization: ia memverifikasi sesi Member lalu memanggil service Rust `agent-runtime` lewat HTTP internal bertanda tangan HMAC. Runtime tidak pernah melihat cookie browser dan tidak menyimpan kredensial platform; ia hanya menerima `organizationId` dan `userId` yang sudah diverifikasi gateway.
+
+## Worktree per sesi
+
+Satu repository di-clone sekali menjadi bare mirror di `AGENT_RUNTIME_REPOS_DIR`, lalu setiap sesi mendapat `git worktree` sendiri di `AGENT_RUNTIME_WORKSPACES_DIR`. Dua agent dapat bekerja pada repository yang sama tanpa saling menimpa file, dan penghapusan sesi cukup melepas worktree tanpa menghapus mirror. Repository dibatasi ke clone URL HTTPS publik pada v1; autentikasi repository privat belum didukung.
+
+## Codex berjalan tanpa sandbox internal
+
+Codex dijalankan dengan `--dangerously-bypass-approvals-and-sandbox` karena container runtime-lah sandboxnya. Konsekuensinya container ini tidak boleh memegang Docker socket, kredensial platform, atau mount host, dan hanya boleh menulis ke worktree serta direktori datanya. Alternatifnya adalah mengaktifkan sandbox Codex, tetapi itu menambah ketergantungan pada `bwrap`/Landlock di dalam container yang sudah terisolasi.
+
+## Persistensi berbasis file
+
+Sesi disimpan sebagai `session.json` dan transkrip append-only `events.jsonl` di bawah `AGENT_RUNTIME_DATA_DIR`, bukan di PostgreSQL. Runtime jadi tidak butuh role database baru atau migrasi, dan transkrip tetap terbaca setelah restart. Konsekuensinya kuota dan audit lintas node harus ditangani Control Plane; runtime hanya mengatur kapasitas lokal lewat `AGENT_RUNTIME_MAX_SESSIONS`.
+
+## Provider model lewat Responses API
+
+Codex 0.172 menghapus `wire_api = "chat"`, jadi `CODEX_HOME/config.toml` yang ditulis runtime memakai `wire_api = "responses"` dan `env_key = "AGENT_RUNTIME_CODEX_API_KEY"`. Provider harus OpenAI-compatible pada endpoint Responses; kunci tidak pernah masuk ke image, hanya ke environment container.

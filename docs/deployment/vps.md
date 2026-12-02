@@ -188,6 +188,45 @@ checkpoint sebelum giliran lama dibuang; pemangkasan biasa hanya fallback bila
 panggilan ringkasan gagal. UI menampilkan pemakaian konteks dari
 `usage.prompt_tokens` yang benar-benar dilaporkan provider.
 
+## 5c. AI Agent (opsional)
+
+`/dashboard/ai-agent` adalah halaman Agent Coding. Control Plane hanya
+memverifikasi sesi Organization lalu memanggil container `ai-agent-runtime` lewat
+HTTP internal bertanda tangan HMAC; browser menerima NDJSON lewat proxy Next.js.
+Container runtime memegang `git` dan Codex CLI, menyimpan satu bare mirror per
+repository dan satu `git worktree` per sesi di volume `agent_runtime_data`, dan
+tidak memegang Docker socket maupun kredensial platform.
+
+Isi di `.env` lalu `up -d --build control-plane ai-agent-runtime`:
+
+| Variabel                  | Isi                                                                |
+| ------------------------- | ------------------------------------------------------------------ |
+| `AI_AGENT_RUNTIME_SECRET` | `openssl rand -hex 32`; harus sama di Control Plane dan runtime    |
+| `AI_AGENT_CODEX_BASE_URL` | endpoint provider yang mendukung OpenAI **Responses** API          |
+| `AI_AGENT_CODEX_API_KEY`  | key provider; dibaca Codex dari environment, tidak ditulis ke disk |
+| `AI_AGENT_CODEX_MODEL`    | id model yang dikenal provider                                     |
+| `AI_AGENT_MAX_SESSIONS`   | jumlah sesi aktif bersamaan; default `4`                           |
+
+Codex 0.172 menghapus `wire_api = "chat"`, jadi provider harus melayani
+`/v1/responses`. Runtime menulis `CODEX_HOME/config.toml` sendiri, menjalankan
+`codex exec --json` di dalam worktree, dan memakai `--dangerously-bypass-
+approvals-and-sandbox` karena container runtime adalah sandbox-nya: jangan
+mount path host ke container ini.
+
+Verifikasi:
+
+```bash
+docker compose -f docker-compose.production.yml ps ai-agent-runtime
+# healthy; log: agent-runtime: listening on 0.0.0.0:8790 (codex: codex-cli 0.172.0)
+
+docker compose -f docker-compose.production.yml logs --tail=50 ai-agent-runtime
+```
+
+Transkrip setiap sesi ada di `<volume>/sessions/<id>/events.jsonl` dan tetap
+disimpan setelah sesi dihapus (worktree-nya yang dibuang). Sesi yang macet di
+`working` bisa dihentikan dari UI; interrupt mengirim SIGTERM ke process group
+Codex lalu SIGKILL setelah grace period.
+
 ## 6. Restart
 
 | Aksi                                   | Harapan                                                                                                   |

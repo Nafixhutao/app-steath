@@ -80,6 +80,9 @@ jobs:
       - name: Test the assistant agent
         run: npm run test:assistant
 
+      - name: Test the AI Agent runtime
+        run: npm run test:agent-runtime
+
       - name: Check contract compatibility
         if: github.event_name == 'pull_request'
         env:
