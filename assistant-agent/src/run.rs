@@ -13,6 +13,10 @@ use crate::local_tools;
 use crate::openai;
 use crate::tools;
 
+/// Below this many tokens of room for the conversation, a step cannot produce a
+/// useful answer. The caller reports `context_too_small` instead of sending it.
+const MIN_INPUT_BUDGET: usize = 1_024;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunRequest {
@@ -354,10 +358,27 @@ async fn run(
         }
         steps += 1;
 
-        let budget =
-            input_budget(info.context_window, max_output, config.reserve_tokens, budget_overhead)
-                .saturating_sub(fixed)
-                .max(1_024);
+        let budget = input_budget(
+            info.context_window,
+            max_output,
+            config.reserve_tokens,
+            budget_overhead,
+        )
+        .saturating_sub(fixed);
+        if budget < MIN_INPUT_BUDGET {
+            // Sending anyway would either be rejected by the provider or silently
+            // truncated by it; say what is wrong and which lever fixes it.
+            let _ = tx.send(Event::Error {
+                code: "context_too_small".to_string(),
+                message: format!(
+                    "This model has a {}-token context window, but the system prompt and tool \
+                     definitions already need about {fixed} tokens, leaving no room for a \
+                     useful answer. Switch to a model with a larger context window.",
+                    info.context_window
+                ),
+            });
+            return;
+        }
         let (next, dropped, shrunk) =
             compact_for_window(messages, budget, client, config, &provider, &model).await;
         if dropped > 0 || shrunk > 0 {
@@ -440,8 +461,45 @@ async fn run(
         });
 
         for call in &turn.tool_calls {
-            let input: Value = serde_json::from_str(&call.function.arguments)
-                .unwrap_or_else(|_| Value::Object(Default::default()));
+            // Never run a tool on arguments the model did not actually produce.
+            // A truncated or malformed fragment used to become `{}`, which made
+            // every optional argument take its default and run a real query.
+            let parsed = serde_json::from_str::<Value>(&call.function.arguments);
+            let input = match parsed {
+                Ok(Value::Object(map)) => Value::Object(map),
+                _ => {
+                    let message = format!(
+                        "The model sent arguments for {} that are not a JSON object, so the tool \
+                         was not run.",
+                        call.function.name
+                    );
+                    let _ = tx.send(Event::ToolCall {
+                        id: call.id.clone(),
+                        name: call.function.name.clone(),
+                        input: serde_json::json!({}),
+                    });
+                    let output = serde_json::json!({
+                        "error": "invalid_tool_arguments",
+                        "message": message,
+                    })
+                    .to_string();
+                    let _ = tx.send(Event::ToolResult {
+                        id: call.id.clone(),
+                        ok: false,
+                        ms: 0,
+                        output: output.clone(),
+                        truncated: false,
+                        summary: None,
+                        href: None,
+                        error: Some(message),
+                    });
+                    messages.push(Msg::Tool {
+                        tool_call_id: call.id.clone(),
+                        content: output,
+                    });
+                    continue;
+                }
+            };
 
             // Announce the call before deciding whether it is allowed. The UI
             // rejects a result whose call was never announced, and a model that
@@ -502,7 +560,9 @@ async fn run(
                 None => None,
             };
             let outcome = match local {
-                Some(local) if local.ok => local,
+                // A definitive answer (invalid input, unknown target) is final:
+                // asking the Control Plane again would only repeat the rejection.
+                Some(local) if local.ok || local.definitive => local,
                 Some(local) => {
                     eprintln!(
                         "{} failed in Rust, falling back to the Control Plane: {:?}",

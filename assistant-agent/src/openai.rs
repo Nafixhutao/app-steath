@@ -351,7 +351,7 @@ async fn read_stream(
             }
             if payload == "[DONE]" {
                 turn.decode_ms = decode_ms(&first, &last);
-                return Ok(finish(turn, calls));
+                return complete(turn, calls);
             }
 
             let parsed: Chunk = match serde_json::from_str(payload) {
@@ -417,7 +417,36 @@ async fn read_stream(
     }
 
     turn.decode_ms = decode_ms(&first, &last);
-    Ok(finish(turn, calls))
+    // A provider that closes the stream without `[DONE]` and without a
+    // `finish_reason` was cut off mid-answer: the text the admin already saw is
+    // only part of a sentence, and any tool call still in flight has a truncated
+    // argument string. Say so instead of reporting a successful turn.
+    if turn.finish_reason.is_empty() {
+        return Err(AgentError::new(
+            "stream_truncated",
+            "The provider closed the stream before the answer finished, so this reply is \
+             incomplete. Try again.",
+        ));
+    }
+    complete(turn, calls)
+}
+
+/// Finalises a streamed turn and refuses the shape that must never reach the
+/// caller: a reply whose `finish_reason` claims tool calls but kept none, which
+/// would otherwise look like a normal answer.
+fn complete(
+    turn: Turn,
+    calls: BTreeMap<u64, (String, String, String)>,
+) -> Result<Turn, AgentError> {
+    let turn = finish(turn, calls);
+    if turn.finish_reason == "tool_calls" && turn.tool_calls.is_empty() {
+        return Err(AgentError::new(
+            "provider_protocol_error",
+            "The model asked to call a tool but sent no usable call, so this turn was stopped. \
+             Try again.",
+        ));
+    }
+    Ok(turn)
 }
 
 /// Milliseconds between the first and last streamed fragment. Zero when the
@@ -525,6 +554,24 @@ mod tests {
         assert!(!quota_exhausted(429, "rate limit reached, please retry"));
         assert!(!quota_exhausted(500, "billing"));
         assert!(!quota_exhausted(400, "insufficient_quota"));
+    }
+
+    #[test]
+    fn refuses_a_tool_call_turn_that_kept_no_call() {
+        let mut turn = Turn::default();
+        turn.finish_reason = "tool_calls".to_string();
+        let error = match complete(turn, BTreeMap::new()) {
+            Ok(_) => panic!("a tool_calls turn with no usable call must fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "provider_protocol_error");
+    }
+
+    #[test]
+    fn accepts_a_plain_stop_without_tool_calls() {
+        let mut turn = Turn::default();
+        turn.finish_reason = "stop".to_string();
+        assert!(complete(turn, BTreeMap::new()).is_ok());
     }
 
     #[test]

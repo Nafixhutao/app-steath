@@ -193,6 +193,10 @@ services:
     restart: unless-stopped
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
+      # Only the Caddy on-demand TLS ask URL uses this, and that URL is stored in
+      # Caddy's config. Keeping it separate means a leak there cannot reach the
+      # Agent API.
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN:-}
       AGENT_ADDR: ":8081"
       AGENT_NAME: ${AGENT_NAME:-node-1}
       AGENT_WORK_DIR: /var/lib/stealth-agent

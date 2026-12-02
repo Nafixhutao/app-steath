@@ -162,6 +162,30 @@ fn finish(
         href: Some(href.to_string()),
         error: None,
         truncated: shaped_truncated || extra_truncated,
+        definitive: false,
+    }
+}
+
+/// A call the tool refused: missing or unusable arguments, or a target that does
+/// not exist. It is reported as a failure so the model can correct itself, and it
+/// is definitive so the Control Plane fallback is not asked the same question.
+fn reject(
+    href: &str,
+    data: Value,
+    summary: String,
+    extra_truncated: bool,
+    max_chars: usize,
+) -> ToolOutcome {
+    let (content, shaped_truncated) = shape(data, max_chars);
+    let summary = crate::context::truncate(&summary, 160, "…");
+    ToolOutcome {
+        content,
+        ok: false,
+        summary: Some(summary.clone()),
+        href: Some(href.to_string()),
+        error: Some(summary),
+        truncated: shaped_truncated || extra_truncated,
+        definitive: true,
     }
 }
 
@@ -173,6 +197,7 @@ fn failed(message: String) -> ToolOutcome {
         href: None,
         error: Some(message),
         truncated: false,
+        definitive: false,
     }
 }
 
@@ -284,7 +309,7 @@ async fn get_deployment(
     max_chars: usize,
 ) -> Result<ToolOutcome, tokio_postgres::Error> {
     let Some(id) = text(input, "deploymentId") else {
-        return Ok(finish(
+        return Ok(reject(
             "/admin/runs",
             json!({ "error": "invalid_tool_input", "issues": [{ "path": "deploymentId", "message": "Required" }] }),
             "Invalid input for get_deployment".to_string(),
@@ -297,7 +322,7 @@ async fn get_deployment(
         .query(&format!(r#"{DEPLOYMENT_SELECT} WHERE d."id" = $1"#), &[&id])
         .await?;
     let Some(row) = rows.first() else {
-        return Ok(finish(
+        return Ok(reject(
             "/admin/runs",
             json!({ "error": "deployment_not_found", "deploymentId": id }),
             "Deployment not found".to_string(),
@@ -841,7 +866,7 @@ async fn search_accounts(
     max_chars: usize,
 ) -> Result<ToolOutcome, tokio_postgres::Error> {
     let Some(query) = text(input, "query") else {
-        return Ok(finish(
+        return Ok(reject(
             "/admin/users",
             json!({ "error": "invalid_tool_input", "issues": [{ "path": "query", "message": "Required" }] }),
             "Invalid input for search_accounts".to_string(),
@@ -1172,7 +1197,7 @@ async fn search_build_logs(
     max_chars: usize,
 ) -> Result<ToolOutcome, tokio_postgres::Error> {
     let Some(search) = text(input, "search") else {
-        return Ok(finish(
+        return Ok(reject(
             "/admin/logs",
             json!({ "error": "invalid_tool_input", "issues": [{ "path": "search", "message": "Required" }] }),
             "Invalid input for search_build_logs".to_string(),
@@ -1319,6 +1344,23 @@ mod tests {
     #[test]
     fn escapes_like_wildcards() {
         assert_eq!(escape_like("a_b%c\\d"), "a\\_b\\%c\\\\d");
+    }
+
+    #[test]
+    fn rejections_are_failures_that_do_not_fall_back() {
+        let outcome = reject(
+            "/admin/runs",
+            json!({ "error": "invalid_tool_input" }),
+            "Invalid input for get_deployment".to_string(),
+            false,
+            12_000,
+        );
+        assert!(!outcome.ok);
+        assert!(outcome.definitive);
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some("Invalid input for get_deployment")
+        );
     }
 
     /// Every SQL statement here was ported from the Node projections, and a

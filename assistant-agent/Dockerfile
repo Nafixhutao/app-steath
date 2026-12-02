@@ -1,7 +1,8 @@
 # The Console Assistant agent. It is a separate process from the Control Plane
 # because the agent loop is Rust: it holds the provider credential, streams tokens,
-# and enforces the context budget. It never talks to PostgreSQL; every data read
-# goes back through the signed tool endpoint on the Control Plane.
+# and enforces the context budget. Its read-only tools query PostgreSQL directly
+# (`src/local_tools.rs`); the signed tool endpoint on the Control Plane is only a
+# fallback, so this process does hold a database connection.
 #
 # Build context is `./assistant-agent`, not the repository root, so the Rust
 # toolchain never sees node_modules or .next.

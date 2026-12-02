@@ -138,16 +138,12 @@ impl Msg {
 /// How much of the model window may be spent on everything that is not the
 /// completion: `max_output` is what this run may generate, `reserve` absorbs the
 /// estimator's error, and `overhead` is the prompt the gateway inserts itself.
-pub fn input_budget(
-    window: usize,
-    max_output: usize,
-    reserve: usize,
-    overhead: usize,
-) -> usize {
-    let raw = window.saturating_sub(max_output + reserve + overhead);
-    // Below a couple of thousand tokens there is nothing useful to send; the
-    // caller surfaces the failure instead of shredding the conversation.
-    raw.max(2_048)
+///
+/// The result is not floored: when the window cannot hold the system prompt and
+/// the tool definitions, the caller reports `context_too_small` instead of
+/// sending a request the provider will reject.
+pub fn input_budget(window: usize, max_output: usize, reserve: usize, overhead: usize) -> usize {
+    window.saturating_sub(max_output + reserve + overhead)
 }
 
 pub struct Compaction {
@@ -238,9 +234,22 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
 
     let dropped = stage1.len().saturating_sub(kept.len());
     if dropped > 0 && kept.iter().all(|m| !matches!(m, Msg::User { .. })) {
-        kept.push(Msg::user(
-            "Continue with the tools available; earlier context was trimmed.",
-        ));
+        // Dropping the newest question and replacing it with a canned one makes
+        // the model answer something nobody asked. Keep that turn, trimmed, even
+        // though it is what pushed the window over.
+        match stage1.iter().rev().find(|m| matches!(m, Msg::User { .. })) {
+            Some(Msg::User { content }) => {
+                let mut content = content.clone();
+                content.truncate_text(
+                    budget.saturating_mul(3),
+                    "\n…[truncated to fit the model context]",
+                );
+                kept.push(Msg::User { content });
+            }
+            _ => kept.push(Msg::user(
+                "Continue with the tools available; earlier context was trimmed.",
+            )),
+        }
     }
     if dropped > 0 {
         kept.insert(
@@ -481,8 +490,40 @@ mod tests {
     }
 
     #[test]
-    fn input_budget_never_collapses_below_the_floor() {
-        assert_eq!(input_budget(1_000, 500, 500, 500), 2_048);
+    fn keeps_the_newest_question_instead_of_inventing_one() {
+        // The last message is the assistant's, so the walk backwards keeps it and
+        // then rejects the oversized question before it. The question is what the
+        // model has to answer, so it is trimmed and kept, not swapped for a
+        // canned "continue" turn.
+        let question = format!("what broke in {}", "z".repeat(10_000));
+        let messages = vec![
+            Msg::user("earlier"),
+            Msg::user(&question),
+            Msg::Assistant {
+                content: Some("ok".to_string()),
+                tool_calls: Vec::new(),
+            },
+        ];
+
+        let compaction = compact(messages, 1_000);
+        assert!(compaction.dropped > 0);
+        let kept: Vec<&Msg> = compaction
+            .messages
+            .iter()
+            .filter(|m| matches!(m, Msg::User { .. }))
+            .collect();
+        assert_eq!(kept.len(), 1, "the real question must survive");
+        let content = match kept[0] {
+            Msg::User { content } => content.text().unwrap_or_default(),
+            other => panic!("expected a user message, got {other:?}"),
+        };
+        assert!(content.starts_with("what broke in"));
+        assert!(content.contains("truncated to fit"));
+    }
+
+    #[test]
+    fn input_budget_never_goes_negative() {
+        assert_eq!(input_budget(1_000, 500, 500, 500), 0);
         assert_eq!(input_budget(1_000_000, 4_096, 2_048, 5_000), 988_856);
     }
 

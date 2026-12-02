@@ -17,6 +17,10 @@ pub struct ToolOutcome {
     pub href: Option<String>,
     pub error: Option<String>,
     pub truncated: bool,
+    /// The tool answered definitively (invalid input, unknown target), so the
+    /// Control Plane fallback must not be attempted: it would return the same
+    /// rejection after a signed round trip.
+    pub definitive: bool,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +117,7 @@ pub async fn call(
             href: data.href,
             error: data.error,
             truncated: data.truncated,
+            definitive: false,
         },
         Err(error) => failed(format!("tool gateway returned an unreadable body: {error}")),
     }
@@ -126,6 +131,7 @@ fn failed(message: String) -> ToolOutcome {
         href: None,
         error: Some(message),
         truncated: false,
+        definitive: false,
     }
 }
 
@@ -282,6 +288,7 @@ pub async fn platform_overview(
         href: Some("/admin".to_string()),
         error: None,
         truncated: false,
+        definitive: false,
     }
 }
 
