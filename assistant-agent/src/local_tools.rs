@@ -130,14 +130,22 @@ fn redact_value(value: &Value, depth: usize) -> Value {
 
 fn shape(value: Value, max_chars: usize) -> (String, bool) {
     let text = serde_json::to_string(&redact_value(&value, 0)).unwrap_or_else(|_| "{}".to_string());
-    if text.chars().count() <= max_chars {
+    let original = text.chars().count();
+    if original <= max_chars {
         return (text, false);
     }
     let preview = crate::context::truncate(&text, max_chars.saturating_sub(400), "");
+    let shown = preview.chars().count();
+    // The model can only decide whether to re-query if it knows what it lost:
+    // a bare "truncated" reads the same for one missing row and a whole log.
+    // Tool results are compact JSON (one physical line), so characters are the
+    // meaningful unit here; line counts are reported where plain text is cut.
     let wrapped = json!({
         "truncated": true,
+        "originalCharacters": original,
+        "shownCharacters": shown,
         "note": format!(
-            "This result was larger than {max_chars} characters. Narrow the query (smaller limit or shorter time window) to see the rest."
+            "This result was {original} characters, over the {max_chars}-character budget; only the first {shown} characters are shown. Narrow the query (smaller limit or shorter time window) to see the rest."
         ),
         "preview": preview,
     });
@@ -145,6 +153,31 @@ fn shape(value: Value, max_chars: usize) -> (String, bool) {
         serde_json::to_string(&wrapped).unwrap_or_else(|_| "{}".to_string()),
         true,
     )
+}
+
+/// Result budgets by tool class, as a fraction of the configured cap.
+///
+/// One cap cannot serve both ends: `infrastructure_health` is a single snapshot
+/// (12.7k on this platform) that the model cannot narrow by re-running it, while
+/// `search_build_logs` can always be re-run with a smaller window. Snapshots
+/// therefore get 2× the base, detail and search results get 2/3, and compact
+/// snapshots get 1/3. Values are fractions of `ASSISTANT_MAX_TOOL_RESULT_CHARS`,
+/// so raising that variable still raises every class.
+fn tool_budget(name: &str, base: usize) -> usize {
+    let (numerator, denominator) = match name {
+        "platform_overview" | "status_page" | "search_accounts" => (1, 3),
+        "get_deployment"
+        | "list_deployments"
+        | "list_operations"
+        | "list_error_groups"
+        | "list_incidents"
+        | "list_abuse_reports"
+        | "list_scan_findings"
+        | "search_build_logs" => (2, 3),
+        "infrastructure_health" => (2, 1),
+        _ => (1, 1),
+    };
+    base.saturating_mul(numerator) / denominator
 }
 
 fn finish(
@@ -1266,6 +1299,7 @@ pub async fn execute(
     input: &Value,
     admin_user_id: &str,
 ) -> Option<ToolOutcome> {
+    let max_chars = tool_budget(name, max_chars);
     let outcome = match name {
         "platform_overview" => {
             Ok(crate::tools::platform_overview(db, redis_url, max_chars).await)
@@ -1354,6 +1388,34 @@ mod tests {
     #[test]
     fn escapes_like_wildcards() {
         assert_eq!(escape_like("a_b%c\\d"), "a\\_b\\%c\\\\d");
+    }
+
+    #[test]
+    fn truncation_note_reports_what_was_lost() {
+        let value = json!({
+            "rows": (0..500)
+                .map(|index| format!("row {index} padding padding"))
+                .collect::<Vec<_>>(),
+        });
+        let (content, truncated) = shape(value, 2_000);
+
+        assert!(truncated);
+        let parsed: Value = serde_json::from_str(&content).expect("the preview must stay valid JSON");
+        assert_eq!(parsed["truncated"], true);
+        let original = parsed["originalCharacters"].as_u64().expect("original size");
+        assert!(original > 2_000);
+        assert!(parsed["shownCharacters"].as_u64().expect("shown size") > 0);
+        let note = parsed["note"].as_str().expect("note");
+        assert!(note.contains(&original.to_string()));
+        assert!(note.contains("only the first"));
+    }
+
+    #[test]
+    fn result_budget_follows_the_tool_class() {
+        assert_eq!(tool_budget("platform_overview", 12_000), 4_000);
+        assert_eq!(tool_budget("get_deployment", 12_000), 8_000);
+        assert_eq!(tool_budget("infrastructure_health", 12_000), 24_000);
+        assert_eq!(tool_budget("some_new_tool", 12_000), 12_000);
     }
 
     #[test]

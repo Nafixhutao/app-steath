@@ -57,17 +57,51 @@ type Shaped = { text: string; truncated: boolean };
  */
 export function shape(value: unknown, maxChars = MAX_OUTPUT_CHARS): Shaped {
   const text = JSON.stringify(redactValue(value));
-  if (text.length <= maxChars) {
+  const original = Array.from(text).length;
+  if (original <= maxChars) {
     return { text, truncated: false };
   }
 
-  const preview = text.slice(0, maxChars - 400);
+  const preview = truncate(text, Math.max(maxChars - 400, 0), "");
+  const shown = Array.from(preview).length;
+  // A bare "truncated" reads the same for one missing row and a whole log.
+  // Tool results are compact JSON (one physical line), so characters are the
+  // meaningful unit here; line counts are reported where plain text is cut.
   const wrapped = JSON.stringify({
     truncated: true,
-    note: `This result was larger than ${maxChars} characters. Narrow the query (smaller limit or shorter time window) to see the rest.`,
+    originalCharacters: original,
+    shownCharacters: shown,
+    note: `This result was ${original} characters, over the ${maxChars}-character budget; only the first ${shown} characters are shown. Narrow the query (smaller limit or shorter time window) to see the rest.`,
     preview,
   });
   return { text: wrapped, truncated: true };
+}
+
+/**
+ * Result budgets by tool class, mirroring `assistant-agent/src/local_tools.rs`.
+ *
+ * One cap cannot serve both ends: `infrastructure_health` is a snapshot the
+ * model cannot narrow by re-running it, while `search_build_logs` can always be
+ * re-run with a smaller window. Snapshots get 2x the base, detail and search
+ * results 2/3, and compact snapshots 1/3.
+ */
+export function toolBudget(name: string, base = MAX_OUTPUT_CHARS): number {
+  const fractions: Record<string, [number, number]> = {
+    platform_overview: [1, 3],
+    status_page: [1, 3],
+    search_accounts: [1, 3],
+    get_deployment: [2, 3],
+    list_deployments: [2, 3],
+    list_operations: [2, 3],
+    list_error_groups: [2, 3],
+    list_incidents: [2, 3],
+    list_abuse_reports: [2, 3],
+    list_scan_findings: [2, 3],
+    search_build_logs: [2, 3],
+    infrastructure_health: [2, 1],
+  };
+  const [numerator, denominator] = fractions[name] ?? [1, 1];
+  return Math.floor((base * numerator) / denominator);
 }
 
 function clamp(value: number | undefined, fallback: number, max: number): number {
@@ -454,7 +488,7 @@ export async function executeTool(
 
   try {
     const result = await tool.run(parsed.data as never, context);
-    const shaped = shape(result.data);
+    const shaped = shape(result.data, toolBudget(name));
     return {
       ok: true,
       output: shaped.text,

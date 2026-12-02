@@ -6,6 +6,7 @@ import {
   estimateWireTokens,
 } from "@/lib/platform/assistant/messages";
 import { priceOf } from "@/lib/platform/assistant/pricing";
+import { shape, toolBudget } from "@/lib/platform/assistant/tools";
 import { truncate } from "@/lib/platform/assistant/text";
 import type { AssistantUIMessage } from "@/lib/platform/assistant/types";
 
@@ -221,6 +222,29 @@ describe("truncate", () => {
     const out = truncate(text, 10);
     expect(Array.from(out)).toHaveLength(10);
     expect(out.endsWith("…")).toBe(true);
+  });
+});
+
+describe("tool result budgets", () => {
+  it("scales the cap by tool class", () => {
+    expect(toolBudget("platform_overview", 12_000)).toBe(4_000);
+    expect(toolBudget("infrastructure_health", 12_000)).toBe(24_000);
+    expect(toolBudget("get_deployment", 12_000)).toBe(8_000);
+    expect(toolBudget("unknown_tool", 12_000)).toBe(12_000);
+  });
+
+  it("tells the model how much the preview dropped", () => {
+    const rows = Array.from({ length: 500 }, (_, index) => ({ index, text: "padding" }));
+    const shaped = shape({ rows }, 2_000);
+
+    expect(shaped.truncated).toBe(true);
+    const parsed = JSON.parse(shaped.text) as Record<string, unknown>;
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.originalCharacters as number).toBeGreaterThan(2_000);
+    expect(parsed.shownCharacters as number).toBeGreaterThan(0);
+    expect(String(parsed.note)).toContain(String(parsed.originalCharacters));
+    expect(String(parsed.note)).toContain("only the first");
+    expect(Array.from(String(parsed.preview))).toHaveLength(parsed.shownCharacters as number);
   });
 });
 

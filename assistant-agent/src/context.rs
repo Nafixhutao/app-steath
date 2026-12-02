@@ -42,11 +42,26 @@ impl UserContent {
         }
     }
 
-    fn truncate_text(&mut self, chars: usize, suffix: &str) {
+    fn truncate_text(&mut self, chars: usize, reason: &str) {
         if let UserContent::Text(text) = self {
-            *text = truncate(text, chars, suffix);
+            if text.chars().count() > chars {
+                let marker = truncation_marker(text, chars, reason);
+                *text = truncate(text, chars, &marker);
+            }
         }
     }
+}
+
+/// A bare "truncated" marker hides whether one line or a whole log is missing,
+/// so the model cannot tell how much evidence it lost. The marker names the
+/// original size and line count, like Codex's truncation notices.
+fn truncation_marker(text: &str, kept: usize, reason: &str) -> String {
+    let lines = text.lines().count();
+    format!(
+        "\n…[{reason}: kept {kept} of {} characters ({lines} line{})]",
+        text.chars().count(),
+        if lines == 1 { "" } else { "s" }
+    )
 }
 
 /// One OpenAI chat message. The Control Plane sends this shape and the provider
@@ -181,9 +196,10 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
             {
                 if content.chars().count() > 600 {
                     shrunk += 1;
+                    let marker = truncation_marker(content, 600, "older tool output truncated");
                     stage1.push(Msg::Tool {
                         tool_call_id: tool_call_id.clone(),
-                        content: truncate(content, 600, "\n…[older tool output truncated]"),
+                        content: truncate(content, 600, &marker),
                     });
                     continue;
                 }
@@ -227,7 +243,7 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
         if content.tokens() > budget {
             content.truncate_text(
                 budget.saturating_mul(3),
-                "\n…[truncated to fit the model context]",
+                "truncated to fit the model context",
             );
         }
     }
@@ -242,7 +258,7 @@ pub fn compact(messages: Vec<Msg>, budget: usize) -> Compaction {
                 let mut content = content.clone();
                 content.truncate_text(
                     budget.saturating_mul(3),
-                    "\n…[truncated to fit the model context]",
+                    "truncated to fit the model context",
                 );
                 kept.push(Msg::User { content });
             }
@@ -447,6 +463,16 @@ mod tests {
         };
         assert!(shrunk.len() < 700, "tool output was not shrunk");
         assert!(shrunk.contains("older tool output truncated"));
+        assert!(shrunk.contains("kept 600 of 5000 characters (1 line)"));
+    }
+
+    #[test]
+    fn truncation_marker_names_original_size_and_lines() {
+        let marker = truncation_marker(&"line\n".repeat(100), 600, "older tool output truncated");
+        assert!(marker.contains("kept 600 of 500 characters (100 lines)"));
+
+        let single = truncation_marker("one line", 4, "trimmed");
+        assert!(single.contains("(1 line)"));
     }
 
     #[test]
