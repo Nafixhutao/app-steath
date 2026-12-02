@@ -2,6 +2,8 @@ module stealth/agent
 
 go 1.27
 
+toolchain go1.27.4
+
 require github.com/oapi-codegen/runtime v1.8.0
 
 require (

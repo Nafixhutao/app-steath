@@ -11,6 +11,14 @@
 
 name: stealth
 
+# The default json-file driver has no size cap, so a crash loop or a chatty
+# build can fill the disk. Every long-running service rotates its own log.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-app: &app
   image: stealth-app:${STEALTH_TAG:-local}
   build:
@@ -32,13 +40,19 @@ x-app: &app
     # Kept under each container's mem_limit so V8 collects instead of letting
     # the kernel OOM-kill the process. Both processes idle around 70-110 MB.
     NODE_OPTIONS: --max-old-space-size=384
+    # The AI Chat engine. Every other assistant setting (enabled flag, model,
+    # internal secret, provider key) comes from `.env`; only the in-network
+    # address is fixed, because it is Compose's DNS name.
+    ADMIN_ASSISTANT_AGENT_URL: http://ai-chat:8082
   restart: unless-stopped
+  logging: *logging
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: stealth-postgres
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: stealth
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -57,6 +71,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     command:
       ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
@@ -112,6 +127,56 @@ services:
       agent:
         condition: service_started
 
+  # The AI Chat engine (`/admin/ai-chat`). Kept apart from the Control Plane
+  # because it is Rust and because it is the only process holding a model
+  # provider credential. It owns the transcript, the usage counters, and the
+  # provider rows; the Control Plane verifies the admin session and delegates
+  # to its signed `/internal` endpoint. Read-only tools run here against the
+  # same database, with the signed `/api/internal/assistant/tool` route kept as
+  # a fallback.
+  ai-chat:
+    image: stealth-ai-chat:${STEALTH_TAG:-local}
+    build:
+      context: ./assistant-agent
+      dockerfile: Dockerfile
+    container_name: stealth-ai-chat
+    restart: unless-stopped
+    logging: *logging
+    # The provider runs on the host (9router on 127.0.0.1:20128), so the
+    # container needs a route to the host gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ASSISTANT_LISTEN: 0.0.0.0:8082
+      ASSISTANT_PROVIDER_BASE_URL: ${ADMIN_ASSISTANT_PROVIDER_BASE_URL}
+      ASSISTANT_PROVIDER_API_KEY: ${ADMIN_ASSISTANT_PROVIDER_API_KEY}
+      ASSISTANT_MODEL: ${ADMIN_ASSISTANT_MODEL}
+      ASSISTANT_TOOL_ENDPOINT: http://control-plane:3000/api/internal/assistant/tool
+      ASSISTANT_INTERNAL_SECRET: ${ADMIN_ASSISTANT_INTERNAL_SECRET}
+      # Read-only platform data for tools that run inside the Rust process.
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      # The sealed provider keys are opened here, in the process that uses
+      # them, so the agent needs the same key the Control Plane writes with.
+      ENV_ENCRYPTION_KEY: ${ENV_ENCRYPTION_KEY}
+      ASSISTANT_MAX_STEPS: ${ADMIN_ASSISTANT_MAX_STEPS:-8}
+      ASSISTANT_MAX_OUTPUT_TOKENS: ${ADMIN_ASSISTANT_MAX_OUTPUT_TOKENS:-4096}
+      RUST_LOG: ${ADMIN_ASSISTANT_LOG:-info}
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    # The binary is small and stateless; 128 MB bounds a runaway loop far above
+    # its working set.
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 5s
+
   # One shared object-storage server for every Project bucket. The Agent owns
   # its admin credentials and provisions tenant buckets/IAM users through `mc`;
   # neither the API nor the dashboard publishes a port. Caddy serves the public
@@ -122,6 +187,7 @@ services:
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     container_name: stealth-minio
     restart: unless-stopped
+    logging: *logging
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -138,8 +204,13 @@ services:
       dockerfile: Dockerfile.agent
     container_name: stealth-agent
     restart: unless-stopped
+    logging: *logging
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
+      # Only the Caddy on-demand TLS ask URL uses this, and that URL is stored in
+      # Caddy's config. Keeping it separate means a leak there cannot reach the
+      # Agent API.
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN:-}
       AGENT_ADDR: ":8081"
       AGENT_NAME: ${AGENT_NAME:-node-1}
       AGENT_WORK_DIR: /var/lib/stealth-agent
@@ -175,6 +246,7 @@ services:
     image: caddy:2-alpine
     container_name: stealth-caddy
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./infra/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -198,6 +270,7 @@ services:
     image: cloudflare/cloudflared:latest
     container_name: stealth-cloudflared
     restart: unless-stopped
+    logging: *logging
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}

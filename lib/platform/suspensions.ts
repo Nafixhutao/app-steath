@@ -1,5 +1,6 @@
 import { pool } from "./db.ts";
 import { ApiError } from "./api-error.ts";
+import { escapeLike } from "./like.ts";
 import { nodeAgent } from "./node-agent.ts";
 
 async function setNodeSuspension(serviceId: string, suspended: boolean, restore = false) {
@@ -18,9 +19,9 @@ export async function listAdminResources(query: string) {
     `SELECT o."id" AS "organizationId", o."name" AS "organizationName", o."slug" AS "organizationSlug", o."suspendedAt",
       s."id" AS "serviceId", s."name" AS "serviceName", s."platformHostname", s."status"
     FROM "organization" o LEFT JOIN "project" p ON p."organizationId" = o."id" LEFT JOIN "service" s ON s."projectId" = p."id"
-    WHERE o."name" ILIKE $1 OR o."slug" ILIKE $1 OR s."name" ILIKE $1 OR s."platformHostname" ILIKE $1
+    WHERE o."name" ILIKE $1 ESCAPE '\' OR o."slug" ILIKE $1 ESCAPE '\' OR s."name" ILIKE $1 ESCAPE '\' OR s."platformHostname" ILIKE $1 ESCAPE '\'
     ORDER BY o."name", s."name" LIMIT 100`,
-    [`%${query}%`],
+    [`%${escapeLike(query)}%`],
   );
   return result.rows;
 }

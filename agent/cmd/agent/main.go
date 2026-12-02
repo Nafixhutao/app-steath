@@ -66,10 +66,19 @@ func main() {
 	// Caddy asks the Control Plane before it issues a certificate. The endpoint
 	// runs inside the Caddy container, so a loopback Control Plane URL is
 	// rewritten to the host gateway the container can reach.
+	//
+	// Caddy's `ask` request carries no configurable headers, so the credential
+	// has to travel in the query string. Use a dedicated token: this URL is
+	// stored in Caddy's config, and a leaked ask token must not also open every
+	// Agent endpoint.
+	askToken := os.Getenv("AGENT_ASK_TOKEN")
+	if askToken == "" {
+		askToken = token
+	}
 	controlPlaneURL := os.Getenv("CONTROL_PLANE_URL")
 	if controlPlaneURL != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		askURL := caddyAskURL(controlPlaneURL, token)
+		askURL := caddyAskURL(controlPlaneURL, askToken)
 		if err := router.ConfigureOnDemandTLS(ctx, askURL); err != nil {
 			log.Printf("caddy on-demand TLS: %v", err)
 		}

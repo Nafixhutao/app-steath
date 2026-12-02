@@ -54,11 +54,31 @@ jobs:
           go-version-file: agent/go.mod
           cache: false
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies
         run: npm ci
 
       - name: Verify contract and run test suite
         run: npm run ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build the Control Plane
+        env:
+          NEXT_PUBLIC_BETTER_AUTH_URL: http://localhost:3000
+          DATABASE_URL: postgresql://build:build@127.0.0.1:5432/build
+          BETTER_AUTH_SECRET: build-placeholder-secret-at-least-32-chars
+          BETTER_AUTH_URL: http://localhost:3000
+        run: npm run build
+
+      - name: Vet the Node Agent
+        run: cd agent && go vet ./...
+
+      - name: Test the assistant agent
+        run: npm run test:assistant
 
       - name: Check contract compatibility
         if: github.event_name == 'pull_request'

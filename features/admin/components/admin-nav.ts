@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   Bug,
   ChartNoAxesCombined,
   BrainCircuit,
@@ -64,6 +65,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Users", href: "/admin/users", icon: Users },
       { label: "Models & Providers", href: "/admin/providers", icon: Server },
       { label: "Usage", href: "/admin/usage", icon: ChartNoAxesCombined },
+      { label: "AI Chat", href: "/admin/ai-chat", icon: Bot },
     ],
   },
   {

@@ -22,6 +22,12 @@
   --color-warning: #d9a441;
   --color-info: #3c87ff;
   --color-violet: #b5a8ff;
+  /* TuffUI screen tokens; overridden per screen by its own theme block. */
+  --color-surface-inset: #101010;
+  --color-brand: #0a84ff;
+  --color-brand-foreground: #ffffff;
+  --color-positive: #30d158;
+  --color-negative: #ff453a;
   --radius-control-sm: 6px;
   --radius-control: 8px;
   --radius-card: 12px;
@@ -509,6 +515,9 @@ body {
 }
 ::placeholder {
   color: #6d6974;
+}
+[data-ai-chat] ::placeholder {
+  color: var(--muted-foreground);
 }
 @keyframes dashboard-shimmer {
   0% {

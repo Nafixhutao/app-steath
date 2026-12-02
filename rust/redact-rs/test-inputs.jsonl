@@ -1,0 +1,7 @@
+{"fn":"redact","args":["contact nafi@example.com about deployment dep_123\nkey sk-f6a6ebf33ea795e2-uvc0z5-8dcdb44f\ntoken ghp_abcdefghijklmnopqrstuvwxyz012345\ndsn postgresql://stealth:hunter2@db:5432/app"]}
+{"fn":"redact","args":["env_1"]}
+{"fn":"redact","args":["DATABASE_URL"]}
+{"fn":"redact","args":["postgresql://stealth:hunter2@db/app"]}
+{"fn":"redact","args":["owner nafi@example.com"]}
+{"fn":"redact","args":["build failed at 2026-12-01T00:00:00Z: exit code 1; see logs for the stack trace"]}
+{"fn":"redact","args":["status ok; 42 requests; latency 18ms; region sg-singapore-1; no secrets here"]}

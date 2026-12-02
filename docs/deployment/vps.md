@@ -146,6 +146,48 @@ docker compose -f docker-compose.production.yml exec -T control-plane \
   node -e "fetch('http://agent:8081/v1/health',{headers:{authorization:'Bearer '+process.env.AGENT_TOKEN}}).then(async r=>console.log(r.status,await r.text()))"
 ```
 
+## 5b. Console Assistant (opsional)
+
+`/admin/ai-chat` dilayani oleh dua proses: Control Plane (sesi admin, orkestrasi
+stream, redaksi, penegakan budget) dan container `ai-chat` (loop model Rust,
+penyimpanan transkrip, penghitung pemakaian, dan baris provider). Agent memegang
+kredensial provider; Control Plane tidak. Tool read-only dijalankan langsung di
+container `ai-chat` terhadap PostgreSQL yang sama; `POST
+/api/internal/assistant/tool` yang ditandatangani HMAC hanya fallback bila
+implementasi lokal gagal.
+
+Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane ai-chat`:
+
+| Variabel                             | Isi                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| `ADMIN_ASSISTANT_ENABLED`            | `true`                                                               |
+| `ADMIN_ASSISTANT_MODEL`              | id model dari katalog provider, mis. `Laudddddd/deepseek-v4.1-flash` |
+| `ADMIN_ASSISTANT_PROVIDER_BASE_URL`  | `http://host.docker.internal:20128/v1` bila 9router di host          |
+| `ADMIN_ASSISTANT_PROVIDER_API_KEY`   | key provider                                                         |
+| `ADMIN_ASSISTANT_INTERNAL_SECRET`    | `openssl rand -hex 32`; harus sama di kedua container                |
+| `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | batas token per admin per hari (UTC), default `300000`               |
+
+Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`
+yang sudah ada di service `ai-chat`. Jangan membuka port 8082 ke host: hanya
+Control Plane yang perlu menghubunginya.
+
+Verifikasi:
+
+```bash
+docker compose -f docker-compose.production.yml exec -T ai-chat \
+  curl -fsS http://127.0.0.1:8082/health
+# {"model":"...","status":"ok"}
+
+docker compose -f docker-compose.production.yml logs --tail=50 ai-chat
+```
+
+Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
+runtime, jadi mengganti `ADMIN_ASSISTANT_MODEL` tidak perlu menebak angka.
+Percakapan yang lebih panjang dari jendela model diringkas oleh model menjadi
+checkpoint sebelum giliran lama dibuang; pemangkasan biasa hanya fallback bila
+panggilan ringkasan gagal. UI menampilkan pemakaian konteks dari
+`usage.prompt_tokens` yang benar-benar dilaporkan provider.
+
 ## 6. Restart
 
 | Aksi                                   | Harapan                                                                                                   |
