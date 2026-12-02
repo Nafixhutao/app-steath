@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assistantInstructions } from "@/lib/platform/assistant/instructions";
+import { toolNames } from "@/lib/platform/assistant/tools";
 
 /**
  * Some open-weight models answer "I am Claude" from their training data even
@@ -23,5 +24,13 @@ describe("assistant instructions", () => {
 
     expect(text).toContain("Never claim to be Claude");
     expect(text).not.toContain("configured this run to use the model id");
+  });
+
+  it("names every tool the agent can actually call", () => {
+    const text = assistantInstructions(new Date("2026-12-01T00:00:00.000Z"));
+
+    for (const name of toolNames()) {
+      expect(text).toContain(`\`${name}\``);
+    }
   });
 });

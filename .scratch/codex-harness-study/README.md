@@ -558,3 +558,13 @@ Tiga pelajaran dengan dampak terbesar sudah diterapkan ke `assistant-agent`:
 Yang **tidak** diambil, dengan alasan: pohon multi-agent, pipeline memory async,
 compaction remote, rollout JSONL, dan sandbox OS — semuanya menjawab masalah
 Codex yang tidak dimiliki chat admin read-only ini.
+
+---
+
+## 8. Putaran 2
+
+Studi lanjutan pada commit yang sama ada di [`round-2.md`](round-2.md): lima area
+(permukaan tool, loop model, konteks, persistensi, safety), gap analysis terhadap
+kode kita di `00079f4`, dan prioritas P6–P11. Tiga temuan utamanya: read-only
+belum ditegakkan di database, argumen tool bertipe salah jatuh ke default
+diam-diam, dan loop agent belum punya tes end-to-end dengan provider palsu.
