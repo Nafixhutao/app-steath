@@ -245,6 +245,14 @@ async fn events(
     let mut receiver = state.registry.subscribe(&session).await;
     let dir = state.config.data_dir.join("sessions").join(&session_id);
     let (tx, rx) = mpsc::channel::<Result<Vec<u8>, Infallible>>(128);
+    // Cloudflare terminates an HTTP response after ~100 seconds without bytes.
+    // A comment frame keeps an idle session's stream open; the browser skips
+    // lines that are not JSON, so it never renders as an event.
+    let mut heartbeat = tokio::time::interval_at(
+        tokio::time::Instant::now() + std::time::Duration::from_secs(15),
+        std::time::Duration::from_secs(15),
+    );
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     tokio::spawn(async move {
         let mut last_sent = after;
@@ -265,18 +273,25 @@ async fn events(
         }
 
         loop {
-            match receiver.recv().await {
-                Ok(event) => {
-                    if event.seq <= last_sent {
-                        continue;
+            tokio::select! {
+                received = receiver.recv() => match received {
+                    Ok(event) => {
+                        if event.seq <= last_sent {
+                            continue;
+                        }
+                        last_sent = event.seq;
+                        if send_event(&tx, &event).await.is_err() {
+                            return;
+                        }
                     }
-                    last_sent = event.seq;
-                    if send_event(&tx, &event).await.is_err() {
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                },
+                _ = heartbeat.tick() => {
+                    if tx.send(Ok(b": keep-alive\n".to_vec())).await.is_err() {
                         return;
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }
         }
     });

@@ -186,6 +186,9 @@ export default function AiAgentPage() {
           after,
           signal: controller.signal,
           onEvent,
+          onOpen: () => {
+            if (!cancelled) setStreamError(null);
+          },
         });
       } catch (cause) {
         if (!cancelled && !controller.signal.aborted) {

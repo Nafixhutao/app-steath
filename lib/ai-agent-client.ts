@@ -68,11 +68,14 @@ export async function streamAgentEvents(input: {
   after: number;
   signal: AbortSignal;
   onEvent: (event: AgentEvent) => void;
+  onOpen?: () => void;
 }): Promise<void> {
   const response = await fetch(
     `/api/ai-agent/sessions/${encodeURIComponent(input.sessionId)}/events?after=${Math.max(0, input.after)}`,
     { signal: input.signal, cache: "no-store" },
   );
+
+  if (response.ok) input.onOpen?.();
 
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as {
