@@ -17,3 +17,5 @@ Sesi disimpan sebagai `session.json` dan transkrip append-only `events.jsonl` di
 ## Provider model lewat Responses API
 
 Codex 0.172 menghapus `wire_api = "chat"`, jadi `CODEX_HOME/config.toml` yang ditulis runtime memakai `wire_api = "responses"` dan `env_key = "AGENT_RUNTIME_CODEX_API_KEY"`. Provider harus OpenAI-compatible pada endpoint Responses; kunci tidak pernah masuk ke image, hanya ke environment container.
+
+Nama model provider kustom tidak ada di katalog bawaan Codex, sehingga setiap turn memakai metadata fallback dan Codex mengeluarkan warning. Runtime karenanya menulis satu entri `model-catalog.json` dari prompt Codex yang diambil Dockerfile pada tag versi yang sama, lalu menunjuknya lewat `model_catalog_json`. Tanpa file prompt (mis. saat `cargo run` lokal) runtime tetap jalan dengan metadata fallback; notice lama yang terlanjur tersimpan juga tidak lagi dikirim saat replay.

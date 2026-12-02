@@ -213,6 +213,11 @@ Codex 0.172 menghapus `wire_api = "chat"`, jadi provider harus melayani
 approvals-and-sandbox` karena container runtime adalah sandbox-nya: jangan
 mount path host ke container ini.
 
+Model kustom otomatis mendapat entri `model-catalog.json` yang dibangun dari
+prompt Codex di image (tag versi di-pin), jadi warning "Defaulting to fallback
+metadata" tidak lagi muncul. Override path prompt dengan
+`AGENT_RUNTIME_CODEX_BASE_INSTRUCTIONS` bila image memakai prompt lain.
+
 Verifikasi:
 
 ```bash

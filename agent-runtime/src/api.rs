@@ -14,7 +14,12 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-use crate::{auth, events::AgentEvent, session::CreateSessionInput, AppState};
+use crate::{
+    auth,
+    events::{is_obsolete_notice, AgentEvent},
+    session::CreateSessionInput,
+    AppState,
+};
 
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
@@ -266,6 +271,9 @@ async fn events(
                     continue;
                 }
                 last_sent = last_sent.max(event.seq);
+                if is_obsolete_notice(&event) {
+                    continue;
+                }
                 if send_event(&tx, &event).await.is_err() {
                     return;
                 }
@@ -280,6 +288,9 @@ async fn events(
                             continue;
                         }
                         last_sent = event.seq;
+                        if is_obsolete_notice(&event) {
+                            continue;
+                        }
                         if send_event(&tx, &event).await.is_err() {
                             return;
                         }

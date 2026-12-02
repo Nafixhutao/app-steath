@@ -15,6 +15,7 @@ pub struct Config {
     pub codex_home: PathBuf,
     pub codex_bin: String,
     pub codex_model: Option<String>,
+    pub codex_base_instructions: PathBuf,
     pub codex_provider_base_url: Option<String>,
     pub codex_provider_api_key: Option<String>,
     pub max_sessions: usize,
@@ -65,6 +66,11 @@ impl Config {
                 .ok()
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty()),
+            codex_base_instructions: PathBuf::from(
+                env::var("AGENT_RUNTIME_CODEX_BASE_INSTRUCTIONS").unwrap_or_else(|_| {
+                    "/usr/local/share/stealth/codex-base-instructions.md".to_string()
+                }),
+            ),
             codex_provider_base_url: env::var("AGENT_RUNTIME_CODEX_BASE_URL")
                 .ok()
                 .map(|value| value.trim().trim_end_matches('/').to_string())
@@ -95,10 +101,16 @@ impl Config {
         };
 
         let model = self.codex_model.as_deref().unwrap_or("gpt-5.1-codex");
+        let catalog = self.write_model_catalog(model).await;
+        let catalog_line = match &catalog {
+            Some(path) => format!("model_catalog_json = {path:?}\n"),
+            None => String::new(),
+        };
         let config = format!(
             concat!(
                 "model = {model:?}\n",
                 "model_provider = \"stealth\"\n",
+                "{catalog_line}",
                 "approval_policy = \"never\"\n",
                 "sandbox_mode = \"danger-full-access\"\n",
                 "\n",
@@ -110,6 +122,7 @@ impl Config {
             ),
             model = model,
             base_url = base_url,
+            catalog_line = catalog_line,
         );
 
         let path = self.codex_home.join("config.toml");
@@ -117,6 +130,46 @@ impl Config {
             .await
             .map_err(|error| format!("write CODEX_HOME/config.toml: {error}"))?;
         Ok(())
+    }
+
+    /// Codex ships metadata for a fixed set of OpenAI models. Anything else is
+    /// resolved with a synthetic fallback and Codex warns on every turn that it
+    /// lacks metadata. A catalog file makes the provider model explicit without
+    /// changing the wire protocol, so the runtime writes one entry per process
+    /// from the base instructions shipped with the pinned Codex version.
+    async fn write_model_catalog(&self, model: &str) -> Option<PathBuf> {
+        let instructions = match tokio::fs::read_to_string(&self.codex_base_instructions).await {
+            Ok(text) if !text.trim().is_empty() => text,
+            Ok(_) => {
+                eprintln!(
+                    "agent-runtime: {} is empty; keeping the Codex fallback model metadata",
+                    self.codex_base_instructions.display()
+                );
+                return None;
+            }
+            Err(error) => {
+                eprintln!(
+                    "agent-runtime: cannot read {}: {error}; keeping the Codex fallback model metadata",
+                    self.codex_base_instructions.display()
+                );
+                return None;
+            }
+        };
+
+        let catalog = serde_json::to_vec_pretty(&model_catalog(model, &instructions)).ok()?;
+        let mut contents = catalog;
+        contents.push(b'\n');
+        let path = self.codex_home.join("model-catalog.json");
+        match write_if_changed(&path, &contents).await {
+            Ok(()) => Some(path),
+            Err(error) => {
+                eprintln!(
+                    "agent-runtime: cannot write {}: {error}; keeping the Codex fallback model metadata",
+                    path.display()
+                );
+                None
+            }
+        }
     }
 
     pub async fn ensure_dirs(&self) -> Result<(), String> {
@@ -143,4 +196,101 @@ async fn write_if_changed(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("toml.tmp");
     tokio::fs::write(&tmp, contents).await?;
     tokio::fs::rename(&tmp, path).await
+}
+
+/// Mirrors `model_info_from_slug` in Codex's models manager, which is what an
+/// unknown slug resolves to today. The only difference is that a catalog entry
+/// has an explicit origin, so Codex no longer warns about missing metadata.
+fn model_catalog(model: &str, instructions: &str) -> serde_json::Value {
+    serde_json::json!({
+        "models": [{
+            "slug": model,
+            "display_name": model,
+            "description": null,
+            "supported_reasoning_levels": [],
+            "shell_type": "unified_exec",
+            "visibility": "none",
+            "supported_in_api": true,
+            "priority": 99,
+            "additional_speed_tiers": [],
+            "service_tiers": [],
+            "default_service_tier": null,
+            "availability_nux": null,
+            "upgrade": null,
+            "include_skills_usage_instructions": false,
+            "include_plugin_usage_instructions": false,
+            "include_apps_usage_instructions": false,
+            "supports_reasoning_summary_parameter": true,
+            "default_reasoning_summary": "auto",
+            "support_verbosity": false,
+            "default_verbosity": null,
+            "apply_patch_tool_type": null,
+            "web_search_tool_type": "text",
+            "truncation_policy": { "mode": "bytes", "limit": 10_000 },
+            "supports_image_detail_original": false,
+            "context_window": 272_000,
+            "max_context_window": 272_000,
+            "auto_compact_token_limit": null,
+            "comp_hash": null,
+            "effective_context_window_percent": 95,
+            "experimental_supported_tools": [],
+            "input_modalities": ["text", "image"],
+            "supports_search_tool": false,
+            "supports_experimental_context": false,
+            "use_responses_lite": false,
+            "supports_reasoning_effort_updates": false,
+            "node_repl_auto_review_required": false,
+            "node_repl_disabled": false,
+            "auto_review_model_override": null,
+            "model_specialty": null,
+            "tool_mode": null,
+            "multi_agent_version": null,
+            "multi_agent_reasoning_effort": null,
+            "multi_agent_tools_in_code_mode": null,
+            "guardian": null,
+            "base_instructions": instructions,
+        }]
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_describes_the_configured_model_once() {
+        let catalog = model_catalog("tokenrouter/some-model", "You are Codex.");
+        let models = catalog["models"].as_array().expect("models array");
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0]["slug"], "tokenrouter/some-model");
+        assert_eq!(models[0]["base_instructions"], "You are Codex.");
+        assert_eq!(models[0]["shell_type"], "unified_exec");
+        assert_eq!(models[0]["context_window"], 272_000);
+    }
+
+    #[test]
+    fn catalog_entry_carries_every_required_model_info_field() {
+        let catalog = model_catalog("custom/model", "instructions");
+        let model = &catalog["models"][0];
+        for field in [
+            "slug",
+            "display_name",
+            "description",
+            "supported_reasoning_levels",
+            "shell_type",
+            "visibility",
+            "supported_in_api",
+            "priority",
+            "availability_nux",
+            "upgrade",
+            "support_verbosity",
+            "default_verbosity",
+            "apply_patch_tool_type",
+            "truncation_policy",
+            "experimental_supported_tools",
+            "base_instructions",
+        ] {
+            assert!(model.get(field).is_some(), "{field}");
+        }
+    }
 }

@@ -33,6 +33,21 @@ pub fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
+/// Codex emitted this warning on every turn while a custom provider model had
+/// no catalog entry. The runtime now writes one, so both live frames and
+/// transcripts recorded before the fix would only repeat a stale notice.
+pub fn is_obsolete_notice(event: &AgentEvent) -> bool {
+    event.kind == "notice"
+        && event
+            .data
+            .get("message")
+            .and_then(Value::as_str)
+            .is_some_and(|message| {
+                message.starts_with("Model metadata for ")
+                    && message.contains("Defaulting to fallback metadata")
+            })
+}
+
 /// Translate one Codex JSONL record into the runtime's vocabulary.
 ///
 /// Codex mixes lifecycle records (`turn.started`) with item records
@@ -168,7 +183,7 @@ fn normalize_item(item: &Value) -> Vec<(String, Value)> {
 mod tests {
     use serde_json::json;
 
-    use super::normalize_codex;
+    use super::{is_obsolete_notice, normalize_codex, AgentEvent};
 
     #[test]
     fn thread_and_turn_records_become_runtime_events() {
@@ -238,5 +253,23 @@ mod tests {
             "item": { "id": "i2", "type": "error", "message": "sandbox denied the command" }
         }));
         assert_eq!(failure[0].0, "error");
+    }
+
+    #[test]
+    fn stale_model_metadata_notices_are_filtered_on_read() {
+        let stale = AgentEvent::new(
+            1,
+            "notice",
+            json!({
+                "message": "Model metadata for `custom-model` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."
+            }),
+        );
+        assert!(is_obsolete_notice(&stale));
+
+        let current = AgentEvent::new(2, "notice", json!({ "message": "workspace restored" }));
+        assert!(!is_obsolete_notice(&current));
+
+        let error = AgentEvent::new(3, "error", stale.data.clone());
+        assert!(!is_obsolete_notice(&error));
     }
 }

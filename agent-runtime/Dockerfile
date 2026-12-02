@@ -25,11 +25,15 @@ COPY src ./src
 RUN touch src/main.rs && cargo build --release --locked
 
 # Pinned: the runtime parses the JSONL schema of this Codex release, and the
-# provider config it writes (`wire_api = "responses"`) is validated by it.
+# provider config it writes (`wire_api = "responses"`) is validated by it. The
+# prompt file is fetched from the same tag so the model catalog entry the runtime
+# writes keeps Codex's own base instructions instead of inventing new ones.
 FROM node:24-bookworm-slim AS codex
-RUN npm install --global --no-audit --no-fund @openai/codex@0.172.0
+ARG CODEX_VERSION=0.172.0
+RUN npm install --global --no-audit --no-fund @openai/codex@${CODEX_VERSION}
 
 FROM node:24-bookworm-slim AS runner
+ARG CODEX_VERSION=0.172.0
 
 # `git` clones and diffs the workspace; `ripgrep` is what Codex uses to search
 # it; `curl` backs the healthcheck and `ca-certificates` makes HTTPS clones and
@@ -46,7 +50,11 @@ RUN apt-get update \
 
 COPY --from=codex /usr/local/lib/node_modules/@openai /usr/local/lib/node_modules/@openai
 RUN ln -s ../lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex \
-    && codex --version
+    && codex --version \
+    && mkdir -p /usr/local/share/stealth \
+    && curl -fsSL "https://raw.githubusercontent.com/openai/codex/rust-v${CODEX_VERSION}/codex-rs/models-manager/prompt.md" \
+        -o /usr/local/share/stealth/codex-base-instructions.md \
+    && test -s /usr/local/share/stealth/codex-base-instructions.md
 
 COPY --from=builder /app/target/release/stealth-agent-runtime /usr/local/bin/stealth-agent-runtime
 

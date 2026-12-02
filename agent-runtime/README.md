@@ -20,6 +20,14 @@ Control Plane harus memakai `AI_AGENT_RUNTIME_URL` dan
 `AI_AGENT_RUNTIME_SECRET` yang sama. Halaman akan menampilkan notice setup bila
 keduanya kosong.
 
+Model dari provider kustom tidak ada di katalog bawaan Codex, jadi Codex
+mengeluarkan warning "Defaulting to fallback metadata" setiap turn. Runtime
+menulis `$CODEX_HOME/model-catalog.json` dari prompt Codex yang ditunjuk
+`AGENT_RUNTIME_CODEX_BASE_INSTRUCTIONS` (default
+`/usr/local/share/stealth/codex-base-instructions.md`, diisi Dockerfile dari tag
+Codex yang di-pin) dan mendaftarkannya lewat `model_catalog_json`. Bila file
+prompt tidak ada, runtime tetap berjalan dengan metadata fallback.
+
 ## API
 
 Semua route kecuali `/health` memakai HMAC-SHA256 atas
