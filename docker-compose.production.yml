@@ -11,6 +11,14 @@
 
 name: stealth
 
+# The default json-file driver has no size cap, so a crash loop or a chatty
+# build can fill the disk. Every long-running service rotates its own log.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-app: &app
   image: stealth-app:${STEALTH_TAG:-local}
   build:
@@ -37,12 +45,14 @@ x-app: &app
     # address is fixed, because it is Compose's DNS name.
     ADMIN_ASSISTANT_AGENT_URL: http://ai-chat:8082
   restart: unless-stopped
+  logging: *logging
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: stealth-postgres
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: stealth
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -61,6 +71,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     command:
       ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
@@ -130,6 +141,7 @@ services:
       dockerfile: Dockerfile
     container_name: stealth-ai-chat
     restart: unless-stopped
+    logging: *logging
     # The provider runs on the host (9router on 127.0.0.1:20128), so the
     # container needs a route to the host gateway.
     extra_hosts:
@@ -175,6 +187,7 @@ services:
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     container_name: stealth-minio
     restart: unless-stopped
+    logging: *logging
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -191,6 +204,7 @@ services:
       dockerfile: Dockerfile.agent
     container_name: stealth-agent
     restart: unless-stopped
+    logging: *logging
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
       # Only the Caddy on-demand TLS ask URL uses this, and that URL is stored in
@@ -232,6 +246,7 @@ services:
     image: caddy:2-alpine
     container_name: stealth-caddy
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./infra/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -255,6 +270,7 @@ services:
     image: cloudflare/cloudflared:latest
     container_name: stealth-cloudflared
     restart: unless-stopped
+    logging: *logging
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}

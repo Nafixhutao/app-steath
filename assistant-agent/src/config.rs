@@ -96,7 +96,10 @@ impl Config {
             provider_overhead_tokens: number("ASSISTANT_PROVIDER_OVERHEAD_TOKENS", 5000),
             max_tool_result_chars: number("ASSISTANT_MAX_TOOL_RESULT_CHARS", 12_000),
             run_timeout_ms: number("ASSISTANT_RUN_TIMEOUT_MS", 180_000),
-            request_timeout_ms: number("ASSISTANT_REQUEST_TIMEOUT_MS", 120_000),
+            // Strictly above the run timeout, so a provider stream is always
+            // stopped by the run's own deadline and reported as `run_timeout`
+            // instead of dying as a transport error first.
+            request_timeout_ms: number("ASSISTANT_REQUEST_TIMEOUT_MS", 195_000),
             include_usage: number::<u8>("ASSISTANT_INCLUDE_USAGE", 1) == 1,
             listen: var("ASSISTANT_LISTEN", Some("0.0.0.0:8082")),
             database_url: optional("DATABASE_URL"),

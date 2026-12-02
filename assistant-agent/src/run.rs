@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use crate::catalog::{ModelInfo, SharedCatalog};
 use crate::config::{Config, Provider};
 use crate::context::{self, estimate, input_budget, Msg};
+use crate::db::Database;
 use crate::local_tools;
 use crate::openai;
 use crate::tools;
@@ -110,7 +111,7 @@ pub async fn execute(
     config: Arc<Config>,
     client: reqwest::Client,
     catalog: SharedCatalog,
-    db: Option<Arc<tokio_postgres::Client>>,
+    db: Option<Arc<Database>>,
     request: RunRequest,
     tx: UnboundedSender<Event>,
     mut cancel: watch::Receiver<bool>,
@@ -299,7 +300,7 @@ async fn run(
     config: &Config,
     client: &reqwest::Client,
     catalog: &SharedCatalog,
-    db: Option<Arc<tokio_postgres::Client>>,
+    db: Option<Arc<Database>>,
     request: RunRequest,
     tx: &UnboundedSender<Event>,
 ) {
@@ -545,18 +546,27 @@ async fn run(
             // Every read-only tool runs in this process against PostgreSQL. A
             // local failure falls back to the signed Control Plane endpoint
             // rather than breaking the answer the admin is waiting for.
-            let local = match db.as_deref() {
-                Some(db) => {
-                    local_tools::execute(
-                        db,
-                        config.redis_url.as_deref(),
-                        config.max_tool_result_chars,
-                        &call.function.name,
-                        &input,
-                        &request.admin_user_id,
-                    )
-                    .await
-                }
+            let local = match db.as_ref() {
+                Some(database) => match database.get().await {
+                    Ok(db) => {
+                        local_tools::execute(
+                            &db,
+                            config.redis_url.as_deref(),
+                            config.max_tool_result_chars,
+                            &call.function.name,
+                            &input,
+                            &request.admin_user_id,
+                        )
+                        .await
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "assistant database unavailable for {}: {error}",
+                            call.function.name
+                        );
+                        None
+                    }
+                },
                 None => None,
             };
             let outcome = match local {

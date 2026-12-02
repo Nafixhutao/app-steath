@@ -332,20 +332,30 @@ async fn get_deployment(
     };
 
     let deployment = deployment_of(row, None);
-    let lines = db
+    // A failed build can emit millions of lines. Count them in SQL and read only
+    // the tail the tool actually shows, instead of materialising the whole log
+    // in this process.
+    let total: i64 = db
+        .query_one(
+            r#"SELECT count(*) FROM "build_log" WHERE "deploymentId" = $1"#,
+            &[&id],
+        )
+        .await?
+        .get(0);
+    let tail: Vec<String> = db
         .query(
-            r#"SELECT "message" FROM "build_log" WHERE "deploymentId" = $1 ORDER BY "sequence""#,
+            r#"SELECT "message" FROM (
+                   SELECT "message", "sequence" FROM "build_log"
+                   WHERE "deploymentId" = $1
+                   ORDER BY "sequence" DESC
+                   LIMIT 120
+               ) recent
+               ORDER BY "sequence""#,
             &[&id],
         )
         .await?
         .iter()
-        .map(|line| line.get::<_, String>("message"))
-        .collect::<Vec<_>>();
-
-    let tail: Vec<String> = lines
-        .iter()
-        .skip(lines.len().saturating_sub(120))
-        .map(|line| crate::context::truncate(line, 400, "…"))
+        .map(|line| crate::context::truncate(&line.get::<_, String>("message"), 400, "…"))
         .collect();
 
     let summary = format!(
@@ -362,10 +372,10 @@ async fn get_deployment(
         "/admin/runs",
         json!({
             "deployment": deployment,
-            "buildLog": { "totalLines": lines.len(), "tail": tail },
+            "buildLog": { "totalLines": total, "tail": tail },
         }),
         summary,
-        lines.len() > tail.len(),
+        total > tail.len() as i64,
         max_chars,
     ))
 }
@@ -1207,7 +1217,7 @@ async fn search_build_logs(
     };
     let hours = clamp(number(input, "windowHours"), 24, 720) as i32;
     let limit = clamp(number(input, "limit"), 50, 100);
-    let pattern = format!("%{search}%");
+    let pattern = format!("%{}%", escape_like(&search));
 
     let rows = db
         .query(
@@ -1215,7 +1225,7 @@ async fn search_build_logs(
                       "message"
                FROM "build_log"
                WHERE "createdAt" >= now() - make_interval(hours => $1::int)
-                 AND "message" ILIKE $2
+                 AND "message" ILIKE $2 ESCAPE '\'
                ORDER BY "createdAt" DESC
                LIMIT $3"#,
             &[&hours, &pattern, &limit],

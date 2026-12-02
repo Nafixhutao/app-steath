@@ -37,7 +37,10 @@ export function assistantConfig(): AssistantConfig {
     dailyTokenBudget: count(process.env.ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET, 300_000),
     maxSteps: count(process.env.ADMIN_ASSISTANT_MAX_STEPS, 8),
     maxOutputTokens: count(process.env.ADMIN_ASSISTANT_MAX_OUTPUT_TOKENS, 4096),
-    requestTimeoutMs: count(process.env.ADMIN_ASSISTANT_TIMEOUT_MS, 180_000),
+    // Must outlive the agent's own `ASSISTANT_RUN_TIMEOUT_MS` (180s), or the
+    // Control Plane aborts the fetch before the agent can send its clean
+    // `run_timeout` event.
+    requestTimeoutMs: count(process.env.ADMIN_ASSISTANT_TIMEOUT_MS, 210_000),
   };
 }
 

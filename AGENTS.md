@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Perintah
 
-- `npm run ci` — gerbang CI yang sebenarnya: `next typegen` → `typecheck` → `format:check` → `test:all`. Pakai ini sebelum push; `npm run lint` tetap tidak dijalankan CI, jadi panggil sendiri.
+- `npm run ci` — gerbang CI yang sebenarnya: `next typegen` → `typecheck` → `format:check` → `test:all`. Pakai ini sebelum push; `npm run lint`, `npm run build`, dan `go vet` dijalankan CI sebagai langkah terpisah, jadi jalankan sendiri juga.
 - `npm test` — Vitest untuk `tests/**` dan `worker/**`, serial (`fileParallelism: false`). Butuh PostgreSQL hidup; `tests/helpers/database.ts` membuat database `stealth_hosting_test` sendiri (override lewat `TEST_DATABASE_URL`). Redis hanya dipakai `tests/platform/redis.test.ts`.
 - `npm run test:go` — tes Node Agent; memakai engine Docker sungguhan sehingga `docker version` harus berhasil. Tes build melewati dirinya sendiri bila Docker mati.
 - `npm run test:assistant` — `cargo test --locked --all-targets` untuk crate `assistant-agent/`; butuh `cargo` lokal. CI memasang toolchain Rust sendiri dan `npm run ci` tidak menjalankannya.
@@ -38,7 +38,7 @@ sg docker -c "docker compose -f docker-compose.production.yml up -d --build cont
 - `lib/platform/**` adalah service layer server: repository PostgreSQL, state machine Deployment, backup, kuota, audit. Jangan taruh logika domain di route handler.
 - `worker/` proses worker: klaim Build Job (`FOR UPDATE SKIP LOCKED`, satu per node) lalu memanggil Node Agent. Efek samping runtime Docker hanya boleh lewat Agent.
 - `agent/` module Go `stealth/agent` — satu-satunya proses yang memegang `/var/run/docker.sock`; ia juga memprogram Caddy lewat admin API dan join network tiap Project. Kontrak HTTP-nya `contracts/agent.openapi.yaml`.
-- `assistant-agent/` crate Rust untuk AI Chat (`/admin/ai-chat`), dijalankan sebagai service Compose `ai-chat`. Ia memegang kredensial provider, loop model, dan eksekusi seluruh tool read-only langsung ke PostgreSQL (`assistant-agent/src/local_tools.rs`). Endpoint internal bertanda tangan HMAC ke Control Plane (`app/api/internal/assistant/tool`) tetap ada sebagai fallback; konteks per model dibaca dari `/v1/models` provider, bukan di-hardcode. Penyimpanan percakapan dan CRUD provider masih di Control Plane.
+- `assistant-agent/` crate Rust untuk AI Chat (`/admin/ai-chat`), dijalankan sebagai service Compose `ai-chat`. Ia memegang kredensial provider, loop model, penyimpanan percakapan dan penghitung pemakaian, baris provider beserta kunci tersegelnya, serta eksekusi seluruh tool read-only langsung ke PostgreSQL (`assistant-agent/src/local_tools.rs`). Control Plane hanya memegang sesi admin dan meneruskan operasi penyimpanan lewat endpoint `/internal` bertanda tangan HMAC; endpoint `app/api/internal/assistant/tool` tetap ada sebagai fallback tool. Konteks per model dibaca dari `/v1/models` provider, bukan di-hardcode.
 - `database/migrations/` bernomor berurutan dan dijalankan `scripts/migrate.mts`; `scripts/generate-auth-schema.mts` hanya mencetak SQL Better Auth, bukan sumber migrasi.
 
 ## Konvensi yang mudah dilanggar

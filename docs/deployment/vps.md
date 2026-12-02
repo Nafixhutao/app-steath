@@ -148,10 +148,13 @@ docker compose -f docker-compose.production.yml exec -T control-plane \
 
 ## 5b. Console Assistant (opsional)
 
-`/admin/ai-chat` dilayani oleh dua proses: Control Plane (sesi admin, tool,
-redaksi, penyimpanan transkrip) dan container `ai-chat` (loop model Rust).
-Agent memegang kredensial provider; Control Plane tidak. Semua pembacaan data
-lewat `POST /api/internal/assistant/tool` yang ditandatangani HMAC.
+`/admin/ai-chat` dilayani oleh dua proses: Control Plane (sesi admin, orkestrasi
+stream, redaksi, penegakan budget) dan container `ai-chat` (loop model Rust,
+penyimpanan transkrip, penghitung pemakaian, dan baris provider). Agent memegang
+kredensial provider; Control Plane tidak. Tool read-only dijalankan langsung di
+container `ai-chat` terhadap PostgreSQL yang sama; `POST
+/api/internal/assistant/tool` yang ditandatangani HMAC hanya fallback bila
+implementasi lokal gagal.
 
 Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane ai-chat`:
 
@@ -180,9 +183,10 @@ docker compose -f docker-compose.production.yml logs --tail=50 ai-chat
 
 Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
 runtime, jadi mengganti `ADMIN_ASSISTANT_MODEL` tidak perlu menebak angka.
-Percakapan yang lebih panjang dari jendela model dipangkas bertahap (output tool
-lama dipendekkan dulu, lalu giliran tertua dibuang); UI menampilkan pemakaian
-konteks dari `usage.prompt_tokens` yang benar-benar dilaporkan provider.
+Percakapan yang lebih panjang dari jendela model diringkas oleh model menjadi
+checkpoint sebelum giliran lama dibuang; pemangkasan biasa hanya fallback bila
+panggilan ringkasan gagal. UI menampilkan pemakaian konteks dari
+`usage.prompt_tokens` yang benar-benar dilaporkan provider.
 
 ## 6. Restart
 

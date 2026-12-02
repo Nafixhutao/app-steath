@@ -2,6 +2,7 @@ mod catalog;
 mod config;
 mod context;
 mod crypto;
+mod db;
 mod local_tools;
 mod openai;
 mod run;
@@ -38,6 +39,7 @@ use tokio_stream::StreamExt;
 
 use crate::catalog::{CatalogCache, ModelInfo};
 use crate::config::{Config, Provider};
+use crate::db::Database;
 use crate::run::RunRequest;
 
 #[derive(Clone)]
@@ -47,7 +49,7 @@ struct AppState {
     catalog: Arc<CatalogCache>,
     /// Read-only platform data for tools that run in this process. Missing means
     /// the tool falls back to the Control Plane endpoint.
-    db: Option<Arc<tokio_postgres::Client>>,
+    db: Option<Arc<Database>>,
 }
 
 fn authorized(headers: &HeaderMap, state: &AppState) -> bool {
@@ -246,7 +248,7 @@ async fn internal(State(state): State<AppState>, headers: HeaderMap, body: Bytes
         return unauthorized();
     }
 
-    let Some(db) = state.db.as_deref() else {
+    let Some(database) = state.db.as_ref() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({
@@ -257,6 +259,23 @@ async fn internal(State(state): State<AppState>, headers: HeaderMap, body: Bytes
             })),
         )
             .into_response();
+    };
+
+    let db = match database.get().await {
+        Ok(db) => db,
+        Err(error) => {
+            eprintln!("assistant database unavailable: {error}");
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "error": {
+                        "code": "assistant_storage_unavailable",
+                        "message": "The assistant has no database connection.",
+                    }
+                })),
+            )
+                .into_response();
+        }
     };
 
     let payload: Value = match serde_json::from_slice(&body) {
@@ -275,7 +294,7 @@ async fn internal(State(state): State<AppState>, headers: HeaderMap, body: Bytes
     let op = payload.get("op").and_then(Value::as_str).unwrap_or("");
     // Conversation rows are scoped per admin and validate `adminUserId`
     // themselves; provider rows are global, so their ops must work without one.
-    match storage::handle(db, op, &payload).await {
+    match storage::handle(&db, op, &payload).await {
         Ok(data) => Json(json!({ "data": data })).into_response(),
         Err(error) => (
             StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
@@ -293,23 +312,13 @@ async fn main() {
         .build()
         .expect("the HTTP client configuration is static");
 
-    let db = match config.database_url.as_deref() {
-        Some(url) => match tokio_postgres::connect(url, tokio_postgres::NoTls).await {
-            Ok((client, connection)) => {
-                tokio::spawn(async move {
-                    if let Err(error) = connection.await {
-                        eprintln!("assistant database connection ended: {error}");
-                    }
-                });
-                Some(Arc::new(client))
-            }
-            Err(error) => {
-                eprintln!("assistant database unavailable; tools will use the Control Plane: {error}");
-                None
-            }
-        },
-        None => None,
-    };
+    // Dial lazily so a PostgreSQL restart does not leave a dead client in
+    // `state.db` for the lifetime of the container. The first tool or storage
+    // call reconnects.
+    let db = config
+        .database_url
+        .as_ref()
+        .map(|url| Arc::new(Database::new(url.clone())));
 
     let state = AppState {
         config: config.clone(),

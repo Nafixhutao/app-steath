@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "./db";
+import { escapeLike } from "./like";
 
 /**
  * Admin write-side and filtered read projections: the incident board (the one
@@ -506,8 +507,8 @@ export async function tailBuildLogs(window: LogTailWindow): Promise<{
     conditions.push(`"createdAt" <= $${params.length}::timestamptz`);
   }
   if (search) {
-    params.push(`%${search}%`);
-    conditions.push(`"message" ILIKE $${params.length}`);
+    params.push(`%${escapeLike(search)}%`);
+    conditions.push(`"message" ILIKE $${params.length} ESCAPE '\\'`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
