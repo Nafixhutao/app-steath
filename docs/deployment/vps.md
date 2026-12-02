@@ -208,10 +208,11 @@ Isi di `.env` lalu `up -d --build control-plane ai-agent-runtime`:
 | `AI_AGENT_MAX_SESSIONS`   | jumlah sesi aktif bersamaan; default `4`                           |
 
 Codex 0.172 menghapus `wire_api = "chat"`, jadi provider harus melayani
-`/v1/responses`. Runtime menulis `CODEX_HOME/config.toml` sendiri, menjalankan
-`codex exec --json` di dalam worktree, dan memakai `--dangerously-bypass-
-approvals-and-sandbox` karena container runtime adalah sandbox-nya: jangan
-mount path host ke container ini.
+`/v1/responses`. Runtime menulis `CODEX_HOME/config.toml` sendiri lalu
+menjalankan `codex app-server` di dalam worktree dan berbicara JSON-RPC:
+`initialize`, `thread/start`/`thread/resume`, `turn/start`. Approval dimatikan
+lewat `approvalPolicy: "never"` dan sandbox `danger-full-access` karena container
+runtime adalah sandbox-nya: jangan mount path host ke container ini.
 
 Model kustom otomatis mendapat entri `model-catalog.json` yang dibangun dari
 prompt Codex di image (tag versi di-pin), jadi warning "Defaulting to fallback
@@ -229,8 +230,9 @@ docker compose -f docker-compose.production.yml logs --tail=50 ai-agent-runtime
 
 Transkrip setiap sesi ada di `<volume>/sessions/<id>/events.jsonl` dan tetap
 disimpan setelah sesi dihapus (worktree-nya yang dibuang). Sesi yang macet di
-`working` bisa dihentikan dari UI; interrupt mengirim SIGTERM ke process group
-Codex lalu SIGKILL setelah grace period.
+`working` bisa dihentikan dari UI; interrupt memakai RPC `turn/interrupt`, lalu
+SIGTERM ke process group Codex dan SIGKILL setelah grace period bila server tidak
+menjawab.
 
 ## 6. Restart
 

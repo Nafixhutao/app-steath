@@ -10,17 +10,17 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::Command,
     sync::{broadcast, Mutex, RwLock},
     time::sleep,
 };
 
 use crate::{
+    app_server::AppServer,
     config::Config,
-    events::{normalize_codex, now_ms, AgentEvent},
+    events::{normalize_app_server, now_ms, AgentEvent},
     workspace::{validate_repo_url, DiffSummary, WorkspaceInfo, WorkspaceManager},
 };
 
@@ -63,10 +63,19 @@ pub struct SessionRuntime {
     record: Mutex<SessionRecord>,
     events_tx: broadcast::Sender<AgentEvent>,
     child_pid: Mutex<Option<i32>>,
+    app_server: Mutex<Option<Arc<AppServer>>>,
+    active_turn: Mutex<Option<ActiveTurn>>,
+    last_usage: Mutex<Option<Value>>,
     busy: AtomicBool,
     interrupted: AtomicBool,
     write_lock: Mutex<()>,
     dir: PathBuf,
+}
+
+#[derive(Clone)]
+struct ActiveTurn {
+    thread_id: String,
+    turn_id: String,
 }
 
 impl SessionRuntime {
@@ -76,6 +85,9 @@ impl SessionRuntime {
             record: Mutex::new(record),
             events_tx,
             child_pid: Mutex::new(None),
+            app_server: Mutex::new(None),
+            active_turn: Mutex::new(None),
+            last_usage: Mutex::new(None),
             busy: AtomicBool::new(false),
             interrupted: AtomicBool::new(false),
             write_lock: Mutex::new(()),
@@ -133,8 +145,50 @@ impl SessionRuntime {
         }
     }
 
+    /// Codex names the thread in both the RPC reply and a `thread/started`
+    /// notification. Persisting the first one keeps resume working after a
+    /// restart even if the turn is interrupted before completion.
+    async fn remember_thread(&self, thread_id: &str) {
+        let changed = {
+            let mut record = self.record.lock().await;
+            if record.codex_thread_id.as_deref() == Some(thread_id) {
+                false
+            } else {
+                record.codex_thread_id = Some(thread_id.to_string());
+                record.updated_at = now_ms();
+                true
+            }
+        };
+        if changed {
+            self.persist().await;
+        }
+    }
+
+    /// Ask Codex to stop the running turn, then fall back to the process group.
+    /// The app-server RPC is the protocol's own cancel path; the signals remain
+    /// because a wedged server may never answer.
     async fn interrupt_process(&self) {
         self.interrupted.store(true, Ordering::SeqCst);
+        let active = self.active_turn.lock().await.clone();
+        let server = self.app_server.lock().await.clone();
+        if let (Some(active), Some(server)) = (active, server) {
+            let params = json!({
+                "threadId": active.thread_id,
+                "turnId": active.turn_id,
+            });
+            if let Err(error) = server
+                .request_with_timeout("turn/interrupt", params, Duration::from_secs(10))
+                .await
+            {
+                eprintln!("agent-runtime: turn/interrupt failed: {error}");
+            }
+            for _ in 0..50 {
+                if !self.busy.load(Ordering::SeqCst) {
+                    return;
+                }
+                sleep(Duration::from_millis(100)).await;
+            }
+        }
         let pid = *self.child_pid.lock().await;
         let Some(pid) = pid else {
             return;
@@ -207,6 +261,14 @@ impl Registry {
         while let Ok(Some(entry)) = entries.next_entry().await {
             let dir = entry.path();
             if !dir.is_dir() {
+                continue;
+            }
+            // Deleting a session keeps its transcript for audit but must not
+            // resurrect the record after a restart.
+            if tokio::fs::try_exists(dir.join("deleted"))
+                .await
+                .unwrap_or(false)
+            {
                 continue;
             }
             let raw = match tokio::fs::read(dir.join("session.json")).await {
@@ -465,11 +527,9 @@ impl Registry {
         if !session.busy.load(Ordering::SeqCst) {
             return false;
         }
+        // The turn loop owns the transcript: it records the interrupted turn and
+        // status once Codex confirms the cancellation. This call only asks.
         session.interrupt_process().await;
-        session.set_status("interrupted").await;
-        session
-            .emit("turn", json!({ "status": "interrupted" }))
-            .await;
         true
     }
 
@@ -511,156 +571,180 @@ async fn run_turn(
     let record = session.snapshot().await;
     let model = record.model.clone().or_else(|| config.codex_model.clone());
 
-    let mut command = Command::new(&config.codex_bin);
-    command
-        .arg("exec")
-        .arg("--json")
-        .arg("--skip-git-repo-check")
-        .arg("--dangerously-bypass-approvals-and-sandbox")
-        .arg("-C")
-        .arg(&workspace.path);
-    if let Some(model) = &model {
-        command.arg("-m").arg(model);
-    }
-    if let Some(thread_id) = &record.codex_thread_id {
-        command.arg("resume").arg(thread_id);
-    }
-    command
-        .arg("-")
-        .env("CODEX_HOME", &config.codex_home)
-        .env("NO_COLOR", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+    let server = AppServer::spawn(&config, Path::new(&workspace.path)).await?;
+    *session.child_pid.lock().await = Some(server.pid());
+    *session.app_server.lock().await = Some(server.clone());
 
-    #[cfg(unix)]
-    {
-        unsafe {
-            command.pre_exec(|| {
-                // A new process group lets cancel stop Codex and every command
-                // it started, instead of only the top-level process.
-                if libc::setsid() == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
+    let result = drive_turn(&session, &server, &record, &workspace, model, prompt).await;
 
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("could not start the Codex CLI: {error}"))?;
-    if let Some(pid) = child.id() {
-        *session.child_pid.lock().await = Some(pid as i32);
-    }
+    *session.active_turn.lock().await = None;
+    *session.child_pid.lock().await = None;
+    session.app_server.lock().await.take();
+    session.busy.store(false, Ordering::SeqCst);
+    server.shutdown().await;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        let body = format!("{prompt}\n");
-        if let Err(error) = stdin.write_all(body.as_bytes()).await {
-            eprintln!("agent-runtime: write prompt failed: {error}");
-        }
-        let _ = stdin.shutdown().await;
-    }
+    result
+}
 
-    let stderr = child.stderr.take();
-    let stderr_task = tokio::spawn(async move {
-        let mut buffer = String::new();
-        if let Some(stderr) = stderr {
-            let mut reader = BufReader::new(stderr.take(64 * 1024));
-            let _ = reader.read_to_string(&mut buffer).await;
-        }
-        buffer
+async fn drive_turn(
+    session: &SessionRuntime,
+    server: &AppServer,
+    record: &SessionRecord,
+    workspace: &WorkspaceInfo,
+    model: Option<String>,
+    prompt: String,
+) -> Result<(), String> {
+    server.initialize().await?;
+    let thread_id = open_thread(server, record, workspace, model).await?;
+    session.remember_thread(&thread_id).await;
+
+    let turn = server
+        .request(
+            "turn/start",
+            json!({
+                "threadId": thread_id,
+                "input": [{ "type": "text", "text": prompt }],
+                "approvalPolicy": "never",
+                "sandboxPolicy": { "type": "dangerFullAccess" },
+            }),
+        )
+        .await?;
+    let turn_id = turn
+        .get("turn")
+        .and_then(|turn| turn.get("id"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| "codex app-server did not name the turn it started".to_string())?
+        .to_string();
+    *session.active_turn.lock().await = Some(ActiveTurn {
+        thread_id: thread_id.clone(),
+        turn_id,
     });
 
-    let Some(stdout) = child.stdout.take() else {
-        return Err("Codex CLI produced no stdout".to_string());
-    };
-    let mut lines = BufReader::new(stdout).lines();
-    let mut completed = false;
-    while let Some(line) = lines
-        .next_line()
-        .await
-        .map_err(|error| format!("read Codex output failed: {error}"))?
-    {
-        if line.trim().is_empty() {
-            continue;
-        }
-        match serde_json::from_str::<serde_json::Value>(&line) {
-            Ok(record) => {
-                for (kind, data) in normalize_codex(&record) {
-                    if kind == "turn"
-                        && data.get("status").and_then(|value| value.as_str()) == Some("completed")
-                    {
-                        completed = true;
-                    }
-                    if kind == "session" {
-                        if let Some(thread_id) = data
-                            .get("codexThreadId")
-                            .and_then(|value| value.as_str())
-                            .filter(|value| !value.is_empty())
-                        {
-                            let mut stored = session.record.lock().await;
-                            stored.codex_thread_id = Some(thread_id.to_string());
-                            drop(stored);
-                            session.persist().await;
-                        }
-                    }
-                    session.emit(kind, data).await;
+    let mut completion: Option<Value> = None;
+    while let Some(notification) = server.next_notification().await {
+        let method = notification
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        for (kind, data) in normalize_app_server(&notification) {
+            // Codex announces the same last-turn usage more than once: repeated
+            // within a turn and again when the next turn resumes the thread. The
+            // transcript should show each distinct value once.
+            if kind == "usage" {
+                let mut previous = session.last_usage.lock().await;
+                if previous.as_ref() == Some(&data) {
+                    continue;
                 }
+                *previous = Some(data.clone());
             }
-            Err(_) => {
-                session
-                    .emit("system", json!({ "raw": line, "source": "codex" }))
-                    .await;
-            }
+            session.emit(kind, data).await;
+        }
+        if method == "turn/completed" {
+            completion = notification
+                .get("params")
+                .and_then(|params| params.get("turn"))
+                .cloned();
+            break;
         }
     }
 
-    let status = child
-        .wait()
-        .await
-        .map_err(|error| format!("wait for Codex failed: {error}"))?;
-    *session.child_pid.lock().await = None;
-    session.busy.store(false, Ordering::SeqCst);
+    let status = completion
+        .as_ref()
+        .and_then(|turn| turn.get("status"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
 
-    let stderr_text = stderr_task.await.unwrap_or_default();
-    if !status.success() && !session.interrupted.load(Ordering::SeqCst) {
-        let detail = truncate(stderr_text.trim(), 2000);
-        let message = if detail.is_empty() {
-            format!("Codex exited with status {}", status.code().unwrap_or(-1))
-        } else {
-            format!(
-                "Codex exited with status {}: {detail}",
-                status.code().unwrap_or(-1)
-            )
-        };
-        {
-            let mut stored = session.record.lock().await;
-            stored.last_error = Some(message.clone());
+    match status.as_str() {
+        "completed" => {
+            session.set_status("idle").await;
+            Ok(())
         }
-        session.persist().await;
-        session.emit("error", json!({ "message": message })).await;
-        session.set_status("failed").await;
-        return Ok(());
+        "interrupted" => {
+            session.set_status("interrupted").await;
+            Ok(())
+        }
+        "failed" => {
+            let message = completion
+                .as_ref()
+                .and_then(|turn| turn.get("error"))
+                .and_then(|error| error.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("The agent turn failed.")
+                .to_string();
+            {
+                let mut stored = session.record.lock().await;
+                stored.last_error = Some(message);
+            }
+            session.persist().await;
+            session.set_status("failed").await;
+            Ok(())
+        }
+        _ if session.interrupted.load(Ordering::SeqCst) => {
+            session.set_status("interrupted").await;
+            Ok(())
+        }
+        _ => {
+            let detail = truncate(server.stderr_tail().await.trim(), 2000);
+            Err(if detail.is_empty() {
+                "Codex ended the turn without a completion record.".to_string()
+            } else {
+                format!("Codex ended the turn without a completion record: {detail}")
+            })
+        }
     }
+}
 
-    if session.interrupted.load(Ordering::SeqCst) {
-        return Ok(());
+async fn open_thread(
+    server: &AppServer,
+    record: &SessionRecord,
+    workspace: &WorkspaceInfo,
+    model: Option<String>,
+) -> Result<String, String> {
+    let settings = json!({
+        "cwd": &workspace.path,
+        "approvalPolicy": "never",
+        "sandbox": "danger-full-access",
+    });
+    if let Some(thread_id) = record
+        .codex_thread_id
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
+        let mut params = settings.clone();
+        params["threadId"] = json!(thread_id);
+        params["excludeTurns"] = json!(true);
+        match server.request("thread/resume", params.clone()).await {
+            Ok(value) => return Ok(thread_id_from(&value).unwrap_or_else(|| thread_id.to_string())),
+            Err(error) if error.contains("no rollout found") => {
+                eprintln!(
+                    "agent-runtime: Codex has no rollout for {thread_id}; starting a new thread"
+                );
+            }
+            Err(error) if error.contains("is archived") => {
+                server
+                    .request("thread/unarchive", json!({ "threadId": thread_id }))
+                    .await
+                    .ok();
+                let value = server.request("thread/resume", params).await?;
+                return Ok(thread_id_from(&value).unwrap_or_else(|| thread_id.to_string()));
+            }
+            Err(error) => return Err(format!("could not resume Codex thread: {error}")),
+        }
     }
+    let mut params = settings;
+    params["threadSource"] = json!("user");
+    if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
+        params["model"] = json!(model);
+    }
+    let value = server.request("thread/start", params).await?;
+    thread_id_from(&value)
+        .ok_or_else(|| "codex app-server did not name the thread it opened".to_string())
+}
 
-    if completed {
-        session.set_status("idle").await;
-    } else {
-        session
-            .emit(
-                "error",
-                json!({ "message": "Codex ended the turn without a completion record." }),
-            )
-            .await;
-        session.set_status("failed").await;
-    }
-    Ok(())
+fn thread_id_from(value: &Value) -> Option<String> {
+    value.get("thread")?.get("id")?.as_str().map(str::to_string)
 }
 
 async fn probe_codex(bin: &str) -> String {

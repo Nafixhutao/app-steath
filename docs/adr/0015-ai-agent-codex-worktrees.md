@@ -6,9 +6,11 @@ Halaman `/dashboard/ai-agent` menjalankan agent coding di atas Codex CLI. Contro
 
 Satu repository di-clone sekali menjadi bare mirror di `AGENT_RUNTIME_REPOS_DIR`, lalu setiap sesi mendapat `git worktree` sendiri di `AGENT_RUNTIME_WORKSPACES_DIR`. Dua agent dapat bekerja pada repository yang sama tanpa saling menimpa file, dan penghapusan sesi cukup melepas worktree tanpa menghapus mirror. Repository dibatasi ke clone URL HTTPS publik pada v1; autentikasi repository privat belum didukung.
 
-## Codex berjalan tanpa sandbox internal
+## Codex berjalan lewat app-server tanpa sandbox internal
 
-Codex dijalankan dengan `--dangerously-bypass-approvals-and-sandbox` karena container runtime-lah sandboxnya. Konsekuensinya container ini tidak boleh memegang Docker socket, kredensial platform, atau mount host, dan hanya boleh menulis ke worktree serta direktori datanya. Alternatifnya adalah mengaktifkan sandbox Codex, tetapi itu menambah ketergantungan pada `bwrap`/Landlock di dalam container yang sudah terisolasi.
+Runtime tidak memanggil `codex exec` sekali per turn. Ia membuka `codex app-server` dan berbicara JSON-RPC newline-delimited di stdio, transport yang sama dengan klien resmi Codex dan Orca. Satu turn adalah `thread/start` (atau `thread/resume`) lalu `turn/start`; notification `item/completed`, `thread/tokenUsage/updated`, dan `turn/completed` menjadi frame runtime, dan interrupt memakai RPC `turn/interrupt` sebelum fallback ke process-group signal.
+
+Approval dimatikan lewat `approvalPolicy: "never"` dan sandbox `danger-full-access` karena container runtime-lah sandboxnya. Konsekuensinya container ini tidak boleh memegang Docker socket, kredensial platform, atau mount host, dan hanya boleh menulis ke worktree serta direktori datanya. Alternatifnya adalah mengaktifkan sandbox Codex, tetapi itu menambah ketergantungan pada `bwrap`/Landlock di dalam container yang sudah terisolasi.
 
 ## Persistensi berbasis file
 

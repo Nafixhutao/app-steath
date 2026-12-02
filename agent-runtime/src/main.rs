@@ -1,6 +1,7 @@
 #![recursion_limit = "512"]
 
 mod api;
+mod app_server;
 mod auth;
 mod config;
 mod events;
