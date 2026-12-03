@@ -6,29 +6,29 @@ Target: https://github.com/laravel/rust (Laravel for Rust, beta 0.x)
 
 ## 0. Keputusan yang sudah diambil
 
-| Pertanyaan | Jawaban |
-| --- | --- |
-| Framework | **Laravel for Rust** (Axum + Inertia + React), bukan Laravel PHP |
-| Cakupan | **Semua komponen** |
+| Pertanyaan  | Jawaban                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------- |
+| Framework   | **Laravel for Rust** (Axum + Inertia + React), bukan Laravel PHP                        |
+| Cakupan     | **Semua komponen**                                                                      |
 | Arah teknis | **Ikuti alur Laravel for Rust**: Inertia, model, migration, queue, auth, testing bawaan |
-| Lokasi kode | **`laravel/` di repo ini** |
-| Cutover | Diserahkan ke alur framework; rencana memakai satu maintenance window |
-| User lama | **Dihapus**; auth memakai guard Laravel murni (bcrypt), tanpa verifier hash Better Auth |
+| Lokasi kode | **`laravel/` di repo ini**                                                              |
+| Cutover     | Diserahkan ke alur framework; rencana memakai satu maintenance window                   |
+| User lama   | **Dihapus**; auth memakai guard Laravel murni (bcrypt), tanpa verifier hash Better Auth |
 
 ## 1. Arti "semuanya"
 
 Seluruh kode yang hari ini berjalan sebagai Control Plane, worker, dan dua service
 Rust pendukung dipindahkan ke satu basis kode `laravel/`:
 
-| Sekarang | LOC | Target |
-| --- | --- | --- |
-| `app/`, `components/`, `lib/` | ~49.700 TS | Halaman Inertia + handler Rust + model |
-| `worker/` | ~700 TS | `laravel queue:work` + scheduled tasks |
-| `assistant-agent/` | ~5.900 Rust | Modul AI Chat di dalam aplikasi (queue + SSE) |
-| `agent-runtime/` | ~2.700 Rust | Modul AI Agent di dalam aplikasi, kecuali eksekusi Codex |
-| `agent/` (Go) | ~19.700 Go | Node Agent ditulis ulang dalam Rust |
-| `database/migrations/` | 33 SQL | Schema fisik dipertahankan, migrasi baru memakai schema builder Rust |
-| `tests/` | 40 file | Test fitur Laravel + parity suite skenario |
+| Sekarang                      | LOC         | Target                                                               |
+| ----------------------------- | ----------- | -------------------------------------------------------------------- |
+| `app/`, `components/`, `lib/` | ~49.700 TS  | Halaman Inertia + handler Rust + model                               |
+| `worker/`                     | ~700 TS     | `laravel queue:work` + scheduled tasks                               |
+| `assistant-agent/`            | ~5.900 Rust | Modul AI Chat di dalam aplikasi (queue + SSE)                        |
+| `agent-runtime/`              | ~2.700 Rust | Modul AI Agent di dalam aplikasi, kecuali eksekusi Codex             |
+| `agent/` (Go)                 | ~19.700 Go  | Node Agent ditulis ulang dalam Rust                                  |
+| `database/migrations/`        | 33 SQL      | Schema fisik dipertahankan, migrasi baru memakai schema builder Rust |
+| `tests/`                      | 40 file     | Test fitur Laravel + parity suite skenario                           |
 
 Dua **batas proses** tetap dipertahankan karena alasan keamanan, walaupun kodenya
 ikut distandarkan:
@@ -230,69 +230,69 @@ produksi; rollback sudah diuji sekali di staging.
 
 ## 6. Pemetaan istilah
 
-| Sekarang | Laravel for Rust |
-| --- | --- |
-| `app/**/page.tsx` | `src/http/handlers/**` + `resources/js/pages/**` |
-| `app/api/**/route.ts` | `src/routes/api.rs` + handler |
-| `lib/platform/**` | `src/platform/**` (service layer) |
-| `lib/*-client.ts` | props Inertia / `useForm` |
-| `components/**` | `resources/js/components/**` |
-| `features/admin/**` | disalin apa adanya + shim `next/*` |
-| `worker/index.mts` | `#[job]` + `laravel queue:work` + schedule |
-| `scripts/migrate.mts` | `laravel migrate` + baseline schema lama |
-| Better Auth | guard/session Laravel bawaan (bcrypt) |
-| `withOrg` / `withAdmin` | middleware + `#[policy]` |
-| `React.cache()` session | context/cache request Laravel |
+| Sekarang                | Laravel for Rust                                 |
+| ----------------------- | ------------------------------------------------ |
+| `app/**/page.tsx`       | `src/http/handlers/**` + `resources/js/pages/**` |
+| `app/api/**/route.ts`   | `src/routes/api.rs` + handler                    |
+| `lib/platform/**`       | `src/platform/**` (service layer)                |
+| `lib/*-client.ts`       | props Inertia / `useForm`                        |
+| `components/**`         | `resources/js/components/**`                     |
+| `features/admin/**`     | disalin apa adanya + shim `next/*`               |
+| `worker/index.mts`      | `#[job]` + `laravel queue:work` + schedule       |
+| `scripts/migrate.mts`   | `laravel migrate` + baseline schema lama         |
+| Better Auth             | guard/session Laravel bawaan (bcrypt)            |
+| `withOrg` / `withAdmin` | middleware + `#[policy]`                         |
+| `React.cache()` session | context/cache request Laravel                    |
 
 ## 7. Risiko
 
-| Risiko | Dampak | Mitigasi |
-| --- | --- | --- |
-| Framework beta 0.x | build rusak saat upgrade | pin versi + lockfile; upgrade hanya di luar migrasi |
-| Hash password tidak kompatibel | user lama tidak bisa login | user lama dihapus sesuai keputusan; semua akun baru bcrypt |
-| Enkripsi tidak byte-compatible | secret lama tidak terbaca | uji ciphertext produksi di Spike E |
-| `features/admin` terpaksa diedit | melanggar ADR-0008 | shim `next/*`, diff harus kosong |
-| Dua penulis DB | data korup | satu writer, maintenance window |
-| Inertia memaksa tulis ulang 123 komponen | Fase 2 membengkak | komponen presentasional dipakai ulang; hanya wiring data yang berubah |
-| Port Go Agent | risiko Docker/Caddy/MinIO | fase terpisah setelah produksi stabil |
-| Scope merayap | tidak selesai | ruang lingkup dikunci di Bagian 1 |
+| Risiko                                   | Dampak                     | Mitigasi                                                              |
+| ---------------------------------------- | -------------------------- | --------------------------------------------------------------------- |
+| Framework beta 0.x                       | build rusak saat upgrade   | pin versi + lockfile; upgrade hanya di luar migrasi                   |
+| Hash password tidak kompatibel           | user lama tidak bisa login | user lama dihapus sesuai keputusan; semua akun baru bcrypt            |
+| Enkripsi tidak byte-compatible           | secret lama tidak terbaca  | uji ciphertext produksi di Spike E                                    |
+| `features/admin` terpaksa diedit         | melanggar ADR-0008         | shim `next/*`, diff harus kosong                                      |
+| Dua penulis DB                           | data korup                 | satu writer, maintenance window                                       |
+| Inertia memaksa tulis ulang 123 komponen | Fase 2 membengkak          | komponen presentasional dipakai ulang; hanya wiring data yang berubah |
+| Port Go Agent                            | risiko Docker/Caddy/MinIO  | fase terpisah setelah produksi stabil                                 |
+| Scope merayap                            | tidak selesai              | ruang lingkup dikunci di Bagian 1                                     |
 
 ## 8. Estimasi
 
 Satu developer yang familiar Rust, React, dan Laravel:
 
-| Sampai | Hari kerja |
-| --- | --- |
-| Cutover (Fase 0–5 + 7) | 65–90 |
-| Termasuk Node Agent Rust (Fase 6) | 85–120 |
+| Sampai                            | Hari kerja |
+| --------------------------------- | ---------- |
+| Cutover (Fase 0–5 + 7)            | 65–90      |
+| Termasuk Node Agent Rust (Fase 6) | 85–120     |
 
 Angka ini di luar masa belajar framework dan di luar cutover berulang. Fase 0
 adalah gerbang: lebih murah berhenti di sana daripada menemukannya di Fase 3.
 
 ## 9. Peta tiket (usulan)
 
-| # | Tiket | Fase |
-| --- | --- | --- |
-| 01 | Skeleton `laravel/`, CI, skill framework | 0 |
-| 02 | Spike schema + auth bcrypt | 0 |
-| 03 | Spike Inertia + shim `next/*` | 0 |
-| 04 | Spike stream + Agent client + enkripsi | 0 |
-| 05 | Baseline migrasi schema lama | 0 |
-| 06 | Model, policy, capability | 1 |
-| 07 | Auth lengkap + OAuth, pembersihan user lama | 1 |
-| 08 | Layout, token, i18n, shell | 1 |
-| 09 | Projects, Services, Deployments | 2 |
-| 10 | Databases, Storage, Domains, Backups | 2 |
-| 11 | Environment variables + enkripsi | 2 |
-| 12 | Members, invitations, settings, abuse | 2 |
-| 13 | Node Agent seam + job build/rollback | 3 |
-| 14 | Backup, restore, scan | 3 |
-| 15 | Scheduled tasks + auto-deploy | 3 |
-| 16 | Admin Console + metrics | 4 |
-| 17 | AI Chat | 5 |
-| 18 | AI Agent runtime | 5 |
-| 19 | Node Agent Rust | 6 |
-| 20 | Cutover, rollback, pembersihan | 7 |
+| #   | Tiket                                       | Fase |
+| --- | ------------------------------------------- | ---- |
+| 01  | Skeleton `laravel/`, CI, skill framework    | 0    |
+| 02  | Spike schema + auth bcrypt                  | 0    |
+| 03  | Spike Inertia + shim `next/*`               | 0    |
+| 04  | Spike stream + Agent client + enkripsi      | 0    |
+| 05  | Baseline migrasi schema lama                | 0    |
+| 06  | Model, policy, capability                   | 1    |
+| 07  | Auth lengkap + OAuth, pembersihan user lama | 1    |
+| 08  | Layout, token, i18n, shell                  | 1    |
+| 09  | Projects, Services, Deployments             | 2    |
+| 10  | Databases, Storage, Domains, Backups        | 2    |
+| 11  | Environment variables + enkripsi            | 2    |
+| 12  | Members, invitations, settings, abuse       | 2    |
+| 13  | Node Agent seam + job build/rollback        | 3    |
+| 14  | Backup, restore, scan                       | 3    |
+| 15  | Scheduled tasks + auto-deploy               | 3    |
+| 16  | Admin Console + metrics                     | 4    |
+| 17  | AI Chat                                     | 5    |
+| 18  | AI Agent runtime                            | 5    |
+| 19  | Node Agent Rust                             | 6    |
+| 20  | Cutover, rollback, pembersihan              | 7    |
 
 ## 10. Langkah pertama
 
