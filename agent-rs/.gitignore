@@ -1,0 +1,5 @@
+# Rust build output
+/target
+
+# Local target-dir override (absolute path to the host cargo cache)
+/.cargo/config.toml

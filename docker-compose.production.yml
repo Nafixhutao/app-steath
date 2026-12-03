@@ -1,49 +1,60 @@
-# Production stack for a single VPS.
+# Production stack for a single VPS, running the Laravel for Rust Control Plane,
+# the Rust Node Agent, and the Rust AI Chat engine.
 #
 #   docker compose -f docker-compose.production.yml up -d --build
 #
 # Only Caddy and the Cloudflare Tunnel are reachable from outside, and even they
 # publish no host port: the tunnel dials `caddy:443` over the Compose network.
-# PostgreSQL, the Control Plane, the worker and the Node Agent stay on the
-# internal network. The agent is the only process with the Docker socket.
+# PostgreSQL, the Control Plane, the worker, the scheduler and the Node Agent stay
+# on the internal network. The Agent is the only process with the Docker socket.
 #
 # Values come from `.env` next to this file; see `.env.example` for the keys.
 
 name: stealth
 
-# The default json-file driver has no size cap, so a crash loop or a chatty
-# build can fill the disk. Every long-running service rotates its own log.
+# The default json-file driver has no size cap, so a crash loop or a chatty build
+# can fill the disk. Every long-running service rotates its own log.
 x-logging: &logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "3"
 
-x-app: &app
-  image: stealth-app:${STEALTH_TAG:-local}
-  build:
-    context: .
-    dockerfile: Dockerfile
-    args:
-      # Inlined into the browser bundle at build time, so it must be the public
-      # origin rather than a runtime value.
-      NEXT_PUBLIC_BETTER_AUTH_URL: ${NEXT_PUBLIC_BETTER_AUTH_URL}
+# The Control Plane, worker and scheduler share one binary and one configuration.
+# `laravel/.env` carries the framework's own defaults (APP_KEY, session driver),
+# and the repo `.env` after it supplies every production secret, so the later
+# file wins where they overlap.
+x-laravel: &laravel
+  image: stealth-laravel:${STEALTH_TAG:-local}
   env_file:
+    - laravel/.env
     - .env
   environment:
-    NODE_ENV: production
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: https://console.nazxf.my.id
+    DATABASE_URL: postgres://stealth:${POSTGRES_PASSWORD}@postgres:5432/stealth_hosting
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: "3000"
+    # The Control Plane reaches the Agent through Compose DNS; the token is the
+    # same one the Agent verifies.
+    AGENT_BASE_URL: http://agent:8081
+    AGENT_TOKEN: ${AGENT_TOKEN}
+    AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN}
+    # Backups dump the Control Plane database through the Docker CLI, so the
+    # Agent needs the container name rather than a connection string.
     PLATFORM_DB_CONTAINER: stealth-postgres
     # The worker writes a Backup here and the Control Plane reads it back for a
-    # download, so both mount the same Volume. Without it the fallback would use
-    # `$PWD/backups`, which the runtime user cannot create.
+    # download, so both mount the same Volume.
     BACKUP_LOCAL_DIR: /app/backups
-    # Kept under each container's mem_limit so V8 collects instead of letting
-    # the kernel OOM-kill the process. Both processes idle around 70-110 MB.
-    NODE_OPTIONS: --max-old-space-size=384
-    # The AI Chat engine. Every other assistant setting (enabled flag, model,
-    # internal secret, provider key) comes from `.env`; only the in-network
+    TUNNEL_ORIGIN_HOSTNAME: ${TUNNEL_ORIGIN_HOSTNAME}
+    # The AI Chat engine is a module inside the Control Plane; only the internal
     # address is fixed, because it is Compose's DNS name.
-    ADMIN_ASSISTANT_AGENT_URL: http://ai-chat:8082
+    AI_AGENT_RUNTIME_URL: ${AI_AGENT_RUNTIME_URL:-}
+    AI_AGENT_RUNTIME_SECRET: ${AI_AGENT_RUNTIME_SECRET:-}
   restart: unless-stopped
   logging: *logging
 
@@ -65,9 +76,9 @@ services:
       timeout: 5s
       retries: 12
 
-  # The admin Cache component and its metric samples. A pure cache: no
-  # persistence, no published port, and an LRU ceiling so it can never crowd
-  # the VPS. Restarting it only clears samples, which refill within a minute.
+  # A pure cache: no persistence, no published port, and an LRU ceiling so it can
+  # never crowd the VPS. The framework uses the database store by default; Redis
+  # is kept for the metrics/cache components that still read `REDIS_URL`.
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -83,39 +94,35 @@ services:
   # Runs once per `up`. The migration runner takes a PostgreSQL advisory lock, so
   # a second invocation (or a restart loop) cannot apply the same migration twice.
   migrate:
-    <<: *app
-    command: ["node", "scripts/migrate.mts"]
+    <<: *laravel
+    command: ["./laravel", "migrate", "--force"]
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
 
   control-plane:
-    <<: *app
-    # The Node runtime idles around 110 MB, so 768 MB is far above the working
-    # set while still bounding a leak.
+    <<: *laravel
+    command: ["./laravel", "serve"]
+    # The Rust binary idles far below 512 MB; the cap only bounds a leak.
     mem_limit: 768m
+    ports:
+      - 127.0.0.1:3000:3000
     volumes:
       - backups_data:/app/backups
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/3000"]
       interval: 10s
-      timeout: 5s
+      timeout: 3s
       retries: 6
-      start_period: 40s
+      start_period: 5s
 
   worker:
-    <<: *app
-    command: ["node", "worker/index.mts"]
-    # The worker idles around 70 MB; 512 MB leaves room for a Build's log
-    # streaming and one git process without starving the box.
+    <<: *laravel
+    command: ["./laravel", "worker"]
     mem_limit: 512m
     volumes:
       - backups_data:/app/backups
@@ -127,90 +134,27 @@ services:
       agent:
         condition: service_started
 
-  # The AI Chat engine (`/admin/ai-chat`). Kept apart from the Control Plane
-  # because it is Rust and because it is the only process holding a model
-  # provider credential. It owns the transcript, the usage counters, and the
-  # provider rows; the Control Plane verifies the admin session and delegates
-  # to its signed `/internal` endpoint. Read-only tools run here against the
-  # same database, with the signed `/api/internal/assistant/tool` route kept as
-  # a fallback.
-  ai-chat:
-    image: stealth-ai-chat:${STEALTH_TAG:-local}
-    build:
-      context: ./assistant-agent
-      dockerfile: Dockerfile
-    container_name: stealth-ai-chat
-    restart: unless-stopped
-    logging: *logging
-    # The provider runs on the host (9router on 127.0.0.1:20128), so the
-    # container needs a route to the host gateway.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    environment:
-      ASSISTANT_LISTEN: 0.0.0.0:8082
-      ASSISTANT_PROVIDER_BASE_URL: ${ADMIN_ASSISTANT_PROVIDER_BASE_URL}
-      ASSISTANT_PROVIDER_API_KEY: ${ADMIN_ASSISTANT_PROVIDER_API_KEY}
-      ASSISTANT_MODEL: ${ADMIN_ASSISTANT_MODEL}
-      ASSISTANT_TOOL_ENDPOINT: http://control-plane:3000/api/internal/assistant/tool
-      ASSISTANT_INTERNAL_SECRET: ${ADMIN_ASSISTANT_INTERNAL_SECRET}
-      # Read-only platform data for tools that run inside the Rust process.
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: ${REDIS_URL}
-      # The sealed provider keys are opened here, in the process that uses
-      # them, so the agent needs the same key the Control Plane writes with.
-      ENV_ENCRYPTION_KEY: ${ENV_ENCRYPTION_KEY}
-      ASSISTANT_MAX_STEPS: ${ADMIN_ASSISTANT_MAX_STEPS:-8}
-      ASSISTANT_MAX_OUTPUT_TOKENS: ${ADMIN_ASSISTANT_MAX_OUTPUT_TOKENS:-4096}
-      RUST_LOG: ${ADMIN_ASSISTANT_LOG:-info}
-    depends_on:
-      control-plane:
-        condition: service_healthy
-    # The binary is small and stateless; 128 MB bounds a runaway loop far above
-    # its working set.
-    mem_limit: 128m
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/health"]
-      interval: 15s
-      timeout: 3s
-      retries: 4
-      start_period: 5s
-
-  # One shared object-storage server for every Project bucket. The Agent owns
-  # its admin credentials and provisions tenant buckets/IAM users through `mc`;
-  # neither the API nor the dashboard publishes a port. Caddy serves the public
-  # S3 hostname on the internal network, and the Agent reaches the same server
-  # as `minio:9000`. The image is a pinned MinIO-compatible fork: the official
-  # Docker Hub and Quay images were withdrawn in 2026.
-  minio:
-    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
-    container_name: stealth-minio
-    restart: unless-stopped
-    logging: *logging
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+  scheduler:
+    <<: *laravel
+    command: ["./laravel", "schedule:work"]
+    mem_limit: 256m
     volumes:
-      - minio_data:/data
-    # No published port. The Agent talks to minio:9000 over the Compose network;
-    # public traffic arrives through the Cloudflare tunnel and Caddy.
+      - backups_data:/app/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
+  # The Node Agent. It is the only process with the Docker socket, and it also
+  # programs Caddy and provisions tenant databases/buckets.
   agent:
-    image: stealth-agent:${STEALTH_TAG:-local}
-    build:
-      context: .
-      dockerfile: Dockerfile.agent
+    image: stealth-agent-rs:${STEALTH_TAG:-local}
     container_name: stealth-agent
     restart: unless-stopped
     logging: *logging
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
-      # Only the Caddy on-demand TLS ask URL uses this, and that URL is stored in
-      # Caddy's config. Keeping it separate means a leak there cannot reach the
-      # Agent API.
-      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN:-}
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN}
+      AGENT_RUNTIME_ENABLED: "true"
       AGENT_ADDR: ":8081"
       AGENT_NAME: ${AGENT_NAME:-node-1}
       AGENT_WORK_DIR: /var/lib/stealth-agent
@@ -219,13 +163,8 @@ services:
       CADDY_CONTAINER_NAME: stealth-caddy
       AGENT_PROBE_IMAGE: busybox:1.36
       TRIVY_BIN: /usr/local/bin/trivy
-      # The Agent creates and drops tenants inside the shared engine servers it
-      # starts, so it needs each server's admin password. Both servers are
-      # containers the Agent owns; neither is reachable from the host.
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       PGDB_POSTGRES_PASSWORD: ${PGDB_POSTGRES_PASSWORD}
-      # The Agent provisions every tenant bucket through the shared MinIO admin
-      # account and publishes S3 on s3.<PLATFORM_DOMAIN>.
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}
@@ -259,6 +198,21 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+
+  # One shared object-storage server for every Project bucket. The Agent owns its
+  # admin credentials and provisions tenant buckets/IAM users through `mc`; the
+  # public S3 hostname is served by Caddy on the internal network.
+  minio:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    container_name: stealth-minio
+    restart: unless-stopped
+    logging: *logging
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
 
   # Cloudflare terminates public TLS and forwards by Host header. Two ingress
   # rules are configured in the Cloudflare dashboard, because a token-managed

@@ -1,0 +1,504 @@
+use laravel::http::client::{self, PendingRequest};
+use laravel::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::models::Node;
+use crate::platform::nodes;
+
+/// What the Control Plane learned from the node. `Refused` and `Unreachable`
+/// are kept apart because the caller records the reason differently.
+pub enum Reply<T> {
+    Accepted(T),
+    Refused(u16),
+    Unreachable,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildRequest {
+    pub build_id: String,
+    pub repo_url: String,
+    pub branch: String,
+    pub dockerfile_path: String,
+    pub image_tag: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container_port: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit_sha: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Build {
+    pub build_id: String,
+    pub status: String,
+    pub image_ref: Option<String>,
+    pub commit_sha: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentVariable {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployRequest {
+    pub deployment_id: String,
+    pub service_id: String,
+    pub project_id: String,
+    pub organization_id: String,
+    pub hostname: String,
+    pub image_ref: String,
+    pub container_port: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub health_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_limit: Option<f64>,
+    pub memory_limit_mb: i32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub environment_variables: Vec<EnvironmentVariable>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<DeployVolume>,
+}
+
+/// The Volume a Deployment mounts. The agent creates and labels it on the first
+/// Deployment that asks for it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployVolume {
+    pub name: String,
+    pub mount_path: String,
+    pub size_mb: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeploymentResult {
+    pub deployment_id: String,
+    pub status: String,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelRequest {
+    pub service_id: String,
+    pub image_ref: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeploymentAbort {
+    pub deployment_id: String,
+    pub service_id: String,
+    pub build_cancelled: bool,
+    pub containers_removed: i32,
+    pub image_removed: bool,
+}
+
+fn request(node: &Node) -> PendingRequest {
+    client::base_url(nodes::base_url(node))
+        .token(nodes::token())
+        .accept_json()
+        .timeout(60.seconds())
+}
+
+async fn send<T: serde::de::DeserializeOwned>(request: PendingRequest) -> Reply<T> {
+    match request.await {
+        Ok(response) if response.successful() => match response.json::<T>() {
+            Ok(value) => Reply::Accepted(value),
+            Err(_) => Reply::Refused(response.status().as_u16()),
+        },
+        Ok(response) => Reply::Refused(response.status().as_u16()),
+        Err(_) => Reply::Unreachable,
+    }
+}
+
+/// Asks the node to clone the repository and build the image.
+pub async fn start_build(node: &Node, input: &BuildRequest) -> Reply<Build> {
+    send(request(node).post("/v1/builds").json(input)).await
+}
+
+/// Reads the current Build state; the worker polls this until the build ends.
+pub async fn read_build(node: &Node, build_id: &str) -> Reply<Build> {
+    send(
+        request(node)
+            .get("/v1/builds/{buildId}")
+            .url_parameters([("buildId", build_id)]),
+    )
+    .await
+}
+
+/// Starts the built image and waits until it serves traffic. The node answers
+/// only after the container passes its health check.
+pub async fn deploy(node: &Node, input: &DeployRequest) -> Reply<DeploymentResult> {
+    send(request(node).post("/v1/deployments").timeout(5.minutes()).json(input)).await
+}
+
+/// Stops a Build and removes whatever the attempt produced.
+pub async fn cancel_deployment(node: &Node, deployment_id: &str, input: &CancelRequest) -> Reply<DeploymentAbort> {
+    send(
+        request(node)
+            .post("/v1/deployments/{deploymentId}/cancel")
+            .url_parameters([("deploymentId", deployment_id)])
+            .json(input),
+    )
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseRequest {
+    pub database_id: String,
+    pub project_id: String,
+    pub organization_id: String,
+    pub engine: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub php_my_admin_hostname: Option<String>,
+    pub database_name: String,
+    pub username: String,
+    pub password: String,
+    pub storage_limit_mb: i32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabasePasswordRequest {
+    pub engine: String,
+    pub password: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseState {
+    pub database_id: String,
+    pub status: String,
+    pub storage_limit_mb: i32,
+    pub usage_mb: i64,
+    pub healthy: bool,
+    #[serde(default)]
+    pub over_quota: bool,
+    #[serde(default)]
+    pub php_my_admin_ready: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseRemoval {
+    pub database_id: String,
+    pub removed: bool,
+}
+
+/// Creates or starts the Project Database container, idempotently.
+pub async fn ensure_database(node: &Node, input: &DatabaseRequest) -> Reply<DatabaseState> {
+    send(
+        request(node)
+            .put("/v1/databases/{databaseId}")
+            .url_parameters([("databaseId", input.database_id.as_str())])
+            .json(input),
+    )
+    .await
+}
+
+/// Reads health and storage usage; a 404 means the node has no such Database.
+pub async fn read_database(node: &Node, database_id: &str, storage_limit_mb: i32) -> Reply<DatabaseState> {
+    send(
+        request(node)
+            .get("/v1/databases/{databaseId}")
+            .url_parameters([("databaseId", database_id)])
+            .query([("storageLimitMb", storage_limit_mb.to_string())]),
+    )
+    .await
+}
+
+/// Removes the container and its Volume; calling it twice is safe.
+pub async fn remove_database(node: &Node, database_id: &str) -> Reply<DatabaseRemoval> {
+    send(
+        request(node)
+            .delete("/v1/databases/{databaseId}")
+            .url_parameters([("databaseId", database_id)]),
+    )
+    .await
+}
+
+/// Changes the role password inside the running cluster.
+pub async fn rotate_database_password(
+    node: &Node,
+    database_id: &str,
+    input: &DatabasePasswordRequest,
+) -> Reply<DatabaseState> {
+    send(
+        request(node)
+            .post("/v1/databases/{databaseId}/rotate")
+            .url_parameters([("databaseId", database_id)])
+            .json(input),
+    )
+    .await
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostnameState {
+    pub service_id: String,
+    pub hostname: String,
+    pub routed: bool,
+}
+
+/// Points a verified Custom Domain at a running Service.
+pub async fn route_hostname(node: &Node, service_id: &str, hostname: &str) -> Reply<HostnameState> {
+    send(
+        request(node)
+            .put("/v1/services/{serviceId}/hostnames/{hostname}")
+            .url_parameters([("serviceId", service_id), ("hostname", hostname)]),
+    )
+    .await
+}
+
+/// Removes a Custom Domain route. An unknown hostname answers `routed: false`.
+pub async fn remove_hostname(node: &Node, service_id: &str, hostname: &str) -> Reply<HostnameState> {
+    send(
+        request(node)
+            .delete("/v1/services/{serviceId}/hostnames/{hostname}")
+            .url_parameters([("serviceId", service_id), ("hostname", hostname)]),
+    )
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageBucketRequest {
+    pub bucket_name: String,
+    pub access_key: String,
+    pub secret_key: String,
+    pub public: bool,
+    pub quota_mb: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageBucketState {
+    pub status: String,
+    pub healthy: bool,
+    pub public: bool,
+    pub usage_mb: i64,
+    pub quota_mb: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageBucketRemoval {
+    pub bucket_id: String,
+    pub removed: bool,
+}
+
+/// Creates the physical bucket, its IAM user, and its policy, idempotently.
+pub async fn ensure_storage_bucket(
+    node: &Node,
+    bucket_name: &str,
+    input: &StorageBucketRequest,
+) -> Reply<StorageBucketState> {
+    send(
+        request(node)
+            .put("/v1/storage/buckets/{bucketId}")
+            .url_parameters([("bucketId", bucket_name)])
+            .json(input),
+    )
+    .await
+}
+
+pub async fn read_storage_bucket(node: &Node, bucket_name: &str, quota_mb: i32) -> Reply<StorageBucketState> {
+    send(
+        request(node)
+            .get("/v1/storage/buckets/{bucketId}")
+            .url_parameters([("bucketId", bucket_name)])
+            .query([("quotaMb", quota_mb.to_string())]),
+    )
+    .await
+}
+
+pub async fn remove_storage_bucket(node: &Node, bucket_name: &str) -> Reply<StorageBucketRemoval> {
+    send(
+        request(node)
+            .delete("/v1/storage/buckets/{bucketId}")
+            .url_parameters([("bucketId", bucket_name)]),
+    )
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeRequest {
+    pub service_id: String,
+    pub project_id: String,
+    pub organization_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deployment_id: Option<String>,
+    pub size_mb: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeState {
+    pub name: String,
+    pub size_mb: i32,
+    pub usage_mb: i64,
+    pub exists: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeRemoval {
+    pub name: String,
+    pub removed: bool,
+}
+
+/// Reads a Volume's size and usage. A Volume the node does not have answers 404.
+pub async fn read_volume(node: &Node, name: &str, size_mb: i32) -> Reply<VolumeState> {
+    send(
+        request(node)
+            .get("/v1/volumes/{name}")
+            .url_parameters([("name", name)])
+            .query([("sizeMb", size_mb.to_string())]),
+    )
+    .await
+}
+
+/// Removes a Volume and its data. A Volume still mounted answers 409.
+pub async fn remove_volume(node: &Node, name: &str) -> Reply<VolumeRemoval> {
+    send(
+        request(node)
+            .delete("/v1/volumes/{name}")
+            .url_parameters([("name", name)]),
+    )
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupRequest {
+    pub backup_id: String,
+    pub target_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub database_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupArtifact {
+    pub backup_id: String,
+    pub size_bytes: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupRemoval {
+    pub backup_id: String,
+    pub removed: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreResult {
+    pub restore_id: String,
+    pub status: String,
+}
+
+/// Raw bytes a Backup download returns. Kept apart from [`Reply`] because the
+/// body is an artifact, not JSON.
+pub enum ByteReply {
+    Accepted(Vec<u8>),
+    Refused(u16),
+    Unreachable,
+}
+
+/// Asks the node to produce the artifact and stage it in its work directory.
+pub async fn create_backup(node: &Node, input: &BackupRequest) -> Reply<BackupArtifact> {
+    send(request(node).post("/v1/backups").timeout(30.minutes()).json(input)).await
+}
+
+/// Downloads the staged artifact. A 404 means the agent no longer has it.
+pub async fn download_backup(node: &Node, backup_id: &str) -> ByteReply {
+    let response = request(node)
+        .get("/v1/backups/{backupId}/content")
+        .url_parameters([("backupId", backup_id)])
+        .timeout(30.minutes())
+        .await;
+
+    match response {
+        Ok(response) if response.successful() => ByteReply::Accepted(response.bytes().to_vec()),
+        Ok(response) => ByteReply::Refused(response.status().as_u16()),
+        Err(_) => ByteReply::Unreachable,
+    }
+}
+
+/// Removes the staged artifact. An unknown artifact is not an error.
+pub async fn discard_backup(node: &Node, backup_id: &str) -> Reply<BackupRemoval> {
+    send(
+        request(node)
+            .delete("/v1/backups/{backupId}")
+            .url_parameters([("backupId", backup_id)]),
+    )
+    .await
+}
+
+/// Sends the artifact to the node, which loads it into the Restore target and
+/// answers only after the data work succeeded.
+pub async fn send_restore(
+    node: &Node,
+    restore_id: &str,
+    target_type: &str,
+    target_id: &str,
+    bytes: Vec<u8>,
+) -> Reply<RestoreResult> {
+    send(
+        request(node)
+            .post("/v1/restores/{restoreId}")
+            .url_parameters([("restoreId", restore_id)])
+            .query([("targetType", target_type), ("targetId", target_id)])
+            .timeout(30.minutes())
+            .body(bytes, "application/octet-stream"),
+    )
+    .await
+}
+
+/// Stops a Service container without removing it, so a later start restores the
+/// same writable state.
+pub async fn stop_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .post("/v1/services/{serviceId}/stop")
+            .url_parameters([("serviceId", service_id)]),
+    )
+    .await
+}
+
+/// Starts a container the platform previously stopped.
+pub async fn start_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .post("/v1/services/{serviceId}/start")
+            .url_parameters([("serviceId", service_id)]),
+    )
+    .await
+}
+
+/// Stops and removes a Service container and its route. Used when the Service is
+/// deleted, so nothing is left orphaned on the node.
+pub async fn remove_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .delete("/v1/services/{serviceId}")
+            .url_parameters([("serviceId", service_id)]),
+    )
+    .await
+}

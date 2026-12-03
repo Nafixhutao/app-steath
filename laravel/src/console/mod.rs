@@ -1,0 +1,65 @@
+mod inspire;
+mod worker;
+
+use laravel::schedule::{self, Schedule};
+
+use crate::platform::{backups, mailer, restores};
+
+#[schedule::tasks]
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
+
+    // Transactional mail is queued before it is delivered; this pass owns the
+    // provider call so a crash never loses a message.
+    schedule
+        .call(|| async {
+            match mailer::process_batch().await {
+                Ok((sent, retried, failed)) if sent + retried + failed > 0 => {
+                    tracing::info!(sent, retried, failed, "processed the email outbox");
+                }
+                Ok(_) => {}
+                Err(error) => tracing::error!(%error, "could not process the email outbox"),
+            }
+        })
+        .every_thirty_seconds()
+        .name("mail:outbox")
+        .without_overlapping();
+
+    // The spec fixes the daily Backup run at 02.00 UTC. Re-running the scheduler
+    // on the same day is a no-op because each target already has a Backup.
+    schedule
+        .call(|| async {
+            match backups::schedule_daily_backups().await {
+                Ok(scheduled) => tracing::info!(scheduled, "scheduled daily backups"),
+                Err(error) => tracing::error!(%error, "could not schedule daily backups"),
+            }
+        })
+        .daily_at("02:00")
+        .name("backup:daily")
+        .without_overlapping();
+
+    // Seven-day retention: remove the object first, then the metadata row.
+    schedule
+        .call(|| async {
+            match backups::prune_backups().await {
+                Ok(removed) => tracing::info!(removed, "pruned expired backups"),
+                Err(error) => tracing::error!(%error, "could not prune expired backups"),
+            }
+        })
+        .daily_at("03:00")
+        .name("backup:prune")
+        .without_overlapping();
+
+    // Anything a dead worker left in flight is orphaned; fail it so the unique
+    // active-target index does not block later Restores forever.
+    schedule
+        .call(|| async {
+            match restores::recover_stale_restores().await {
+                Ok(recovered) => tracing::info!(recovered, "recovered stale restores"),
+                Err(error) => tracing::error!(%error, "could not recover stale restores"),
+            }
+        })
+        .hourly()
+        .name("restore:recover")
+        .without_overlapping();
+}
