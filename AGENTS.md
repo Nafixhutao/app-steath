@@ -20,15 +20,27 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Deploy
 
-Setiap perubahan langsung di-deploy ke produksi (VPS ini, `https://console.nazxf.my.id`) supaya user bisa memverifikasi dan melanjutkan instruksi berikutnya:
+Produksi sekarang menjalankan stack Laravel for Rust (`laravel/` + `agent-rs/`). Setiap perubahan langsung di-deploy ke produksi (VPS ini, `https://console.nazxf.my.id`) supaya user bisa memverifikasi dan melanjutkan instruksi berikutnya:
 
 ```bash
-sg docker -c "docker compose -f docker-compose.production.yml up -d --build control-plane ai-chat"
+# 1. Build the Vite assets and the release binary on the host.
+cd laravel
+npm ci
+npm run build
+cargo build --release
+cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/laravel/*/out/laravel | head -1)" laravel
+cd ..
+
+# 2. Bangun image kecil yang hanya memaketkan binary + asset.
+docker build -f Dockerfile.laravel -t stealth-laravel:local .
+
+# 3. Jalankan stack (migrate, control-plane, worker, scheduler, agent, caddy, minio, cloudflared).
+sg docker -c "docker compose -f docker-compose.production.yml up -d --build"
 ```
 
-- `Dockerfile` harus tetap multi-stage: `deps` → `builder` → `runner`. Runner **bukan** `.next/standalone`; ia menyalin `lib/`, `worker/`, `scripts/migrate.mts`, dan `database/` apa adanya karena worker dan migration runner meng-import `lib/` langsung. Menyederhanakannya jadi standalone akan mematahkan runtime.
-- Service `migrate` jalan sekali tiap `up` dan menerapkan `database/migrations/*.sql` di bawah advisory lock; file migrasi baru otomatis ikut ter-deploy. Jangan menjalankan migrasi manual.
-- `NEXT_PUBLIC_BETTER_AUTH_URL` di-inline saat build. Kalau domain/origin berubah, build ulang tanpa cache, bukan sekadar restart.
+- `Dockerfile.laravel` hanya memaketkan `laravel/laravel`, `public`, `resources/views`, dan `storage`; binary dikompilasi di host (glibc sama dengan `ubuntu:24.04`). Jangan menyalin seluruh direktori `laravel/` karena `/app/laravel` harus berupa file.
+- Service `migrate` jalan sekali tiap `up` dengan `./laravel migrate --force`; tabel `migrations` adalah penanda. Untuk database yang sudah punya schema lama, pastikan tabel `migrations` berisi satu baris baseline agar schema dump tidak dimuat ulang.
+- Agent Rust dibangun dari `Dockerfile.agent-rs` menjadi `stealth-agent-rs:local`; ia satu-satunya pemegang Docker socket dan memprogram Caddy.
 - Verifikasi hasil deploy: `GET /api/health` → `200 {"status":"ok","database":"ok","migrations":"ok"}`.
 - Detail operasional (tunnel, restart, kredensial OAuth provider) ada di `docs/deployment/vps.md`.
 
@@ -40,6 +52,14 @@ sg docker -c "docker compose -f docker-compose.production.yml up -d --build cont
 - `agent/` module Go `stealth/agent` — satu-satunya proses yang memegang `/var/run/docker.sock`; ia juga memprogram Caddy lewat admin API dan join network tiap Project. Kontrak HTTP-nya `contracts/agent.openapi.yaml`.
 - `assistant-agent/` crate Rust untuk AI Chat (`/admin/ai-chat`), dijalankan sebagai service Compose `ai-chat`. Ia memegang kredensial provider, loop model, penyimpanan percakapan dan penghitung pemakaian, baris provider beserta kunci tersegelnya, serta eksekusi seluruh tool read-only langsung ke PostgreSQL (`assistant-agent/src/local_tools.rs`). Control Plane hanya memegang sesi admin dan meneruskan operasi penyimpanan lewat endpoint `/internal` bertanda tangan HMAC; endpoint `app/api/internal/assistant/tool` tetap ada sebagai fallback tool. Konteks per model dibaca dari `/v1/models` provider, bukan di-hardcode.
 - `database/migrations/` bernomor berurutan dan dijalankan `scripts/migrate.mts`; `scripts/generate-auth-schema.mts` hanya mencetak SQL Better Auth, bukan sumber migrasi.
+
+### Produksi (setelah migrasi)
+
+- `laravel/` adalah Control Plane, worker, scheduler, dan AI Chat. Service layer domain ada di `laravel/src/platform/**`; handler hanya memanggilnya.
+- `agent-rs/` adalah Node Agent Rust (`stealth/agent` versi baru). Ia memegang Docker socket, memprogram Caddy, dan memprovision database/bucket. Kontrak HTTP tetap `contracts/agent.openapi.yaml`.
+- Schema PostgreSQL dipertahankan: tabel camelCase ber-quote (`"user"`, `"organization"`, `"member"`) dipetakan lewat `#[model(table = ...)]`; migrasi Rust hanya aditif.
+- Worker Rust (`./laravel worker`) mengklaim `job` PostgreSQL dan memanggil Agent; scheduler (`./laravel schedule:work`) menjalankan backup harian, email outbox, dan prune.
+- Direktori `app/`, `worker/`, `lib/`, `agent/`, `assistant-agent/`, dan `agent-runtime/` adalah kode Next.js/Go lama yang sudah tidak dilayani produksi. Jangan menambah fitur di sana.
 
 ## Konvensi yang mudah dilanggar
 

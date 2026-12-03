@@ -1,0 +1,185 @@
+# Preview deploy for the Laravel for Rust app.
+#
+# Reuses the existing Cloudflare tunnel: its `console.nazxf.my.id` ingress points
+# at http://control-plane:3000, so the service below takes that DNS name on the
+# existing stealth_default network. The production database is untouched; this
+# preview talks to the spike copy `stealth-laravel-pg` (attached to the same
+# network) with the sanitized schema.
+#
+# Usage (from .scratch/migrate-laravel-rust/preview):
+#   SPIKE_DB_PASSWORD=... CLOUDFLARE_TUNNEL_TOKEN=... docker compose up -d
+name: stealth-laravel-preview
+
+services:
+  control-plane:
+    image: stealth-laravel-preview:local
+    container_name: control-plane
+    restart: unless-stopped
+    env_file:
+      - ../../../laravel/.env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "true"
+      APP_URL: https://console.nazxf.my.id
+      DATABASE_URL: postgres://stealth:${SPIKE_DB_PASSWORD}@stealth-laravel-pg:5432/stealth_hosting
+      # Backups dump the Control Plane database through the Docker CLI, so the
+      # agent needs the container name rather than a connection string.
+      PLATFORM_DB_CONTAINER: stealth-laravel-pg
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "3000"
+      # The worker provisions through this Agent. The URL is explicit because
+      # the preview and production worker may reach a node the dashboard cannot.
+      AGENT_BASE_URL: http://agent:8081
+      AGENT_TOKEN: ${AGENT_TOKEN}
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN}
+      TUNNEL_ORIGIN_HOSTNAME: ${TUNNEL_ORIGIN_HOSTNAME}
+    ports:
+      - 127.0.0.1:3000:3000
+    networks:
+      - stealth_default
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/3000"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  worker:
+    image: stealth-laravel-preview:local
+    container_name: control-plane-worker
+    restart: unless-stopped
+    command: ["./laravel", "worker"]
+    env_file:
+      - ../../../laravel/.env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "true"
+      APP_URL: https://console.nazxf.my.id
+      DATABASE_URL: postgres://stealth:${SPIKE_DB_PASSWORD}@stealth-laravel-pg:5432/stealth_hosting
+      # Backups dump the Control Plane database through the Docker CLI, so the
+      # agent needs the container name rather than a connection string.
+      PLATFORM_DB_CONTAINER: stealth-laravel-pg
+      AGENT_BASE_URL: http://agent:8081
+      AGENT_TOKEN: ${AGENT_TOKEN}
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    networks:
+      - stealth_default
+    volumes:
+      - backup_data:/app/backups
+
+  scheduler:
+    image: stealth-laravel-preview:local
+    container_name: control-plane-scheduler
+    restart: unless-stopped
+    command: ["./laravel", "schedule:work"]
+    env_file:
+      - ../../../laravel/.env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "true"
+      APP_URL: https://console.nazxf.my.id
+      DATABASE_URL: postgres://stealth:${SPIKE_DB_PASSWORD}@stealth-laravel-pg:5432/stealth_hosting
+      # Backups dump the Control Plane database through the Docker CLI, so the
+      # agent needs the container name rather than a connection string.
+      PLATFORM_DB_CONTAINER: stealth-laravel-pg
+      AGENT_BASE_URL: http://agent:8081
+      AGENT_TOKEN: ${AGENT_TOKEN}
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    networks:
+      - stealth_default
+    volumes:
+      - backup_data:/app/backups
+
+  agent:
+    image: stealth-agent-rs:local
+    container_name: stealth-agent
+    restart: unless-stopped
+    environment:
+      AGENT_TOKEN: ${AGENT_TOKEN}
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN}
+      # The Docker runtime and its maintenance loops are opt-in so the Agent can
+      # first serve the read-only API beside the old one.
+      AGENT_RUNTIME_ENABLED: "true"
+      AGENT_ADDR: ":8081"
+      AGENT_NAME: ${AGENT_NAME:-node-1}
+      AGENT_WORK_DIR: /var/lib/stealth-agent
+      CONTROL_PLANE_URL: http://control-plane:3000
+      CADDY_ADMIN_URL: http://caddy:2019
+      CADDY_CONTAINER_NAME: stealth-caddy
+      AGENT_PROBE_IMAGE: busybox:1.36
+      TRIVY_BIN: /usr/local/bin/trivy
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      PGDB_POSTGRES_PASSWORD: ${PGDB_POSTGRES_PASSWORD}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - agent_work:/var/lib/stealth-agent
+    depends_on:
+      control-plane:
+        condition: service_healthy
+      caddy:
+        condition: service_healthy
+    networks:
+      - stealth_default
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: stealth-caddy
+    restart: unless-stopped
+    volumes:
+      - ../../../infra/caddy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    networks:
+      - stealth_default
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    container_name: stealth-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    networks:
+      - stealth_default
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: stealth-cloudflared
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - stealth_default
+    depends_on:
+      control-plane:
+        condition: service_healthy
+
+networks:
+  stealth_default:
+    external: true
+
+volumes:
+  backup_data:
+  agent_work:
+  caddy_data:
+  caddy_config:
+  minio_data:
