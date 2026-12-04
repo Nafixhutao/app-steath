@@ -15,6 +15,7 @@ pub mod members;
 pub mod nodes;
 pub mod organizations;
 pub mod passwords;
+pub mod phpmyadmin;
 pub mod projects;
 pub mod services;
 pub mod settings;

@@ -70,6 +70,12 @@ fn key() -> laravel::Result<[u8; KEY_BYTES]> {
     Ok(key)
 }
 
+/// The decoded 32-byte key. Exposed for derivations that must stay compatible
+/// with values the old console signed, such as phpMyAdmin SSO tokens.
+pub fn key_material() -> laravel::Result<[u8; KEY_BYTES]> {
+    key()
+}
+
 /// Seals a value: `v1.<iv>.<tag>.<ciphertext>` with each part base64.
 pub fn encrypt(plaintext: &str) -> laravel::Result<String> {
     let cipher = Aes256Gcm::new_from_slice(&key()?)

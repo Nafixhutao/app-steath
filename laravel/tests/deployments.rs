@@ -245,3 +245,128 @@ async fn a_failed_build_leaves_the_service_undeployed(app: Application) -> larav
 
     Ok(())
 }
+
+/// Puts an earlier Deployment in the state a healthy Deploy leaves behind.
+async fn mark_running(deployment_id: &str, service_id: &str) -> laravel::Result<()> {
+    laravel::db::query!(
+        r#"UPDATE "deployment"
+           SET "status" = 'running', "imageRef" = 'stealth/service:1',
+               "commitSha" = '0123456789abcdef', "finishedAt" = now()
+           WHERE "id" = {deployment_id}"#
+    )
+    .update()
+    .await?;
+    laravel::db::query!(r#"UPDATE "service" SET "status" = 'running' WHERE "id" = {service_id}"#)
+        .update()
+        .await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rolls_back_to_the_image_an_earlier_deployment_built(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    node().await?;
+    let (service, _) = service(&app, &owner).await?;
+
+    app.post(format!("/dashboard/services/{}/deployments", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_status(302);
+
+    let source = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service.id))
+        .await?
+        .expect("the first Deployment exists");
+
+    // The first trigger left a Build Job queued; close it so the next claim is
+    // the rollback or redeploy this test is about.
+    let first_job = jobs::claim().await?.expect("the first Build Job is claimable");
+    jobs::complete(&first_job.id, "succeeded").await?;
+    mark_running(&source.id, &service.id).await?;
+
+    app.post(format!(
+        "/dashboard/services/{}/deployments/{}/rollback",
+        service.id, source.id
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(302);
+
+    let rollback = app::models::Deployment::query()
+        .filter(laravel::db::col("id").ne(&source.id))
+        .first()
+        .await?
+        .expect("the rollback Deployment exists");
+    assert_eq!(rollback.status, "deploying");
+    assert_eq!(rollback.image_ref.as_deref(), Some("stealth/service:1"));
+    assert_eq!(rollback.commit_sha.as_deref(), Some("0123456789abcdef"));
+
+    let job = jobs::claim().await?.expect("the rollback Job is claimable");
+    assert_eq!(job.kind, "deployment.rollback");
+
+    let _http = client::fake().with("*", |request: &client::Request| {
+        if request.url().ends_with("/v1/deployments") {
+            json!({ "deploymentId": "ignored", "status": "running" })
+        } else {
+            json!({})
+        }
+    });
+
+    let (status, _) = deployments::run_rollback_job(&job).await?;
+    assert_eq!(status, "running");
+
+    let rollback = app::models::Deployment::find(rollback.id)
+        .await?
+        .expect("the rollback Deployment exists");
+    assert_eq!(rollback.status, "running");
+    assert_eq!(
+        Service::find(service.id).await?.expect("the Service exists").status,
+        "running"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn redeploys_the_same_commit_as_the_previous_deployment(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    node().await?;
+    let (service, _) = service(&app, &owner).await?;
+
+    app.post(format!("/dashboard/services/{}/deployments", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_status(302);
+
+    let source = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service.id))
+        .await?
+        .expect("the first Deployment exists");
+
+    // The first trigger left a Build Job queued; close it so the next claim is
+    // the rollback or redeploy this test is about.
+    let first_job = jobs::claim().await?.expect("the first Build Job is claimable");
+    jobs::complete(&first_job.id, "succeeded").await?;
+    mark_running(&source.id, &service.id).await?;
+
+    app.post(format!(
+        "/dashboard/services/{}/deployments/{}/redeploy",
+        service.id, source.id
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(302);
+
+    let redeploy = app::models::Deployment::query()
+        .filter(laravel::db::col("id").ne(&source.id))
+        .first()
+        .await?
+        .expect("the redeploy Deployment exists");
+    assert_eq!(redeploy.status, "queued");
+    assert_eq!(redeploy.commit_sha.as_deref(), Some("0123456789abcdef"));
+
+    let job = jobs::claim().await?.expect("the Build Job is claimable");
+    assert_eq!(job.kind, "deployment.build");
+    assert_eq!(job.payload["deploymentId"].as_str(), Some(redeploy.id.as_str()));
+
+    Ok(())
+}

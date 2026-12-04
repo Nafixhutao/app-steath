@@ -492,6 +492,92 @@ pub async fn start_service(node: &Node, service_id: &str) -> Reply<serde_json::V
     .await
 }
 
+/// Stops the container and serves an administrative 503 on its hostnames.
+pub async fn suspend_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .post("/v1/services/{serviceId}/suspend")
+            .url_parameters([("serviceId", service_id)]),
+    )
+    .await
+}
+
+#[derive(Serialize)]
+struct UnsuspendRequest {
+    restore: bool,
+}
+
+/// Removes the administrative 503 and starts the container again when it was
+/// running before the suspension.
+pub async fn unsuspend_service(node: &Node, service_id: &str, restore: bool) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .post("/v1/services/{serviceId}/unsuspend")
+            .url_parameters([("serviceId", service_id)])
+            .json(&UnsuspendRequest { restore }),
+    )
+    .await
+}
+
+/// Restarts a container in place, keeping its configuration and writable state.
+pub async fn restart_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {
+    send(
+        request(node)
+            .post("/v1/services/{serviceId}/restart")
+            .url_parameters([("serviceId", service_id)]),
+    )
+    .await
+}
+
+/// Opens the Build log as a newline-delimited stream. `after` replays only the
+/// events the browser has not rendered yet, so a reconnect never duplicates a line.
+pub async fn open_build_logs(
+    node: &Node,
+    build_id: &str,
+    after: i64,
+) -> laravel::Result<laravel::http::client::StreamedResponse> {
+    let response = request(node)
+        .get("/v1/builds/{buildId}/logs")
+        .url_parameters([("buildId", build_id)])
+        .query([("after", after.max(0))])
+        .stream()
+        .await
+        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Log Build tidak dapat dibuka."))?;
+
+    if !response.successful() {
+        return Err(laravel::abort_with(
+            StatusCode::BAD_GATEWAY,
+            "Node Agent menolak stream log Build.",
+        ));
+    }
+
+    Ok(response)
+}
+
+/// Opens the runtime log of a Service container as a newline-delimited stream.
+pub async fn open_service_logs(
+    node: &Node,
+    service_id: &str,
+    tail: i64,
+) -> laravel::Result<laravel::http::client::StreamedResponse> {
+    let response = request(node)
+        .get("/v1/services/{serviceId}/logs")
+        .url_parameters([("serviceId", service_id)])
+        .query([("tail", tail.clamp(0, 1000))])
+        .stream()
+        .await
+        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Log Service tidak dapat dibuka."))?;
+
+    if !response.successful() {
+        return Err(laravel::abort_with(
+            StatusCode::BAD_GATEWAY,
+            "Node Agent menolak stream log Service.",
+        ));
+    }
+
+    Ok(response)
+}
+
 /// Stops and removes a Service container and its route. Used when the Service is
 /// deleted, so nothing is left orphaned on the node.
 pub async fn remove_service(node: &Node, service_id: &str) -> Reply<serde_json::Value> {

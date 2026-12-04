@@ -31,6 +31,7 @@ interface DatabaseSummary {
     usageMb: number | null;
     overQuota: boolean;
     connectionString: string | null;
+    phpMyAdmin: { enabled: boolean; hostname: string | null };
     createdAt: string;
     updatedAt: string;
 }
@@ -366,6 +367,16 @@ export default function ProjectShow({
                                     </span>
                                     {can_manage && (
                                         <>
+                                            {database.database.phpMyAdmin.enabled && (
+                                                <a
+                                                    href={`/dashboard/projects/${project.id}/database/phpmyadmin`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-300 no-underline transition hover:border-white/20 hover:text-white"
+                                                >
+                                                    phpMyAdmin
+                                                </a>
+                                            )}
                                             <Form
                                                 action={`/dashboard/projects/${project.id}/database/rotate`}
                                                 method="post"

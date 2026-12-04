@@ -5,6 +5,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import LogStream from '../../components/log-stream';
 
 interface ServiceSummary {
     id: string;
@@ -83,6 +84,9 @@ export default function DeploymentShow({
     deployment: DeploymentSummary;
     can_deploy: boolean;
 }) {
+    const isActive =
+        deployment.status === 'queued' || deployment.status === 'building' || deployment.status === 'deploying';
+
     return (
         <>
             <Head title={`Deployment ${deployment.id.slice(0, 8)}`} />
@@ -113,6 +117,43 @@ export default function DeploymentShow({
                                         className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-400 transition hover:border-red-500/40 hover:text-red-300 disabled:opacity-50"
                                     >
                                         Batalkan
+                                    </button>
+                                )}
+                            </Form>
+                        )}
+                        {can_deploy && !isActive && (
+                            <Form
+                                action={`/dashboard/services/${service.id}/deployments/${deployment.id}/redeploy`}
+                                method="post"
+                            >
+                                {({ processing }) => (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
+                                    >
+                                        Redeploy
+                                    </button>
+                                )}
+                            </Form>
+                        )}
+                        {can_deploy && !isActive && deployment.imageRef && (
+                            <Form
+                                action={`/dashboard/services/${service.id}/deployments/${deployment.id}/rollback`}
+                                method="post"
+                                onSubmit={(event) => {
+                                    if (!window.confirm('Jalankan lagi image Deployment ini tanpa build ulang?')) {
+                                        event.preventDefault();
+                                    }
+                                }}
+                            >
+                                {({ processing }) => (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="rounded-md border border-amber-500/30 px-3 py-1.5 text-[12px] text-amber-300 transition hover:bg-amber-500/10 disabled:opacity-50"
+                                    >
+                                        Rollback
                                     </button>
                                 )}
                             </Form>
@@ -161,6 +202,22 @@ export default function DeploymentShow({
                         <dt className="text-zinc-500">Durasi</dt>
                         <dd className="text-zinc-200 tabular-nums">{duration(deployment)}</dd>
                     </dl>
+                </section>
+
+                <section className="mt-4">
+                    <div className="mb-3">
+                        <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">Log build</h2>
+                        <p className="mt-1 text-[12px] text-zinc-500">
+                            Diputar ulang dari awal lalu berlanjut selama build berjalan.
+                        </p>
+                    </div>
+                    <LogStream
+                        url={`/dashboard/services/${service.id}/deployments/${deployment.id}/logs`}
+                        event="build"
+                        live={isActive}
+                        empty="Build ini tidak punya log, misalnya karena dibuat lewat rollback."
+                        height="h-[360px]"
+                    />
                 </section>
             </ConsoleShell>
         </>

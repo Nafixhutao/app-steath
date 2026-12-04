@@ -213,3 +213,77 @@ async fn lists_every_service_in_the_organization(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test]
+async fn starts_stops_and_restarts_a_service_through_the_agent(app: Application) -> laravel::Result<()> {
+    use app::models::Node;
+    use laravel::http::client;
+    use serde_json::json;
+
+    let owner = owner("owner@example.com").await?;
+    let project = project(&app, &owner).await?;
+
+    laravel::model::create!(Node {
+        id: laravel::str::uuid().to_string(),
+        name: "node-1",
+        base_url: "http://agent:8081".to_owned(),
+        token_hash: "hash".to_owned(),
+        status: "healthy".to_owned(),
+        last_seen_at: Some(laravel::time::Timestamp::now()),
+        capacity: json!({}),
+    })
+    .await?;
+
+    app.post(format!("/dashboard/projects/{}/services", project.id))
+        .acting_as(&owner)
+        .form([("name", "api"), ("repo_url", "https://github.com/acme/api")])
+        .await
+        .assert_status(302);
+
+    let service = Service::first_where(Service::project_id.eq(&project.id))
+        .await?
+        .expect("the Service exists");
+    let id = service.id.clone();
+    laravel::db::query!(r#"UPDATE "service" SET "status" = 'running' WHERE "id" = {id}"#)
+        .update()
+        .await?;
+
+    let http = client::fake().with("*", |_: &client::Request| json!({ "serviceId": "ignored" }));
+
+    app.post(format!("/dashboard/services/{}/stop", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to(format!("/dashboard/services/{}", service.id));
+    assert_eq!(
+        Service::find(service.id.clone())
+            .await?
+            .expect("the Service exists")
+            .status,
+        "stopped"
+    );
+
+    app.post(format!("/dashboard/services/{}/start", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to(format!("/dashboard/services/{}", service.id));
+    assert_eq!(
+        Service::find(service.id.clone())
+            .await?
+            .expect("the Service exists")
+            .status,
+        "running"
+    );
+
+    app.post(format!("/dashboard/services/{}/restart", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to(format!("/dashboard/services/{}", service.id));
+    assert_eq!(
+        Service::find(service.id).await?.expect("the Service exists").status,
+        "running"
+    );
+
+    http.assert_sent_count(3);
+
+    Ok(())
+}

@@ -164,3 +164,136 @@ async fn creates_and_resolves_an_incident(app: Application) -> laravel::Result<(
 
     Ok(())
 }
+
+use app::models::{Member, Node, Project, Service};
+use laravel::http::client;
+use serde_json::json;
+
+async fn healthy_node() -> laravel::Result<Node> {
+    create!(Node {
+        id: laravel::str::uuid().to_string(),
+        name: "node-1",
+        base_url: "http://agent:8081".to_owned(),
+        token_hash: "hash".to_owned(),
+        status: "healthy".to_owned(),
+        last_seen_at: Some(laravel::time::Timestamp::now()),
+        capacity: json!({}),
+    })
+    .await
+}
+
+/// A running Service in the caller's personal Organization.
+async fn running_service(app: &Application, owner: &User) -> laravel::Result<(Service, Project)> {
+    app.post("/dashboard/projects")
+        .acting_as(owner)
+        .form([("name", "Alpha")])
+        .await
+        .assert_status(302);
+
+    let member = Member::first_where(Member::user_id.eq(&owner.id))
+        .await?
+        .expect("the trigger creates a membership");
+    let project = Project::first_where(Project::organization_id.eq(&member.organization_id))
+        .await?
+        .expect("the Project exists");
+
+    app.post(format!("/dashboard/projects/{}/services", project.id))
+        .acting_as(owner)
+        .form([("name", "api"), ("repo_url", "https://github.com/acme/api")])
+        .await
+        .assert_status(302);
+
+    let service = Service::first_where(Service::project_id.eq(&project.id))
+        .await?
+        .expect("the Service exists");
+    let id = &service.id;
+    laravel::db::query!(r#"UPDATE "service" SET "status" = 'running' WHERE "id" = {id}"#)
+        .update()
+        .await?;
+
+    Ok((Service::find(service.id).await?.expect("the Service exists"), project))
+}
+
+#[laravel::test]
+async fn suspends_and_restores_one_service_through_the_agent(app: Application) -> laravel::Result<()> {
+    let admin = user("admin@example.com", true).await?;
+    let owner = user("owner@example.com", false).await?;
+    healthy_node().await?;
+    let (service, _) = running_service(&app, &owner).await?;
+
+    let http = client::fake().with("*", |_: &client::Request| json!({ "serviceId": "ignored" }));
+
+    app.post(format!("/admin/suspensions/services/{}", service.id))
+        .acting_as(&admin)
+        .form([("action", "suspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    let suspended = Service::find(service.id.clone()).await?.expect("the Service exists");
+    assert_eq!(suspended.status, "suspended");
+    assert_eq!(suspended.suspended_from_status.as_deref(), Some("running"));
+
+    app.post(format!("/admin/suspensions/services/{}", service.id))
+        .acting_as(&admin)
+        .form([("action", "unsuspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    let restored = Service::find(service.id).await?.expect("the Service exists");
+    assert_eq!(restored.status, "running");
+    assert_eq!(restored.suspended_from_status, None);
+
+    let audits = laravel::db::query!(
+        r#"SELECT count(*)::bigint AS "count" FROM "audit_event"
+           WHERE "action" IN ('platform.service.suspended', 'platform.service.unsuspended')"#
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    assert_eq!(audits, 2);
+    http.assert_sent_count(2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn suspends_every_service_when_the_organization_is_suspended(app: Application) -> laravel::Result<()> {
+    let admin = user("admin@example.com", true).await?;
+    let owner = user("owner@example.com", false).await?;
+    healthy_node().await?;
+    let (service, project) = running_service(&app, &owner).await?;
+
+    let _http = client::fake().with("*", |_: &client::Request| json!({ "serviceId": "ignored" }));
+
+    app.post(format!("/admin/suspensions/organizations/{}", project.organization_id))
+        .acting_as(&admin)
+        .form([("action", "suspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    let suspended = Service::find(service.id.clone()).await?.expect("the Service exists");
+    assert_eq!(suspended.status, "suspended");
+    assert!(suspended.organization_suspended);
+
+    let id = &project.organization_id;
+    let organization_suspended = laravel::db::query!(
+        r#"SELECT ("suspendedAt" IS NOT NULL) AS "suspended"
+           FROM "organization" WHERE "id" = {id}"#
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false);
+    assert!(organization_suspended);
+
+    app.post(format!("/admin/suspensions/organizations/{}", project.organization_id))
+        .acting_as(&admin)
+        .form([("action", "unsuspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    let restored = Service::find(service.id).await?.expect("the Service exists");
+    assert_eq!(restored.status, "running");
+    assert!(!restored.organization_suspended);
+
+    Ok(())
+}
