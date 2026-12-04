@@ -133,6 +133,31 @@ pub async fn read_build(node: &Node, build_id: &str) -> Reply<Build> {
     .await
 }
 
+/// One kernel sample of the node's own resource usage, as the Agent reports it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostSample {
+    pub captured_at: String,
+    pub cpu_percent: f64,
+    pub memory_used_mb: i64,
+    pub memory_total_mb: i64,
+    pub storage_used_mb: i64,
+    pub storage_total_mb: i64,
+}
+
+/// The Agent's latest host sample. Only `current` is read; the rest of the
+/// snapshot is ignored, so the signed cache stays small.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostMetrics {
+    pub current: HostSample,
+}
+
+/// Asks the Agent for the node's own CPU, memory, and disk sample.
+pub async fn read_host_metrics(node: &Node) -> Reply<HostMetrics> {
+    send(request(node).get("/v1/host-metrics")).await
+}
+
 /// Starts the built image and waits until it serves traffic. The node answers
 /// only after the container passes its health check.
 pub async fn deploy(node: &Node, input: &DeployRequest) -> Reply<DeploymentResult> {

@@ -3,10 +3,13 @@
 # The release binary is compiled on the host (same glibc as ubuntu:24.04), so this
 # image only packages the binary, the Vite assets, and the storage skeleton. The
 # worker and scheduler reuse the same image with a different command.
+#
+# `git` is a runtime dependency: the Auto Deploy poll runs `git ls-remote`
+# against each Service's public clone URL to detect a new commit.
 FROM ubuntu:24.04
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata \
+    && apt-get install -y --no-install-recommends ca-certificates git tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

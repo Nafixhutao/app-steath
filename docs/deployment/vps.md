@@ -192,15 +192,38 @@ Nonaktif secara default. Isi di `.env`, lalu `up -d control-plane worker`:
 Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`.
 Jangan membuka port provider ke publik.
 
-AI Agent (runtime Codex terpisah) memakai `AI_AGENT_RUNTIME_URL` dan
-`AI_AGENT_RUNTIME_SECRET`. Selama keduanya kosong, halaman `/dashboard/ai-agent`
-menampilkan notice konfigurasi, bukan chat rusak.
+### AI Agent (opsional, profil terpisah)
+
+`/dashboard/ai-agent` memakai service Rust `agent-runtime/` yang menjalankan sesi
+Codex di worktree terisolasi. Selama `AI_AGENT_RUNTIME_SECRET` kosong, Control
+Plane menampilkan notice konfigurasi dan service runtime tidak ikut dijalankan.
+
+Isi di `.env`:
+
+| Variabel                  | Isi                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `AI_AGENT_RUNTIME_SECRET` | string acak minimal 16 karakter; dipakai Control Plane dan runtime untuk HMAC                    |
+| `AI_AGENT_CODEX_BASE_URL` | endpoint provider OpenAI-compatible, mis. `http://host.docker.internal:20128/v1` bila 9router di host |
+| `AI_AGENT_CODEX_API_KEY`  | key provider                                                                                     |
+| `AI_AGENT_CODEX_MODEL`    | id model dari provider; kosong memakai default Codex                                              |
+| `AI_AGENT_MAX_SESSIONS`   | sesi aktif per node, default `4`                                                                 |
+
+Runtime ada di profil Compose `ai-agent`, jadi `up` biasa melewatinya:
+
+```bash
+docker compose -f docker-compose.production.yml --profile ai-agent up -d --build
+```
+
+`AI_AGENT_RUNTIME_URL` sudah default ke `http://ai-agent-runtime:8790`, jadi
+tidak perlu diisi selama memakai Compose. Build pertama mengunduh paket npm
+Codex dan prompt dari tag yang di-pin di `agent-runtime/Dockerfile`.
 
 Verifikasi:
 
 ```bash
 docker compose -f docker-compose.production.yml logs --tail=50 control-plane | grep -i assistant
 curl -fsS -o /dev/null -w '%{http_code}\n' https://console.<domain>/admin/ai-chat
+docker compose -f docker-compose.production.yml --profile ai-agent ps ai-agent-runtime
 ```
 
 Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat

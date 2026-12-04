@@ -1,7 +1,10 @@
 # Production stack for a single VPS, running the Laravel for Rust Control Plane,
-# the Rust Node Agent, and the Rust AI Chat engine.
+# the Rust Node Agent, and the optional Rust AI Agent runtime.
 #
 #   docker compose -f docker-compose.production.yml up -d --build
+#
+# Add `--profile ai-agent` to also build and start the Codex runtime for
+# `/dashboard/ai-agent`; see docs/deployment/vps.md.
 #
 # Only Caddy and the Cloudflare Tunnel are reachable from outside, and even they
 # publish no host port: the tunnel dials `caddy:443` over the Compose network.
@@ -53,7 +56,10 @@ x-laravel: &laravel
     TUNNEL_ORIGIN_HOSTNAME: ${TUNNEL_ORIGIN_HOSTNAME}
     # The AI Chat engine is a module inside the Control Plane; only the internal
     # address is fixed, because it is Compose's DNS name.
-    AI_AGENT_RUNTIME_URL: ${AI_AGENT_RUNTIME_URL:-}
+    # The AI Agent runtime. The Control Plane signs every call with the same
+    # secret; the address is the Compose DNS name of the Rust runtime below.
+    # The runtime only exists when the `ai-agent` profile is started.
+    AI_AGENT_RUNTIME_URL: ${AI_AGENT_RUNTIME_URL:-http://ai-agent-runtime:8790}
     AI_AGENT_RUNTIME_SECRET: ${AI_AGENT_RUNTIME_SECRET:-}
   restart: unless-stopped
   logging: *logging
@@ -181,6 +187,55 @@ services:
     # No ports. The Control Plane reaches the agent as `agent:8081` and every
     # request carries the bearer token.
 
+  # The Codex-backed AI Agent runtime (`/dashboard/ai-agent`). One process owns
+  # every agent session: a bare mirror per repository, a `git worktree` per
+  # session, and `codex app-server` per turn. It holds the model provider
+  # credential and is the only process that clones customer code, so the Control
+  # Plane only reaches it over the signed internal API and never publishes a port.
+  #
+  # Off unless the `ai-agent` profile is started, because the runtime refuses to
+  # boot without `AI_AGENT_RUNTIME_SECRET`:
+  #
+  #   docker compose -f docker-compose.production.yml --profile ai-agent up -d --build
+  ai-agent-runtime:
+    profiles: ["ai-agent"]
+    image: stealth-agent-runtime:${STEALTH_TAG:-local}
+    build:
+      context: ./agent-runtime
+      dockerfile: Dockerfile
+    container_name: stealth-ai-agent-runtime
+    restart: unless-stopped
+    logging: *logging
+    # The provider may run on the host (9router on 127.0.0.1:20128), so the
+    # container needs a route to the host gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      AGENT_RUNTIME_LISTEN: 0.0.0.0:8790
+      AGENT_RUNTIME_SECRET: ${AI_AGENT_RUNTIME_SECRET:-}
+      AGENT_RUNTIME_DATA_DIR: /var/lib/stealth-agent-runtime
+      AGENT_RUNTIME_CODEX_BIN: codex
+      AGENT_RUNTIME_CODEX_MODEL: ${AI_AGENT_CODEX_MODEL:-}
+      AGENT_RUNTIME_CODEX_BASE_URL: ${AI_AGENT_CODEX_BASE_URL:-}
+      AGENT_RUNTIME_CODEX_API_KEY: ${AI_AGENT_CODEX_API_KEY:-}
+      AGENT_RUNTIME_MAX_SESSIONS: ${AI_AGENT_MAX_SESSIONS:-4}
+      RUST_LOG: info
+    volumes:
+      - agent_runtime_data:/var/lib/stealth-agent-runtime
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    # Each active turn is one native Codex binary plus a git process or two.
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8790/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 10s
+
   caddy:
     image: caddy:2-alpine
     container_name: stealth-caddy
@@ -238,3 +293,4 @@ volumes:
   caddy_data:
   caddy_config:
   agent_work:
+  agent_runtime_data:

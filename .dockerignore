@@ -6,6 +6,7 @@
 .cursor
 docs
 agent-rs/target
+agent-runtime/target
 laravel/target
 laravel/node_modules
 laravel/.env

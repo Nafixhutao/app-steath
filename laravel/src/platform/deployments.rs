@@ -160,7 +160,7 @@ struct StartOptions<'a> {
 async fn start_deployment(
     organization_id: &str,
     service_id: &str,
-    user_id: &str,
+    user_id: Option<&str>,
     options: StartOptions<'_>,
 ) -> laravel::Result<Deployment> {
     let StartOptions {
@@ -235,7 +235,7 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
     let deployment = start_deployment(
         organization_id,
         service_id,
-        user_id,
+        Some(user_id),
         StartOptions {
             status: "queued",
             image_ref: None,
@@ -257,6 +257,45 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
     Ok(deployment.into())
 }
 
+/// Starts a Deployment for a commit the Auto Deploy poll discovered. No user is
+/// acting, so `createdBy` and the audit actor are empty; the claim on
+/// `lastAutoDeploySha` is what keeps the same commit from being built twice.
+pub async fn trigger_auto(
+    organization_id: &str,
+    service_id: &str,
+    commit_sha: &str,
+) -> laravel::Result<DeploymentSummary> {
+    nodes::require_healthy().await?;
+
+    let deployment = start_deployment(
+        organization_id,
+        service_id,
+        None,
+        StartOptions {
+            status: "queued",
+            image_ref: None,
+            commit_sha: Some(commit_sha),
+            job_kind: BUILD_JOB,
+        },
+    )
+    .await?;
+
+    audit::record(
+        "deployment.auto_triggered",
+        organization_id,
+        None,
+        None,
+        serde_json::json!({
+            "serviceId": service_id,
+            "deploymentId": deployment.id,
+            "commitSha": commit_sha,
+        }),
+    )
+    .await?;
+
+    Ok(deployment.into())
+}
+
 /// Rebuilds the same commit as an existing Deployment. The commit is read from
 /// the stored row instead of the request, so a redeploy cannot be pointed at
 /// different code.
@@ -267,7 +306,7 @@ pub async fn redeploy(organization_id: &str, deployment_id: &str, user_id: &str)
     let deployment = start_deployment(
         organization_id,
         &previous.service_id,
-        user_id,
+        Some(user_id),
         StartOptions {
             status: "queued",
             image_ref: None,
@@ -310,7 +349,7 @@ pub async fn rollback(organization_id: &str, deployment_id: &str, user_id: &str)
     let deployment = start_deployment(
         organization_id,
         &source.service_id,
-        user_id,
+        Some(user_id),
         StartOptions {
             status: "deploying",
             image_ref: Some(&image_ref),
