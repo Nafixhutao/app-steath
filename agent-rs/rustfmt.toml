@@ -1,0 +1,3 @@
+# The repository-root rustfmt.toml belongs to the Control Plane (max_width 120).
+# This crate keeps the Rust default width so it stays independent of the app.
+max_width = 100

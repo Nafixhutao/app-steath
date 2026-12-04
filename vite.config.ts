@@ -6,15 +6,47 @@ import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
+    // The repo root is the app, so `vp check` would otherwise lint and format the
+    // platform side too: docs, Compose, CI, vendored skills, and the other crates.
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
+        ignorePatterns: [
+            'public/**',
+            'bootstrap/ssr/**',
+            'storage/**',
+            'target/**',
+            '.agents/**',
+            '.claude/**',
+            '.cursor/**',
+            '.github/**',
+            '.scratch/**',
+            'agent-rs/**',
+            'agent-runtime/**',
+            'contracts/**',
+            'docs/**',
+            'infra/**',
+            'docker-compose*.yml',
+        ],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**'],
+        ignorePatterns: [
+            '**/*.md',
+            'resources/views/**',
+            '.agents/**',
+            '.claude/**',
+            '.cursor/**',
+            '.github/**',
+            '.scratch/**',
+            'agent-rs/**',
+            'agent-runtime/**',
+            'contracts/**',
+            'docs/**',
+            'infra/**',
+            'docker-compose*.yml',
+        ],
     },
     plugins: lazyPlugins(() => [
         laravel({
