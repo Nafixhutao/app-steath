@@ -115,7 +115,7 @@ pub async fn suspend_service(service_id: &str) -> laravel::Result<()> {
         }
 
         let node = nodes::require_healthy().await?;
-        apply_agent(node_agent::suspend_service(&node, &service_id).await).await
+        apply_agent(node_agent::suspend_service(&node, service_id).await).await
     })
     .await
 }
@@ -162,7 +162,7 @@ pub async fn unsuspend_service(service_id: &str, organization_override: bool) ->
     .await?;
 
     let node = nodes::require_healthy().await?;
-    apply_agent(node_agent::unsuspend_service(&node, &service_id, previous == "running").await).await?;
+    apply_agent(node_agent::unsuspend_service(&node, service_id, previous == "running").await).await?;
 
     db::query!(
         r#"UPDATE "service"

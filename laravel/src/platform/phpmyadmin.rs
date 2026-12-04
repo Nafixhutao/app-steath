@@ -222,9 +222,7 @@ async fn sign_in(credentials: &PhpMyAdminCredentials) -> laravel::Result<Vec<Str
     let login = if jar.is_empty() {
         login.await
     } else {
-        login
-            .header("cookie", jar.iter().cloned().collect::<Vec<_>>().join("; "))
-            .await
+        login.header("cookie", jar.join("; ")).await
     };
     let login = login.map_err(|error| {
         laravel::abort_with(
