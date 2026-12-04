@@ -61,7 +61,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test
+        # The assistant tests store an encrypted value; generate a throwaway key
+        # for this run instead of committing one.
+        run: |
+          export ENV_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          cargo test
 
       - uses: actions/setup-node@v4
         with:
