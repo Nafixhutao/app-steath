@@ -49,6 +49,16 @@ fn trusted_hosts() -> Vec<String> {
         }
     }
 
+    // phpMyAdmin answers on its own Platform Domain host, but Caddy rewrites
+    // only its `/_sso` bridge to this app. The Host it forwards must pass the
+    // same check as the console host.
+    if let Ok(domain) = std::env::var("PLATFORM_DOMAIN") {
+        let domain = domain.trim().trim_matches('.');
+        if !domain.is_empty() {
+            hosts.push(format!("pma.{domain}").to_ascii_lowercase());
+        }
+    }
+
     hosts
 }
 

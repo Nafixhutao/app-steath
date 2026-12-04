@@ -9,6 +9,15 @@ async fn the_api_reports_laravels_version(app: Application) {
 }
 
 #[laravel::test]
+async fn the_phpmyadmin_bridge_rejects_a_bogus_token(app: Application) {
+    let response = app.get("/api/phpmyadmin/sso?token=bogus").await;
+    response
+        .assert_status(401)
+        .assert_header("cache-control", "no-store")
+        .assert_see("Sign-in failed");
+}
+
+#[laravel::test]
 async fn a_node_agent_heartbeat_creates_and_updates_its_node(app: Application) -> laravel::Result<()> {
     unsafe {
         std::env::set_var("AGENT_TOKEN", "heartbeat-secret");

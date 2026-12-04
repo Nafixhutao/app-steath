@@ -1,7 +1,8 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use laravel::db;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
+use serde::Serialize;
 
 use crate::platform::secrets;
 
@@ -122,6 +123,52 @@ enum DeliveryError {
     Quota(String),
     /// Any other refusal. The message has already been redacted.
     Refused(String),
+}
+
+/// A recent delivery, for the Admin Console's outbox monitor.
+#[derive(Clone, Debug, Serialize, laravel::db::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboxSummary {
+    pub id: String,
+    #[db(rename = "toEmail")]
+    pub to_email: String,
+    pub subject: String,
+    pub status: String,
+    pub provider: Option<String>,
+    pub attempts: i32,
+    #[db(rename = "lastError")]
+    pub last_error: Option<String>,
+    #[db(rename = "createdAt")]
+    pub created_at: Timestamp,
+    #[db(rename = "sentAt")]
+    pub sent_at: Option<Timestamp>,
+}
+
+pub async fn list_outbox(limit: i64) -> laravel::Result<Vec<OutboxSummary>> {
+    let limit = limit.clamp(1, 100);
+
+    db::query!(
+        r#"SELECT "id", "toEmail", "subject", "status", "provider", "attempts",
+                  "lastError", "createdAt", "sentAt"
+           FROM "email_outbox" ORDER BY "createdAt" DESC LIMIT {limit}"#
+    )
+    .select_as::<OutboxSummary>()
+    .await
+}
+
+/// Requeues a failed message; the worker delivers it on its next pass. A
+/// message already sent is left alone, so this is safe to repeat.
+pub async fn retry(id: &str) -> laravel::Result<()> {
+    db::query!(
+        r#"UPDATE "email_outbox"
+           SET "status" = 'queued', "attempts" = 0, "nextAttemptAt" = now(),
+               "lastError" = NULL
+           WHERE "id" = {id} AND "status" <> 'sent'"#
+    )
+    .update()
+    .await?;
+
+    Ok(())
 }
 
 /// Claims up to ten due messages and delivers each one. Safe to call on a short

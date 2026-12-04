@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     abuse, admin, agent, assistant, auth, backups, caddy, dashboard, databases, deployments, domains,
-    environment_variables, invitations, members, organizations, passwords, projects, services, settings, storage,
-    usage, volumes,
+    environment_variables, invitations, members, organizations, passwords, phpmyadmin, projects, services, settings,
+    storage, usage, volumes,
 };
 
 pub fn routes(route: &mut Router) {
@@ -66,6 +66,7 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/projects/{projectId}/services", services::store);
         route.post("/dashboard/projects/{projectId}/database", databases::store);
         route.post("/dashboard/projects/{projectId}/database/rotate", databases::rotate);
+        route.get("/dashboard/projects/{projectId}/database/phpmyadmin", phpmyadmin::begin);
         route.get("/dashboard/projects/{projectId}/database/reveal", databases::reveal);
         route.delete("/dashboard/projects/{projectId}/database", databases::destroy);
         route.post("/dashboard/projects/{projectId}/storage", storage::store);
@@ -76,6 +77,10 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/dashboard/services", services::index);
         route.get("/dashboard/services/{serviceId}", services::show);
+        route.get("/dashboard/services/{serviceId}/logs", services::logs);
+        route.post("/dashboard/services/{serviceId}/start", services::start);
+        route.post("/dashboard/services/{serviceId}/stop", services::stop);
+        route.post("/dashboard/services/{serviceId}/restart", services::restart);
         route.post("/dashboard/services/{serviceId}/volume", volumes::store);
         route.delete("/dashboard/services/{serviceId}/volume", volumes::destroy);
         route.post("/dashboard/services/{serviceId}/domain", domains::store);
@@ -84,6 +89,18 @@ pub fn routes(route: &mut Router) {
         route.get(
             "/dashboard/services/{serviceId}/deployments/{deploymentId}",
             deployments::show,
+        );
+        route.get(
+            "/dashboard/services/{serviceId}/deployments/{deploymentId}/logs",
+            deployments::logs,
+        );
+        route.post(
+            "/dashboard/services/{serviceId}/deployments/{deploymentId}/redeploy",
+            deployments::redeploy,
+        );
+        route.post(
+            "/dashboard/services/{serviceId}/deployments/{deploymentId}/rollback",
+            deployments::rollback,
         );
         route.post("/dashboard/services/{serviceId}/deployments", deployments::store);
         route.post(
@@ -129,8 +146,14 @@ pub fn routes(route: &mut Router) {
         route.get("/admin/traces", admin::traces);
         route.get("/admin/abuse-reports", admin::abuse_reports);
         route.patch("/admin/abuse-reports/{reportId}", admin::abuse_update);
+        route.post(
+            "/admin/suspensions/organizations/{organizationId}",
+            admin::organization_suspension,
+        );
+        route.post("/admin/suspensions/services/{serviceId}", admin::service_suspension);
         route.get("/admin/status", admin::status);
         route.get("/admin/settings", admin::settings);
+        route.post("/admin/email/outbox/{emailId}/retry", admin::outbox_retry);
         route.get("/admin/ai-chat", assistant::page);
         route.get("/admin/ai-chat/status", assistant::status);
         route.get("/admin/ai-chat/providers", assistant::providers_list);

@@ -165,6 +165,47 @@ async fn falls_back_to_the_next_provider_after_a_quota_response(_app: Applicatio
 }
 
 #[laravel::test]
+async fn retry_requeues_a_failed_delivery(_app: Application) -> laravel::Result<()> {
+    let id = mailer::enqueue(&mail("retry@example.com")).await?;
+    let id_ref = &id;
+    db::query!(
+        r#"UPDATE "email_outbox"
+           SET "status" = 'failed', "attempts" = 4, "lastError" = 'provider down'
+           WHERE "id" = {id_ref}"#
+    )
+    .update()
+    .await?;
+
+    let rows = mailer::list_outbox(10).await?;
+    let listed = rows
+        .iter()
+        .find(|row| &row.id == id_ref)
+        .expect("the delivery is listed");
+    assert_eq!(listed.status, "failed");
+    assert_eq!(listed.attempts, 4);
+    assert_eq!(listed.last_error.as_deref(), Some("provider down"));
+
+    mailer::retry(&id).await?;
+
+    #[derive(laravel::db::FromRow)]
+    struct Requeued {
+        status: String,
+        attempts: i32,
+        #[db(rename = "lastError")]
+        last_error: Option<String>,
+    }
+    let row = db::query!(r#"SELECT "status", "attempts", "lastError" FROM "email_outbox" WHERE "id" = {id_ref}"#)
+        .select_one_as::<Requeued>()
+        .await?
+        .expect("the delivery exists");
+    assert_eq!(row.status, "queued");
+    assert_eq!(row.attempts, 0);
+    assert!(row.last_error.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_invitation_queues_its_email(app: Application) -> laravel::Result<()> {
     let owner = owner("owner@example.com").await?;
 

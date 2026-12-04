@@ -1,34 +1,41 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Control Plane
 
-## About Laravel
+Aplikasi Laravel for Rust 0.1.4 (Axum) dengan Inertia v3 + React 19 + TypeScript + Tailwind 4. Ini adalah Control Plane Stealth Hosting: dashboard, API, autentikasi, worker, scheduler, dan AI Chat.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Menjalankan
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+```bash
+docker compose up -d postgres   # dari root repo
+cp .env.example .env
+npm ci
+npm run build
+npm run dev
+```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+`npm run dev` menjalankan server (port 8000), `queue:work`, dan Vite. Perintah terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
 
-## Learning Laravel
+## Layout
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+- `src/app.rs` — konfigurasi aplikasi, migrasi, auth, routing, middleware.
+- `src/routes/` — `web.rs` (Inertia), `api.rs` (JSON + bridge phpMyAdmin), `channels.rs`.
+- `src/http/handlers/` — handler per resource; logika domain ada di `src/platform/**`.
+- `src/models/` — model beserta factory dan policy.
+- `src/console/` — perintah CLI dan jadwal.
+- `database/migrations/` — migrasi framework (aditif).
+- `database/schema/postgres-schema.sql` — dump baseline skema produksi.
+- `resources/js/pages/` — halaman Inertia React.
+- `tests/` — feature test per resource.
 
-## Code of Conduct
+## Perintah
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Perintah | Fungsi |
+| --- | --- |
+| `cargo test` | Feature test (butuh PostgreSQL) |
+| `cargo fmt --check` | Format Rust |
+| `cargo clippy --all-targets -- -D warnings` | Lint Rust |
+| `cargo run -- migrate --force` | Migrasi |
+| `npm run types:check` | TypeScript |
+| `npm run check` / `check:fix` | Format + lint + typecheck frontend |
+| `npm run build` / `build:ssr` | Aset Vite |
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Kontrak HTTP dengan Node Agent ada di `../contracts/agent.openapi.yaml`. Runbook produksi ada di `../docs/deployment/vps.md`; konvensi repo di `../AGENTS.md` dan `AGENTS.md`.

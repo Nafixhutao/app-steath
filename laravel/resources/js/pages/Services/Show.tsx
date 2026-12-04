@@ -6,6 +6,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import LogStream from '../../components/log-stream';
 
 interface ProjectSummary {
     id: string;
@@ -131,10 +132,21 @@ export default function ServiceShow({
                 title={service.name}
                 description={`${project.name} · ${service.repoUrl.replace(/^https:\/\//, '')} @ ${service.branch}`}
                 actions={
-                    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[12px] text-zinc-300">
-                        <span className={`size-1.5 rounded-full ${statusDot[service.status] ?? 'bg-zinc-600'}`} />
-                        {statusLabel[service.status] ?? service.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[12px] text-zinc-300">
+                            <span className={`size-1.5 rounded-full ${statusDot[service.status] ?? 'bg-zinc-600'}`} />
+                            {statusLabel[service.status] ?? service.status}
+                        </span>
+                        {can_deploy && service.status === 'stopped' && (
+                            <PowerButton serviceId={service.id} action="start" label="Mulai" tone="neutral" />
+                        )}
+                        {can_deploy && service.status === 'running' && (
+                            <>
+                                <PowerButton serviceId={service.id} action="restart" label="Restart" tone="neutral" />
+                                <PowerButton serviceId={service.id} action="stop" label="Stop" tone="danger" />
+                            </>
+                        )}
+                    </div>
                 }
             >
                 <div className="mb-5 flex items-center gap-2 text-[12px] text-zinc-500">
@@ -417,6 +429,22 @@ export default function ServiceShow({
                     )}
                 </section>
 
+                <section className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">
+                                Log runtime
+                            </h2>
+                            <p className="mt-1 text-[12px] text-zinc-500">
+                                Keluaran container terbaru, diperbarui saat Service berjalan.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="mt-3">
+                        <LogStream url={`/dashboard/services/${service.id}/logs`} empty="Belum ada log container." />
+                    </div>
+                </section>
+
                 {service.needsRedeploy && (
                     <p className="mt-4 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
                         Ada perubahan konfigurasi yang belum live. Deploy ulang untuk menerapkannya.
@@ -509,5 +537,40 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
             <dt className="text-zinc-500">{label}</dt>
             <dd className="text-zinc-200">{children}</dd>
         </>
+    );
+}
+
+function PowerButton({
+    serviceId,
+    action,
+    label,
+    tone,
+}: {
+    serviceId: string;
+    action: 'start' | 'stop' | 'restart';
+    label: string;
+    tone: 'neutral' | 'danger';
+}) {
+    const className =
+        tone === 'danger'
+            ? 'rounded-md border border-red-500/30 px-3 py-1.5 text-[12px] text-red-300 transition hover:bg-red-500/10 disabled:opacity-50'
+            : 'rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50';
+
+    return (
+        <Form
+            action={`/dashboard/services/${serviceId}/${action}`}
+            method="post"
+            onSubmit={(event) => {
+                if (action !== 'start' && !window.confirm(`${label} Service ini?`)) {
+                    event.preventDefault();
+                }
+            }}
+        >
+            {({ processing }) => (
+                <button type="submit" disabled={processing} className={className}>
+                    {processing ? 'Memproses…' : label}
+                </button>
+            )}
+        </Form>
     );
 }

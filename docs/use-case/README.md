@@ -1,5 +1,11 @@
 # Analisis dan Dokumentasi Use Case Diagram UML — Stealth Hosting
 
+> **Snapshot historis.** Dokumen ini dibaca dari pohon Next.js/Go sebelum cutover
+> ke Laravel for Rust dan sengaja dipertahankan sebagai catatan produk. Rujukan
+> berkas `lib/`, `app/`, dan `database/migrations` di bawah menunjuk ke branch
+> `archive/legacy-nextjs-tree`, bukan ke `main`. Perilaku produk yang dijelaskan
+> tetap berlaku; implementasinya sekarang ada di `laravel/`.
+
 Dokumen ini disusun dari pembacaan langsung kode sumber proyek `app-steath`
 (Control Plane Next.js, worker, Node Agent Go, dan skema `database/migrations`).
 Setiap aktor, use case, dan relasi di bawah memiliki rujukan ke berkas yang

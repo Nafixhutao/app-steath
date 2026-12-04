@@ -577,7 +577,7 @@ pub struct AbuseRow {
     pub created_at: Timestamp,
 }
 
-pub async fn abuse_reports(user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn abuse_reports(user: Authenticated<User>, Query(search): Query<AdminSearch>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
@@ -587,8 +587,103 @@ pub async fn abuse_reports(user: Authenticated<User>) -> laravel::Result<Page> {
     )
     .select_as::<AbuseRow>()
     .await?;
+    let resources = if search.q.trim().is_empty() {
+        Vec::new()
+    } else {
+        crate::platform::suspensions::list_admin_resources(&search.q).await?
+    };
 
-    Ok(inertia::render("Admin/AbuseReports", props! { user => user, reports }))
+    Ok(inertia::render(
+        "Admin/AbuseReports",
+        props! {
+            user => user,
+            reports,
+            resources,
+            query => search.q,
+        },
+    ))
+}
+
+#[laravel::query]
+pub struct AdminSearch {
+    #[default]
+    pub q: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SuspensionForm {
+    #[validate(required)]
+    pub action: String,
+}
+
+/// Suspends or restores one Service from the abuse queue. The platform module
+/// owns the ordering with the Node Agent; the handler only checks the admin
+/// gate and records who did it.
+pub async fn service_suspension(
+    user: Authenticated<User>,
+    Params(service_id): Params<String>,
+    input: laravel::validation::ValidRequest<SuspensionForm>,
+) -> laravel::Result<Redirect> {
+    let user = &*user;
+    require_admin(user)?;
+
+    match input.action.as_str() {
+        "suspend" => {
+            crate::platform::suspensions::suspend_service(&service_id).await?;
+            crate::platform::audit::record_platform(
+                "platform.service.suspended",
+                &user.id,
+                serde_json::json!({ "serviceId": service_id }),
+            )
+            .await?;
+        }
+        "unsuspend" => {
+            crate::platform::suspensions::unsuspend_service(&service_id, false).await?;
+            crate::platform::audit::record_platform(
+                "platform.service.unsuspended",
+                &user.id,
+                serde_json::json!({ "serviceId": service_id }),
+            )
+            .await?;
+        }
+        _ => laravel::abort!(400, "Action harus suspend atau unsuspend."),
+    }
+
+    Ok(Redirect::to("/admin/abuse-reports"))
+}
+
+pub async fn organization_suspension(
+    user: Authenticated<User>,
+    Params(organization_id): Params<String>,
+    input: laravel::validation::ValidRequest<SuspensionForm>,
+) -> laravel::Result<Redirect> {
+    let user = &*user;
+    require_admin(user)?;
+
+    match input.action.as_str() {
+        "suspend" => {
+            crate::platform::suspensions::suspend_organization(&organization_id).await?;
+            crate::platform::audit::record_platform(
+                "platform.organization.suspended",
+                &user.id,
+                serde_json::json!({ "organizationId": organization_id }),
+            )
+            .await?;
+        }
+        "unsuspend" => {
+            crate::platform::suspensions::unsuspend_organization(&organization_id).await?;
+            crate::platform::audit::record_platform(
+                "platform.organization.unsuspended",
+                &user.id,
+                serde_json::json!({ "organizationId": organization_id }),
+            )
+            .await?;
+        }
+        _ => laravel::abort!(400, "Action harus suspend atau unsuspend."),
+    }
+
+    Ok(Redirect::to("/admin/abuse-reports"))
 }
 
 pub async fn status(user: Authenticated<User>) -> laravel::Result<Page> {
@@ -641,6 +736,7 @@ pub async fn settings(user: Authenticated<User>) -> laravel::Result<Page> {
 
     let mail_driver = std::env::var("MAIL_MAILER").unwrap_or_else(|_| "log".to_owned());
     let app_url = std::env::var("APP_URL").unwrap_or_else(|_| "http://localhost".to_owned());
+    let outbox = crate::platform::mailer::list_outbox(30).await?;
 
     Ok(inertia::render(
         "Admin/Settings",
@@ -650,8 +746,26 @@ pub async fn settings(user: Authenticated<User>) -> laravel::Result<Page> {
             oauth,
             mail_driver,
             app_url,
+            outbox,
         },
     ))
+}
+
+/// Requeues one failed delivery. The scheduled worker picks it up on its next
+/// pass, so this never contacts a provider inside the request.
+pub async fn outbox_retry(user: Authenticated<User>, Params(email_id): Params<String>) -> laravel::Result<Redirect> {
+    let user = &*user;
+    require_admin(user)?;
+
+    crate::platform::mailer::retry(&email_id).await?;
+    crate::platform::audit::record_platform(
+        "platform.email.outbox_retried",
+        &user.id,
+        serde_json::json!({ "emailId": email_id }),
+    )
+    .await?;
+
+    Ok(Redirect::to("/admin/settings"))
 }
 
 #[laravel::input]

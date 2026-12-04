@@ -6,6 +6,11 @@ use serde_json::json;
 
 use app::models::User;
 
+/// `configure` menulis variabel env global proses yang dibaca ulang setiap
+/// request, jadi dua test tidak boleh saling menyela di antara `configure`
+/// dan request-nya.
+static CONFIG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn user(email: &str, platform_admin: bool) -> laravel::Result<User> {
     create!(User {
         id: laravel::str::uuid().to_string(),
@@ -36,6 +41,7 @@ fn configure(enabled: bool) {
 
 #[laravel::test]
 async fn the_ai_chat_page_renders_for_the_allowlisted_account(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     let admin = user("admin@example.com", true).await?;
 
     app.get("/admin/ai-chat")
@@ -49,6 +55,7 @@ async fn the_ai_chat_page_renders_for_the_allowlisted_account(app: Application) 
 
 #[laravel::test]
 async fn a_tenant_cannot_open_the_ai_chat_console(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     let tenant = user("tenant@example.com", false).await?;
 
     app.get("/admin/ai-chat").acting_as(&tenant).await.assert_status(403);
@@ -62,6 +69,7 @@ async fn a_tenant_cannot_open_the_ai_chat_console(app: Application) -> laravel::
 
 #[laravel::test]
 async fn status_reports_enabled_without_models_before_a_provider_exists(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     configure(true);
     let admin = user("admin@example.com", true).await?;
 
@@ -79,6 +87,7 @@ async fn status_reports_enabled_without_models_before_a_provider_exists(app: App
 
 #[laravel::test]
 async fn a_disabled_assistant_refuses_to_answer(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     configure(false);
     let admin = user("admin@example.com", true).await?;
 
@@ -96,6 +105,7 @@ async fn a_disabled_assistant_refuses_to_answer(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn stores_and_archives_a_conversation(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     configure(true);
     let admin = user("admin@example.com", true).await?;
 
@@ -135,6 +145,7 @@ async fn stores_and_archives_a_conversation(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn rejects_a_chat_turn_that_does_not_end_with_the_user(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     configure(true);
     let admin = user("admin@example.com", true).await?;
 
@@ -159,6 +170,7 @@ async fn rejects_a_chat_turn_that_does_not_end_with_the_user(app: Application) -
 
 #[laravel::test]
 async fn masks_tests_and_deletes_a_provider(app: Application) -> laravel::Result<()> {
+    let _config = CONFIG.lock().await;
     configure(true);
     let admin = user("admin@example.com", true).await?;
     let http = client::fake().with(

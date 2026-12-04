@@ -21,6 +21,13 @@ const HOSTNAME_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PhpMyAdmin {
+    pub enabled: bool,
+    pub hostname: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DatabaseSummary {
     pub id: String,
     pub project_id: String,
@@ -35,6 +42,7 @@ pub struct DatabaseSummary {
     pub usage_mb: Option<i64>,
     pub over_quota: bool,
     pub connection_string: Option<String>,
+    pub php_my_admin: PhpMyAdmin,
     pub created_at: laravel::time::Timestamp,
     pub updated_at: laravel::time::Timestamp,
 }
@@ -75,6 +83,11 @@ pub struct NotRunning;
 #[error("Tidak bisa mengalokasikan username Database yang unik. Coba lagi.")]
 #[status(503)]
 pub struct UsernameConflict;
+
+#[derive(Debug, thiserror::Error, Status)]
+#[error("phpMyAdmin hanya tersedia untuk Database MySQL.")]
+#[status(409)]
+pub struct PhpMyAdminUnsupported;
 
 #[derive(Clone, Copy)]
 struct Measurement {
@@ -285,6 +298,12 @@ async fn summarize(
         None
     };
 
+    let hostname = database
+        .php_my_admin_hostname
+        .clone()
+        .or_else(|| php_my_admin_hostname(&database.engine));
+    let enabled = hostname.is_some();
+
     Ok(DatabaseSummary {
         id: database.id.clone(),
         project_id: database.project_id.clone(),
@@ -299,6 +318,7 @@ async fn summarize(
         usage_mb: measurement.usage_mb,
         over_quota: measurement.over_quota,
         connection_string,
+        php_my_admin: PhpMyAdmin { enabled, hostname },
         created_at: database.created_at,
         updated_at: database.updated_at,
     })
@@ -467,6 +487,57 @@ async fn load_for_project(project_id: &str) -> laravel::Result<Option<DatabaseIn
     db::query!(r#"SELECT * FROM "database" WHERE "projectId" = {project_id}"#)
         .select_one_as::<DatabaseInstance>()
         .await
+}
+
+/// The one phpMyAdmin address for this Platform. It lives on the Platform
+/// Domain, so the wildcard certificate and tunnel already cover it.
+pub fn shared_php_my_admin_hostname() -> String {
+    php_my_admin_hostname("mysql").expect("phpMyAdmin is served for MySQL Databases")
+}
+
+#[derive(Clone, Debug)]
+pub struct PhpMyAdminCredentials {
+    pub database_id: String,
+    pub hostname: String,
+    pub username: String,
+    pub password: String,
+}
+
+/// The credentials the SSO bridge signs in with. The password is decrypted here
+/// and never leaves the process.
+fn php_my_admin_credentials(database: DatabaseInstance) -> laravel::Result<PhpMyAdminCredentials> {
+    if database.engine != "mysql" {
+        return Err(PhpMyAdminUnsupported.into());
+    }
+
+    Ok(PhpMyAdminCredentials {
+        database_id: database.id.clone(),
+        hostname: database
+            .php_my_admin_hostname
+            .unwrap_or_else(shared_php_my_admin_hostname),
+        username: database.username,
+        password: secrets::decrypt(&database.encrypted_password)?,
+    })
+}
+
+pub async fn php_my_admin_credentials_for_project(
+    organization_id: &str,
+    project_id: &str,
+) -> laravel::Result<PhpMyAdminCredentials> {
+    projects::get(organization_id, project_id).await?;
+    let database = load_for_project(project_id).await?.or_abort(404)?;
+
+    php_my_admin_credentials(database)
+}
+
+pub async fn php_my_admin_credentials_for_database(
+    database_id: &str,
+) -> laravel::Result<Option<PhpMyAdminCredentials>> {
+    let database = db::query!(r#"SELECT * FROM "database" WHERE "id" = {database_id}"#)
+        .select_one_as::<DatabaseInstance>()
+        .await?;
+
+    database.map(php_my_admin_credentials).transpose()
 }
 
 pub async fn delete_project_database(

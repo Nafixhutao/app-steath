@@ -235,11 +235,6 @@ export default function MembersIndex({
                         );
                     })}
                 </section>
-
-                <p className="mt-4 text-[12px] text-zinc-500">
-                    Undangan anggota lewat email belum tersedia di console ini; anggota bisa ditambahkan lewat basis
-                    data sampai alur undangan diporting.
-                </p>
             </ConsoleShell>
         </>
     );

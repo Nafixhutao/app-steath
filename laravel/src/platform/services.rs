@@ -428,6 +428,120 @@ pub async fn set_auto_deploy(
     summarize(service).await
 }
 
+#[derive(Clone, Copy)]
+enum PowerAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+impl PowerAction {
+    fn audit_action(self) -> &'static str {
+        match self {
+            Self::Start => "service.started",
+            Self::Stop => "service.stopped",
+            Self::Restart => "service.restarted",
+        }
+    }
+}
+
+/// Applies a power transition through the Node Agent and keeps the cached
+/// `service.status` in step with it. The Agent owns the container, so it is the
+/// authority; the row is updated only after the Agent accepts.
+async fn apply_power_action(
+    organization_id: &str,
+    service_id: &str,
+    actor_user_id: &str,
+    action: PowerAction,
+) -> laravel::Result<ServiceSummary> {
+    let current = get(organization_id, service_id).await?;
+
+    if current.status == "suspended" {
+        return Err(laravel::abort_with(
+            laravel::http::StatusCode::CONFLICT,
+            "Service sedang ditangguhkan. Hubungi admin platform.",
+        ));
+    }
+
+    let node = nodes::require_healthy().await?;
+
+    let reply = match action {
+        PowerAction::Start => node_agent::start_service(&node, service_id).await,
+        PowerAction::Stop => node_agent::stop_service(&node, service_id).await,
+        PowerAction::Restart => node_agent::restart_service(&node, service_id).await,
+    };
+
+    match reply {
+        node_agent::Reply::Accepted(_) => {}
+        node_agent::Reply::Refused(404) => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::CONFLICT,
+                "Service belum punya container. Jalankan Deployment dulu.",
+            ));
+        }
+        node_agent::Reply::Refused(status) => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::BAD_GATEWAY,
+                format!("Node Agent menolak aksi Service ({status})."),
+            ));
+        }
+        node_agent::Reply::Unreachable => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::BAD_GATEWAY,
+                "Node Agent tidak bisa dihubungi.",
+            ));
+        }
+    }
+
+    let status = match action {
+        PowerAction::Start | PowerAction::Restart => "running",
+        PowerAction::Stop => "stopped",
+    };
+
+    db::query!(r#"UPDATE "service" SET "status" = {status}, "updatedAt" = now() WHERE "id" = {service_id}"#)
+        .update()
+        .await?;
+
+    audit::record(
+        action.audit_action(),
+        organization_id,
+        Some(actor_user_id),
+        None,
+        serde_json::json!({
+            "projectId": current.project_id,
+            "serviceId": current.id,
+            "name": current.name,
+        }),
+    )
+    .await?;
+
+    get(organization_id, service_id).await
+}
+
+pub async fn start_service(
+    organization_id: &str,
+    service_id: &str,
+    actor_user_id: &str,
+) -> laravel::Result<ServiceSummary> {
+    apply_power_action(organization_id, service_id, actor_user_id, PowerAction::Start).await
+}
+
+pub async fn stop_service(
+    organization_id: &str,
+    service_id: &str,
+    actor_user_id: &str,
+) -> laravel::Result<ServiceSummary> {
+    apply_power_action(organization_id, service_id, actor_user_id, PowerAction::Stop).await
+}
+
+pub async fn restart_service(
+    organization_id: &str,
+    service_id: &str,
+    actor_user_id: &str,
+) -> laravel::Result<ServiceSummary> {
+    apply_power_action(organization_id, service_id, actor_user_id, PowerAction::Restart).await
+}
+
 pub async fn delete_service(
     organization_id: &str,
     service_id: &str,

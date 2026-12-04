@@ -37,6 +37,72 @@ impl From<Deployment> for DeploymentSummary {
     }
 }
 
+/// A Deployment with the names needed by the organization-wide dashboard.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentDeployment {
+    pub id: String,
+    pub service_id: String,
+    pub service_name: String,
+    pub project_name: String,
+    pub status: String,
+    pub commit_sha: Option<String>,
+    pub error_message: Option<String>,
+    pub created_at: laravel::time::Timestamp,
+    pub finished_at: Option<laravel::time::Timestamp>,
+}
+
+#[derive(laravel::db::FromRow)]
+struct RecentDeploymentRow {
+    id: String,
+    #[db(rename = "serviceId")]
+    service_id: String,
+    #[db(rename = "serviceName")]
+    service_name: String,
+    #[db(rename = "projectName")]
+    project_name: String,
+    status: String,
+    #[db(rename = "commitSha")]
+    commit_sha: Option<String>,
+    #[db(rename = "errorMessage")]
+    error_message: Option<String>,
+    #[db(rename = "createdAt")]
+    created_at: laravel::time::Timestamp,
+    #[db(rename = "finishedAt")]
+    finished_at: Option<laravel::time::Timestamp>,
+}
+
+/// Deployments across every Service in the Organization, newest first.
+pub async fn recent_for_organization(organization_id: &str, limit: i64) -> laravel::Result<Vec<RecentDeployment>> {
+    let rows = db::query!(
+        r#"SELECT d."id", d."serviceId", s."name" AS "serviceName", p."name" AS "projectName",
+                  d."status", d."commitSha", d."errorMessage", d."createdAt", d."finishedAt"
+           FROM "deployment" d
+           JOIN "service" s ON s."id" = d."serviceId"
+           JOIN "project" p ON p."id" = s."projectId"
+           WHERE p."organizationId" = {organization_id}
+           ORDER BY d."createdAt" DESC
+           LIMIT {limit}"#
+    )
+    .select_as::<RecentDeploymentRow>()
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| RecentDeployment {
+            id: row.id,
+            service_id: row.service_id,
+            service_name: row.service_name,
+            project_name: row.project_name,
+            status: row.status,
+            commit_sha: row.commit_sha,
+            error_message: row.error_message,
+            created_at: row.created_at,
+            finished_at: row.finished_at,
+        })
+        .collect())
+}
+
 pub async fn list(organization_id: &str, service_id: &str) -> laravel::Result<Vec<DeploymentSummary>> {
     services::get(organization_id, service_id).await?;
 
@@ -77,13 +143,34 @@ pub async fn service_status(service_id: &str) -> laravel::Result<String> {
 pub struct DeploymentConflict(pub String);
 
 const BUILD_JOB: &str = "deployment.build";
+const ROLLBACK_JOB: &str = "deployment.rollback";
 
-/// Creates a Deployment in `queued` and its Build Job in one transaction, so a
-/// Deployment can never exist without the Job that will process it.
-pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> laravel::Result<DeploymentSummary> {
-    nodes::require_healthy().await?;
+/// How a Deployment starts: a fresh Build is `queued` and waits for the worker,
+/// while a rollback is already `deploying` because its image exists.
+struct StartOptions<'a> {
+    status: &'a str,
+    image_ref: Option<&'a str>,
+    commit_sha: Option<&'a str>,
+    job_kind: &'a str,
+}
 
-    let deployment = db::transaction(async |_| {
+/// Guards the Service and creates the Deployment row plus its Job in one
+/// transaction. Every way of starting a Deployment goes through here, so two
+/// requests arriving together can never both pass the active-Deployment check.
+async fn start_deployment(
+    organization_id: &str,
+    service_id: &str,
+    user_id: &str,
+    options: StartOptions<'_>,
+) -> laravel::Result<Deployment> {
+    let StartOptions {
+        status,
+        image_ref,
+        commit_sha,
+        job_kind,
+    } = options;
+
+    db::transaction(async |_| {
         let service = db::query!(
             r#"SELECT s.* FROM "service" s
                JOIN "project" p ON p."id" = s."projectId"
@@ -114,7 +201,8 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
         let deployment = db::query!(
             r#"INSERT INTO "deployment"
                  ("id", "serviceId", "status", "commitSha", "imageRef", "createdBy", "startedAt", "envRevision")
-               VALUES (gen_random_uuid()::text, {service_id}, 'queued', NULL, NULL, {user_id}, NULL, {env_revision})
+               VALUES (gen_random_uuid()::text, {service_id}, {status}, {commit_sha}, {image_ref}, {user_id},
+                       CASE WHEN {status} = 'deploying' THEN now() ELSE NULL END, {env_revision})
                RETURNING *"#
         )
         .insert_returning_as::<Deployment>()
@@ -122,7 +210,7 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
         .ok_or_else(|| laravel::Error::msg("Deployment tidak tersimpan."))?;
 
         jobs::enqueue(
-            BUILD_JOB,
+            job_kind,
             &serde_json::json!({
                 "deploymentId": deployment.id,
                 "serviceId": service_id,
@@ -136,6 +224,25 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
 
         Ok(deployment)
     })
+    .await
+}
+
+/// Creates a Deployment in `queued` and its Build Job in one transaction, so a
+/// Deployment can never exist without the Job that will process it.
+pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> laravel::Result<DeploymentSummary> {
+    nodes::require_healthy().await?;
+
+    let deployment = start_deployment(
+        organization_id,
+        service_id,
+        user_id,
+        StartOptions {
+            status: "queued",
+            image_ref: None,
+            commit_sha: None,
+            job_kind: BUILD_JOB,
+        },
+    )
     .await?;
 
     audit::record(
@@ -144,6 +251,85 @@ pub async fn trigger(organization_id: &str, service_id: &str, user_id: &str) -> 
         Some(user_id),
         None,
         serde_json::json!({ "serviceId": service_id, "deploymentId": deployment.id }),
+    )
+    .await?;
+
+    Ok(deployment.into())
+}
+
+/// Rebuilds the same commit as an existing Deployment. The commit is read from
+/// the stored row instead of the request, so a redeploy cannot be pointed at
+/// different code.
+pub async fn redeploy(organization_id: &str, deployment_id: &str, user_id: &str) -> laravel::Result<DeploymentSummary> {
+    let previous = get(organization_id, deployment_id).await?;
+    nodes::require_healthy().await?;
+
+    let deployment = start_deployment(
+        organization_id,
+        &previous.service_id,
+        user_id,
+        StartOptions {
+            status: "queued",
+            image_ref: None,
+            commit_sha: previous.commit_sha.as_deref(),
+            job_kind: BUILD_JOB,
+        },
+    )
+    .await?;
+
+    audit::record(
+        "deployment.triggered",
+        organization_id,
+        Some(user_id),
+        None,
+        serde_json::json!({
+            "serviceId": previous.service_id,
+            "deploymentId": deployment.id,
+            "redeployedFrom": deployment_id,
+        }),
+    )
+    .await?;
+
+    Ok(deployment.into())
+}
+
+/// Starts an image an earlier Deployment already built, without rebuilding it.
+/// The image and commit come from the stored row, so a rollback cannot run
+/// different code than the Deployment it is named after.
+pub async fn rollback(organization_id: &str, deployment_id: &str, user_id: &str) -> laravel::Result<DeploymentSummary> {
+    let source = get(organization_id, deployment_id).await?;
+    let Some(image_ref) = source.image_ref.clone() else {
+        return Err(DeploymentConflict(
+            "Deployment ini tidak punya image untuk di-rollback. Jalankan Redeploy untuk membangunnya.".into(),
+        )
+        .into());
+    };
+
+    nodes::require_healthy().await?;
+
+    let deployment = start_deployment(
+        organization_id,
+        &source.service_id,
+        user_id,
+        StartOptions {
+            status: "deploying",
+            image_ref: Some(&image_ref),
+            commit_sha: source.commit_sha.as_deref(),
+            job_kind: ROLLBACK_JOB,
+        },
+    )
+    .await?;
+
+    audit::record(
+        "deployment.rollback",
+        organization_id,
+        Some(user_id),
+        None,
+        serde_json::json!({
+            "serviceId": source.service_id,
+            "deploymentId": deployment.id,
+            "rolledBackFrom": deployment_id,
+        }),
     )
     .await?;
 
@@ -276,19 +462,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
         .ok_or_else(|| laravel::Error::msg("Build Job tidak punya deploymentId."))?
         .to_owned();
 
-    let details = db::query!(
-        r#"SELECT d."serviceId", d."status", d."commitSha", s."repoUrl", s."branch",
-                  s."dockerfilePath", s."containerPort", s."healthPath", s."platformHostname",
-                  s."cpuLimit"::float8 AS "cpuLimit", s."memoryLimitMb", s."projectId",
-                  p."organizationId"
-           FROM "deployment" d
-           JOIN "service" s ON s."id" = d."serviceId"
-           JOIN "project" p ON p."id" = s."projectId"
-           WHERE d."id" = {deployment_id}"#
-    )
-    .select_one_as::<BuildDetails>()
-    .await?
-    .ok_or_else(|| laravel::Error::msg("Deployment tidak ditemukan."))?;
+    let details = load_details(&deployment_id).await?;
 
     // The user may have cancelled while the Job sat in the queue.
     if details.status == "cancelled" {
@@ -370,6 +544,57 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
     .await?;
 
     run_runtime(&node, &details, &image_ref, &deployment_id).await
+}
+
+/// Runs one `deployment.rollback` Job: the image already exists, so the Agent
+/// starts it directly and the cached Service status follows the same health
+/// check a normal deploy uses. A pruned image fails the Deployment and leaves
+/// the live version serving.
+pub async fn run_rollback_job(job: &jobs::Job) -> laravel::Result<(String, String)> {
+    let deployment_id = job.payload["deploymentId"]
+        .as_str()
+        .ok_or_else(|| laravel::Error::msg("Rollback Job tidak punya deploymentId."))?
+        .to_owned();
+
+    let details = load_details(&deployment_id).await?;
+
+    if details.status == "cancelled" {
+        return Ok(("cancelled".into(), String::new()));
+    }
+
+    let Some(image_ref) = details.image_ref.clone() else {
+        let message = "Deployment ini tidak punya image untuk dijalankan.";
+        mark_failed(&deployment_id, message).await?;
+        return Ok(("failed".into(), message.into()));
+    };
+
+    let node = match nodes::healthy().await? {
+        Some(node) => node,
+        None => {
+            let message = "Node Agent tidak bisa dihubungi, jadi rollback tidak dijalankan.";
+            mark_failed(&deployment_id, message).await?;
+            return Ok(("failed".into(), message.into()));
+        }
+    };
+
+    run_runtime(&node, &details, &image_ref, &deployment_id).await
+}
+
+async fn load_details(deployment_id: &str) -> laravel::Result<BuildDetails> {
+    db::query!(
+        r#"SELECT d."serviceId", d."status", d."commitSha", d."imageRef",
+                  s."repoUrl", s."branch",
+                  s."dockerfilePath", s."containerPort", s."healthPath", s."platformHostname",
+                  s."cpuLimit"::float8 AS "cpuLimit", s."memoryLimitMb", s."projectId",
+                  p."organizationId"
+           FROM "deployment" d
+           JOIN "service" s ON s."id" = d."serviceId"
+           JOIN "project" p ON p."id" = s."projectId"
+           WHERE d."id" = {deployment_id}"#
+    )
+    .select_one_as::<BuildDetails>()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("Deployment tidak ditemukan."))
 }
 
 async fn wait_for_build(node: &crate::models::Node, build_id: &str) -> Option<node_agent::Build> {
@@ -474,6 +699,8 @@ struct BuildDetails {
     status: String,
     #[db(rename = "commitSha")]
     commit_sha: Option<String>,
+    #[db(rename = "imageRef")]
+    image_ref: Option<String>,
     #[db(rename = "repoUrl")]
     repo_url: String,
     branch: String,

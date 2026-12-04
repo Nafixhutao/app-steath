@@ -31,6 +31,7 @@ pub async fn worker(console: &mut Console) -> laravel::Result<()> {
 
         let result = match job.kind.as_str() {
             "deployment.build" => deployments::run_build_job(&job).await,
+            "deployment.rollback" => deployments::run_rollback_job(&job).await,
             "backup" => backups::run_backup_job(&job).await,
             "restore" => restores::run_restore_job(&job).await,
             _ => {

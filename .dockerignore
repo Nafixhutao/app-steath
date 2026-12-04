@@ -1,22 +1,18 @@
-node_modules
-.next
 .git
 .github
-.gotmp
 .scratch
 .agents
 .claude
-coverage
-dist
+.cursor
 docs
-test
-tests
-*.log
+agent-rs/target
+laravel/target
+laravel/node_modules
+laravel/.env
+laravel/backups
+laravel/public/hot
+laravel/bootstrap/ssr
+**/*.log
 .env
 .env.*
 !.env.example
-tsconfig.tsbuildinfo
-next-env.d.ts
-# The Rust agent has its own build context and Dockerfile; its target directory
-# must never enter the Next.js image context.
-assistant-agent/target
