@@ -1,25 +1,26 @@
-# Local environment — keep only the examples.
+# Local environment — keep only the example.
 .env
 .env.*
 !.env.example
-!laravel/.env.example
 
 # Rust build output
 /target/
-laravel/target/
 agent-rs/target/
 assistant-agent/target/
 
 # Node and Vite
 node_modules/
-laravel/node_modules/
-laravel/public/build/
-laravel/public/hot
-laravel/bootstrap/ssr/
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
 
 # Host-built Control Plane binary and worker artifacts
-laravel/laravel
-laravel/backups/
+/control-plane
+/backups/
+
+# Per-machine cargo overrides
+/.cargo/config.local.toml
 
 # Logs and OS noise
 *.log

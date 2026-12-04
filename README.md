@@ -14,15 +14,15 @@ Kode lama Next.js/Go sudah tidak ada di `main`; salinannya disimpan di branch `a
 ## Struktur repository
 
 ```
-laravel/                 Control Plane, worker, scheduler, dan AI Chat
-agent-rs/                Node Agent Rust
-contracts/               Kontrak HTTP Agent (OpenAPI) yang dipakai kedua sisi
-infra/caddy/             Caddyfile lokal dan produksi
-docs/                    ADR, runbook deploy, panduan testing, diagram
-docker-compose.yml       Stack development (postgres, caddy, minio)
+src/, resources/, database/   Control Plane, worker, scheduler, dan AI Chat
+agent-rs/                     Node Agent Rust
+contracts/                    Kontrak HTTP Agent (OpenAPI) yang dipakai kedua sisi
+docs/agents/                  Konvensi aplikasi dan dokumen agen
+infra/caddy/                  Caddyfile lokal dan produksi
+docker-compose.yml            Stack development (postgres, caddy, minio)
 docker-compose.production.yml
-Dockerfile.laravel       Image Control Plane (binary dibangun di host)
-Dockerfile.agent-rs      Image Node Agent
+Dockerfile.control-plane      Image Control Plane (binary dibangun di host)
+Dockerfile.agent-rs           Image Node Agent
 ```
 
 ## Development
@@ -32,19 +32,20 @@ Prasyarat: Rust 1.100+, Node 22/24/26, Docker + Compose, PostgreSQL 16.
 ```bash
 docker compose up -d postgres
 
-cd laravel
 cp .env.example .env
-# isi APP_KEY: ./laravel key:generate  (atau `cargo run -- key:generate`)
+# isi APP_KEY: cargo run -- key:generate
 npm ci
 npm run build
 npm run dev            # server + queue worker + Vite
 ```
 
+`.env` di akar repo adalah satu-satunya berkas environment. Di mesin dev isinya berasal dari `.env.example`; di server produksi berkas itu sudah berisi rahasia nyata, jadi jangan ditimpa.
+
 `npm run dev` menjalankan tiga proses: `cargo run` di port 8000, `queue:work`, dan Vite. Untuk menjalankan terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
 
 ## Perintah penting
 
-Semua perintah aplikasi dijalankan dari `laravel/`:
+Semua perintah aplikasi dijalankan dari akar repo:
 
 | Perintah | Fungsi |
 | --- | --- |
@@ -53,7 +54,7 @@ Semua perintah aplikasi dijalankan dari `laravel/`:
 | `cargo clippy --all-targets -- -D warnings` | Lint Rust |
 | `npm run types:check` | TypeScript |
 | `npm run check` | Format + lint + typecheck frontend |
-| `npm run build` | Aset Vite ke `laravel/public/build` |
+| `npm run build` | Aset Vite ke `public/build` |
 | `cargo run -- migrate --force` | Migrasi database |
 
 Node Agent:
@@ -70,10 +71,9 @@ cargo test
 Produksi berjalan sebagai stack Compose di satu VPS. Binary Control Plane dibangun di host (glibc sama dengan `ubuntu:24.04`), lalu image hanya memaketkan binary, aset, view, dan storage. Langkah lengkap ada di [`docs/deployment/vps.md`](docs/deployment/vps.md); ringkasnya:
 
 ```bash
-cd laravel && npm ci && npm run build && cargo build --release
-cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/laravel/*/out/laravel | head -1)" laravel
-cd ..
-docker build -f Dockerfile.laravel -t stealth-laravel:local .
+npm ci && npm run build && cargo build --release
+cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/control-plane/*/out/control_plane | head -1)" control-plane
+docker build -f Dockerfile.control-plane -t stealth-control-plane:local .
 docker compose -f docker-compose.production.yml up -d --build
 ```
 
@@ -86,4 +86,4 @@ Verifikasi: `GET /api/health` → `200 {"status":"ok","database":"ok","migration
 - [`docs/adr/`](docs/adr/) — keputusan arsitektur.
 - [`docs/deployment/vps.md`](docs/deployment/vps.md) — runbook produksi.
 - [`docs/development/testing.md`](docs/development/testing.md) — cara menjalankan tes.
-- [`laravel/AGENTS.md`](laravel/AGENTS.md) — konvensi khusus aplikasi Laravel for Rust.
+- [`docs/agents/control-plane-app.md`](docs/agents/control-plane-app.md) — konvensi khusus aplikasi Laravel for Rust.

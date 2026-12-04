@@ -1,6 +1,6 @@
 # Local development stack.
 #
-# The Control Plane runs on the host (`cd laravel && npm run dev`) so Cargo and
+# The Control Plane runs on the host (`cd control-plane && npm run dev`) so Cargo and
 # Vite keep their incremental caches. Compose provides the backing services:
 # PostgreSQL for platform data, Caddy for Platform Subdomains, and MinIO for
 # Buckets. The Agent is profile-gated because it needs the Docker socket:

@@ -4,7 +4,7 @@
 > ke Laravel for Rust dan sengaja dipertahankan sebagai catatan produk. Rujukan
 > berkas `lib/`, `app/`, dan `database/migrations` di bawah menunjuk ke branch
 > `archive/legacy-nextjs-tree`, bukan ke `main`. Perilaku produk yang dijelaskan
-> tetap berlaku; implementasinya sekarang ada di `laravel/`.
+> tetap berlaku; implementasinya sekarang ada di crate Control Plane di akar repo.
 
 Dokumen ini disusun dari pembacaan langsung kode sumber proyek `app-steath`
 (Control Plane Next.js, worker, Node Agent Go, dan skema `database/migrations`).

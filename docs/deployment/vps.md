@@ -22,7 +22,7 @@ Compose network (internal):
                                                        +- /var/run/docker.sock
 ```
 
-- `migrate` jalan sekali per `up` dengan `./laravel migrate --force`, mengambil
+- `migrate` jalan sekali per `up` dengan `./control-plane migrate --force`, mengambil
   advisory lock PostgreSQL, lalu keluar. Control Plane, worker, dan scheduler
   menunggu `service_completed_successfully`.
 - Control Plane **tidak** memegang Docker socket. Ia memanggil Node Agent lewat
@@ -55,14 +55,14 @@ cd /home/ubuntu/paas
 # salin repo (git clone, rsync, atau scp)
 ```
 
-Buat dua file env:
+Satu file env di akar repo, `.env`, memuat default framework (`APP_KEY`, driver
+session/cache/queue, `APP_URL`) sekaligus rahasia produksi. Salin dari
+`.env.example` lalu isi `APP_KEY` dengan `openssl rand -base64 32`.
 
-- `laravel/.env` — default framework: `APP_KEY`, driver session/cache/queue,
-  `APP_URL`. Salin dari `laravel/.env.example` lalu isi `APP_KEY`:
-  `openssl rand -base64 32`.
-- `.env` di root compose — rahasia produksi. Salin dari `.env.example`.
+Jangan pernah menimpa `.env` di server dengan `.env.example`; isinya rahasia
+nyata.
 
-Nilai minimal di `.env` root:
+Nilai minimal yang harus diisi:
 
 | Key                         | Contoh                                                          |
 | --------------------------- | --------------------------------------------------------------- |
@@ -81,12 +81,14 @@ Nilai minimal di `.env` root:
 | `PGDB_POSTGRES_PASSWORD`    | password superuser server PostgreSQL tenant                     |
 | `CLOUDFLARE_TUNNEL_TOKEN`   | dari dashboard Cloudflare                                       |
 
-`x-laravel` memuat `laravel/.env` lebih dulu, lalu `.env` root, jadi nilai di
-root menang bila kuncinya sama.
+`x-control-plane` membaca satu `.env` di akar repo. `APP_ENV`, `APP_DEBUG`,
+`APP_URL`, `DATABASE_URL`, `SESSION_DRIVER`, `CACHE_STORE`, dan
+`QUEUE_CONNECTION` diisi langsung oleh Compose, jadi nilai dev di `.env` tidak
+dipakai di produksi.
 
 Untuk database yang sudah berisi schema lama, pastikan tabel `migrations`
 memuat satu baris baseline (`0000_existing_schema_baseline`) agar dump di
-`laravel/database/schema/postgres-schema.sql` tidak dimuat ulang.
+`database/schema/postgres-schema.sql` tidak dimuat ulang.
 
 ## 3. Build Control Plane
 
@@ -94,14 +96,14 @@ Binary dikompilasi di host karena glibc harus sama dengan `ubuntu:24.04`; image
 hanya memaketkan binary, aset, view, dan storage.
 
 ```bash
-cd laravel
+cd control-plane
 npm ci
 npm run build
 cargo build --release
-cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/laravel/*/out/laravel | head -1)" laravel
+cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/control-plane/*/out/control_plane | head -1)" control-plane
 cd ..
 
-docker build -f Dockerfile.laravel -t stealth-laravel:local .
+docker build -f Dockerfile.control-plane -t stealth-control-plane:local .
 ```
 
 Node Agent dibangun dari `Dockerfile.agent-rs` oleh Compose:
@@ -110,7 +112,7 @@ Node Agent dibangun dari `Dockerfile.agent-rs` oleh Compose:
 docker build -f Dockerfile.agent-rs -t stealth-agent-rs:local .
 ```
 
-Commit hasil `npm run build` tidak diperlukan; image membaca `laravel/public`.
+Commit hasil `npm run build` tidak diperlukan; image membaca `public`.
 
 ## 4. Cloudflare Tunnel
 

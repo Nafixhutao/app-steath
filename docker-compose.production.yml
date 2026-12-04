@@ -24,13 +24,11 @@ x-logging: &logging
     max-file: "3"
 
 # The Control Plane, worker and scheduler share one binary and one configuration.
-# `laravel/.env` carries the framework's own defaults (APP_KEY, session driver),
-# and the repo `.env` after it supplies every production secret, so the later
-# file wins where they overlap.
-x-laravel: &laravel
-  image: stealth-laravel:${STEALTH_TAG:-local}
+# `.env` at the repository root carries both the framework defaults (APP_KEY,
+# session driver) and every production secret.
+x-control-plane: &control-plane
+  image: stealth-control-plane:${STEALTH_TAG:-local}
   env_file:
-    - laravel/.env
     - .env
   environment:
     APP_ENV: production
@@ -100,16 +98,16 @@ services:
   # Runs once per `up`. The migration runner takes a PostgreSQL advisory lock, so
   # a second invocation (or a restart loop) cannot apply the same migration twice.
   migrate:
-    <<: *laravel
-    command: ["./laravel", "migrate", "--force"]
+    <<: *control-plane
+    command: ["./control-plane", "migrate", "--force"]
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
 
   control-plane:
-    <<: *laravel
-    command: ["./laravel", "serve"]
+    <<: *control-plane
+    command: ["./control-plane", "serve"]
     # The Rust binary idles far below 512 MB; the cap only bounds a leak.
     mem_limit: 768m
     ports:
@@ -127,8 +125,8 @@ services:
       start_period: 5s
 
   worker:
-    <<: *laravel
-    command: ["./laravel", "worker"]
+    <<: *control-plane
+    command: ["./control-plane", "worker"]
     mem_limit: 512m
     volumes:
       - backups_data:/app/backups
@@ -141,8 +139,8 @@ services:
         condition: service_started
 
   scheduler:
-    <<: *laravel
-    command: ["./laravel", "schedule:work"]
+    <<: *control-plane
+    command: ["./control-plane", "schedule:work"]
     mem_limit: 256m
     volumes:
       - backups_data:/app/backups

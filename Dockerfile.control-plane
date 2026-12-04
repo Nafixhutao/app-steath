@@ -1,4 +1,4 @@
-# Production image for the Laravel for Rust Control Plane.
+# Production image for the Control Plane (Laravel for Rust).
 #
 # The release binary is compiled on the host (same glibc as ubuntu:24.04), so this
 # image only packages the binary, the Vite assets, and the storage skeleton. The
@@ -14,13 +14,13 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY laravel/laravel ./laravel
-COPY laravel/public ./public
-COPY laravel/resources/views ./resources/views
-COPY laravel/storage ./storage
+COPY control-plane ./control-plane
+COPY public ./public
+COPY resources/views ./resources/views
+COPY storage ./storage
 
 ENV SERVER_HOST=0.0.0.0
 ENV SERVER_PORT=3000
 EXPOSE 3000
 
-CMD ["./laravel", "serve"]
+CMD ["./control-plane", "serve"]

@@ -22,7 +22,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
-          POSTGRES_DB: laravel
+          POSTGRES_DB: control_plane
         ports:
           - 5432:5432
         options: >-
@@ -33,14 +33,14 @@ jobs:
 
     defaults:
       run:
-        working-directory: laravel
+        working-directory: .
 
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
       # Keep the build inside the workspace instead of the shared cargo cache dir.
       CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
-      DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+      DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/control_plane
 
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: laravel
+          workspaces: .
           cache-on-failure: true
 
       - name: Check formatting
@@ -71,7 +71,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: laravel/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
