@@ -1,40 +1,26 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-.yarn/install-state.gz
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files — every dotfile env variant, keep only the example
-.env*
+# Local environment — keep only the examples.
+.env
+.env.*
 !.env.example
+!laravel/.env.example
 
-# vercel
-.vercel
+# Rust build output
+/target/
+laravel/target/
+agent-rs/target/
+assistant-agent/target/
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Node and Vite
+node_modules/
+laravel/node_modules/
+laravel/public/build/
+laravel/public/hot
+laravel/bootstrap/ssr/
 
-# Rust agent build artifacts
-/assistant-agent/target/
+# Host-built Control Plane binary and worker artifacts
+laravel/laravel
+laravel/backups/
+
+# Logs and OS noise
+*.log
+.DS_Store

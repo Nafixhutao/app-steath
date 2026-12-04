@@ -1,225 +1,89 @@
-# Stealth Hosting Platform
+# Stealth Hosting
 
-Platform PaaS untuk men-deploy aplikasi dari repository (build dan run sebagai container) serta menyediakan database PostgreSQL, dengan sistem authentication yang secure.
+Platform PaaS single-node untuk men-deploy aplikasi dari repository dan menyediakan database serta object storage, dengan Organization sebagai tenant.
 
-## Tech Stack
+Stack produksi:
 
-- **Frontend**: Next.js 16.4.5 dengan React 19
-- **Authentication**: Better Auth dengan database sessions
-- **Database**: PostgreSQL 16
-- **Styling**: Tailwind CSS 4
-- **Development**: Docker Compose
+- **Control Plane** — Laravel for Rust 0.1.4 (Axum) dengan Inertia v3 + React 19 + TypeScript + Tailwind 4.
+- **Node Agent** — crate Rust `agent-rs/`; satu-satunya proses yang memegang Docker socket, memprogram Caddy, dan memprovision database/bucket.
+- **Data** — PostgreSQL 16 untuk data platform, satu server PostgreSQL 16 dan satu server MySQL 8 untuk Database tenant, MinIO untuk Bucket S3.
+- **Edge** — Caddy di dalam jaringan Compose, dijangkau lewat Cloudflare Tunnel. Tidak ada port publik.
 
-## Features
+Kode lama Next.js/Go sudah tidak ada di `main`; salinannya disimpan di branch `archive/legacy-nextjs-tree`.
 
-- ✅ Email/Password authentication
-- ✅ Username support
-- ✅ Database sessions (stateful, secure, revocable)
-- ✅ Protected routes
-- ✅ Sign in / Sign up flow
-- 🚧 Email verification (akan dikonfigurasi saat production)
-- 🚧 Password reset (akan dikonfigurasi saat production)
-- 🚧 OAuth (Google, GitHub) - coming soon
-- 🚧 SSO - coming soon
+## Struktur repository
 
-## Prerequisites
+```
+laravel/                 Control Plane, worker, scheduler, dan AI Chat
+agent-rs/                Node Agent Rust
+contracts/               Kontrak HTTP Agent (OpenAPI) yang dipakai kedua sisi
+infra/caddy/             Caddyfile lokal dan produksi
+docs/                    ADR, runbook deploy, panduan testing, diagram
+docker-compose.yml       Stack development (postgres, caddy, minio)
+docker-compose.production.yml
+Dockerfile.laravel       Image Control Plane (binary dibangun di host)
+Dockerfile.agent-rs      Image Node Agent
+```
 
-- Node.js 26+
-- Docker dan Docker Compose
-- npm atau pnpm
+## Development
 
-## Setup Development
-
-### 1. Clone dan Install Dependencies
+Prasyarat: Rust 1.100+, Node 22/24/26, Docker + Compose, PostgreSQL 16.
 
 ```bash
-npm install
+docker compose up -d postgres
+
+cd laravel
+cp .env.example .env
+# isi APP_KEY: ./laravel key:generate  (atau `cargo run -- key:generate`)
+npm ci
+npm run build
+npm run dev            # server + queue worker + Vite
 ```
 
-### 2. Setup Environment Variables
+`npm run dev` menjalankan tiga proses: `cargo run` di port 8000, `queue:work`, dan Vite. Untuk menjalankan terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
 
-Copy `.env.example` ke `.env.local`:
+## Perintah penting
+
+Semua perintah aplikasi dijalankan dari `laravel/`:
+
+| Perintah | Fungsi |
+| --- | --- |
+| `cargo test` | Seluruh feature test; butuh `DATABASE_URL` ke PostgreSQL yang hidup |
+| `cargo fmt --check` | Format Rust |
+| `cargo clippy --all-targets -- -D warnings` | Lint Rust |
+| `npm run types:check` | TypeScript |
+| `npm run check` | Format + lint + typecheck frontend |
+| `npm run build` | Aset Vite ke `laravel/public/build` |
+| `cargo run -- migrate --force` | Migrasi database |
+
+Node Agent:
 
 ```bash
-cp .env.example .env.local
+cd agent-rs
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
-File `.env.local` sudah dikonfigurasi untuk development.
+## Deploy
 
-### 3. Start PostgreSQL dengan Docker
+Produksi berjalan sebagai stack Compose di satu VPS. Binary Control Plane dibangun di host (glibc sama dengan `ubuntu:24.04`), lalu image hanya memaketkan binary, aset, view, dan storage. Langkah lengkap ada di [`docs/deployment/vps.md`](docs/deployment/vps.md); ringkasnya:
 
 ```bash
-docker compose up -d
+cd laravel && npm ci && npm run build && cargo build --release
+cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/laravel/*/out/laravel | head -1)" laravel
+cd ..
+docker build -f Dockerfile.laravel -t stealth-laravel:local .
+docker compose -f docker-compose.production.yml up -d --build
 ```
 
-Ini akan menjalankan PostgreSQL di `localhost:5432`.
+Verifikasi: `GET /api/health` → `200 {"status":"ok","database":"ok","migrations":"ok"}`.
 
-### 4. Initialize Database
+## Dokumentasi
 
-Jalankan migrasi resmi berdasarkan konfigurasi Better Auth:
-
-```bash
-npm run db:migrate
-```
-
-Untuk melihat SQL schema terlebih dahulu, gunakan `npm run auth:generate`. Kedua perintah memerlukan PostgreSQL yang sudah berjalan.
-
-### 5. Run Development Server
-
-```bash
-npm run dev
-```
-
-Buka [http://localhost:3000](http://localhost:3000) di browser.
-
-## Project Structure
-
-```
-app-steath/
-├── app/
-│   ├── api/auth/[...all]/    # Better Auth API routes
-│   ├── dashboard/             # Protected dashboard page
-│   └── page.tsx               # Login/signup page
-├── components/
-│   ├── protected-route.tsx    # Protected route wrapper
-│   └── sidebar.tsx            # Dashboard sidebar
-├── lib/
-│   ├── auth.ts                # Server-side Better Auth config
-│   └── auth-client.ts         # Client-side Better Auth hooks
-├── database/
-│   └── schema.sql             # Database schema reference
-├── docker compose.yml         # PostgreSQL setup
-└── .env.local                 # Environment variables (not committed)
-```
-
-## Development Workflow
-
-### Sign Up Flow
-
-1. User mengisi username, email, dan password di halaman utama
-2. Click "Create Account"
-3. Better Auth membuat user di PostgreSQL
-4. User diredirect ke dashboard
-
-### Sign In Flow
-
-1. User mengisi email dan password
-2. Click "Sign in"
-3. Better Auth verify credentials
-4. Session dibuat di database
-5. User diredirect ke dashboard
-
-### Session Management
-
-- Sessions disimpan di PostgreSQL (stateful)
-- Bisa revoke session kapan saja
-- Cookie-based dengan secure settings
-- Checkbox "remember me" menentukan lama sesi
-
-## Database
-
-### Connection String
-
-Development: `postgresql://stealth:stealth_dev_password@localhost:5432/stealth_hosting`
-
-### Schema
-
-Better Auth CLI membuat tabel dan kolom sesuai versi serta plugin yang terpasang. Jalankan `npm run db:migrate` sebelum menguji signup.
-
-### Access PostgreSQL
-
-```bash
-docker exec -it stealth-postgres psql -U stealth -d stealth_hosting
-```
-
-Useful commands:
-
-```sql
--- List all tables
-\dt
-
--- View users
-SELECT id, email, name, email_verified, created_at FROM users;
-
--- View active sessions
-SELECT id, user_id, expires_at FROM sessions;
-```
-
-## Production Deployment
-
-### Environment Variables to Configure
-
-```env
-DATABASE_URL="postgresql://user:password@host:port/database"
-BETTER_AUTH_SECRET="generate-a-secure-secret-min-32-characters"
-BETTER_AUTH_URL="https://yourdomain.com"
-NEXT_PUBLIC_BETTER_AUTH_URL="https://yourdomain.com"
-RESEND_API_KEY="your_resend_api_key"  # For email verification
-```
-
-### Enable Email Verification
-
-Update `lib/auth.ts`:
-
-```typescript
-emailAndPassword: {
-  enabled: true,
-  requireEmailVerification: true,  // Set to true
-},
-```
-
-Setup Resend account dan tambahkan API key ke environment variables.
-
-## Troubleshooting
-
-### PostgreSQL tidak bisa connect
-
-```bash
-# Check if container is running
-docker ps
-
-# Restart container
-docker compose restart
-
-# Check logs
-docker compose logs postgres
-```
-
-### Better Auth error
-
-```bash
-# Check Next.js dev server logs
-# Biasanya ada detail error di terminal
-
-# Clear .next cache
-rm -rf .next
-npm run dev
-```
-
-### Session tidak persist
-
-- Check cookie settings di browser (should accept cookies from localhost)
-- Check `.env.local` has correct `BETTER_AUTH_URL`
-- Clear browser cookies dan coba lagi
-
-## Panduan AI
-
-Repo ini membawa pedoman perilaku untuk agent coding, diadaptasi dari pengamatan Andrej Karpathy soal jebakan LLM saat menulis kode: pikirkan sebelum menulis, sederhana dulu, perubahan bedah, dan eksekusi berbasis tujuan.
-
-- **Cursor:** `.cursor/rules/karpathy-guidelines.mdc`, aktif otomatis lewat `alwaysApply: true`.
-- **Claude Code dan tool lain:** `CLAUDE.md` di root.
-- **Skill:** `.agents/skills/karpathy-guidelines/SKILL.md`.
-- **Instruksi khusus proyek:** `AGENTS.md`, yang tetap menang atas pedoman umum ini.
-
-## Next Steps
-
-- [ ] Setup email service (Resend) untuk verification
-- [ ] Tambah OAuth providers (Google, GitHub)
-- [ ] Implement password reset flow
-- [ ] Add profile edit page dengan avatar upload
-
-## Resources
-
-- [Better Auth Documentation](https://better-auth.com)
-- [Next.js Documentation](https://nextjs.org/docs)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
+- [`AGENTS.md`](AGENTS.md) — konvensi kerja untuk agen dan kontributor.
+- [`GLOSSARY.md`](GLOSSARY.md) — kosakata domain.
+- [`docs/adr/`](docs/adr/) — keputusan arsitektur.
+- [`docs/deployment/vps.md`](docs/deployment/vps.md) — runbook produksi.
+- [`docs/development/testing.md`](docs/development/testing.md) — cara menjalankan tes.
+- [`laravel/AGENTS.md`](laravel/AGENTS.md) — konvensi khusus aplikasi Laravel for Rust.

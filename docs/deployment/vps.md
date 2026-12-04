@@ -17,24 +17,28 @@ cloudflared ---> http://control-plane:3000      (console.<domain>)
    +-----------> https://caddy:443               (*.<platform-domain>)
 
 Compose network (internal):
-  postgres  control-plane  worker  agent  caddy
-                                    |
-                                    +- /var/run/docker.sock
+  postgres  redis  control-plane  worker  scheduler  agent  caddy  minio
+                                                       |
+                                                       +- /var/run/docker.sock
 ```
 
-- `migrate` jalan sekali per `up`, mengambil advisory lock PostgreSQL, lalu
-  keluar. `control-plane` dan `worker` menunggu `service_completed_successfully`.
+- `migrate` jalan sekali per `up` dengan `./laravel migrate --force`, mengambil
+  advisory lock PostgreSQL, lalu keluar. Control Plane, worker, dan scheduler
+  menunggu `service_completed_successfully`.
 - Control Plane **tidak** memegang Docker socket. Ia memanggil Node Agent lewat
   `http://agent:8081` dengan bearer token.
 - Caddy tidak punya site block di Caddyfile. Node Agent membuat server `:443`
   lewat admin API dan menulis ulang route setiap Deploy. Karena Caddy menolak dua
   server pada listener yang sama, dashboard tidak lewat Caddy: tunnel
   mengarahkannya langsung ke Control Plane.
+- Database tenant dan Bucket tinggal di server bersama (`stealth-pgdb`,
+  `stealth-mysql`, `stealth-minio`, `stealth-pma`). Lihat ADR-0012 dan ADR-0013.
 
 ## 1. Prasyarat di VPS
 
-Ubuntu 22.04/24.04, Docker 27+, Compose v2.20+ (butuh
-`service_completed_successfully`).
+Ubuntu 24.04, Docker 27+, Compose v2.20+ (butuh
+`service_completed_successfully`), Rust 1.100+ dan Node 24 untuk membangun
+binary serta aset di host.
 
 ```bash
 curl -fsSL https://get.docker.com | sh
@@ -51,38 +55,67 @@ cd /home/ubuntu/paas
 # salin repo (git clone, rsync, atau scp)
 ```
 
-Salin `.env.production` ke `/home/ubuntu/paas/.env`:
+Buat dua file env:
+
+- `laravel/.env` — default framework: `APP_KEY`, driver session/cache/queue,
+  `APP_URL`. Salin dari `laravel/.env.example` lalu isi `APP_KEY`:
+  `openssl rand -base64 32`.
+- `.env` di root compose — rahasia produksi. Salin dari `.env.example`.
+
+Nilai minimal di `.env` root:
+
+| Key                         | Contoh                                                          |
+| --------------------------- | --------------------------------------------------------------- |
+| `APP_URL`                   | `https://console.<domain>`                                      |
+| `POSTGRES_PASSWORD`         | password acak                                                   |
+| `DATABASE_URL`              | `postgres://stealth:<password>@postgres:5432/stealth_hosting`   |
+| `ENV_ENCRYPTION_KEY`        | 32 byte base64 atau 64 hex                                      |
+| `PLATFORM_ADMIN_EMAILS`     | email admin, dipisah koma                                       |
+| `PLATFORM_DOMAIN`           | `<domain>` (satu level, mis. `cherome.my.id`)                   |
+| `PLATFORM_IP`               | IP publik VPS                                                   |
+| `AGENT_TOKEN`               | `openssl rand -hex 32`                                          |
+| `AGENT_ASK_TOKEN`           | token acak terpisah untuk `ask` Caddy                           |
+| `MINIO_ROOT_USER`           | user admin MinIO                                                |
+| `MINIO_ROOT_PASSWORD`       | password admin MinIO                                            |
+| `MYSQL_ROOT_PASSWORD`       | password root server MySQL tenant                               |
+| `PGDB_POSTGRES_PASSWORD`    | password superuser server PostgreSQL tenant                     |
+| `CLOUDFLARE_TUNNEL_TOKEN`   | dari dashboard Cloudflare                                       |
+
+`x-laravel` memuat `laravel/.env` lebih dulu, lalu `.env` root, jadi nilai di
+root menang bila kuncinya sama.
+
+Untuk database yang sudah berisi schema lama, pastikan tabel `migrations`
+memuat satu baris baseline (`0000_existing_schema_baseline`) agar dump di
+`laravel/database/schema/postgres-schema.sql` tidak dimuat ulang.
+
+## 3. Build Control Plane
+
+Binary dikompilasi di host karena glibc harus sama dengan `ubuntu:24.04`; image
+hanya memaketkan binary, aset, view, dan storage.
 
 ```bash
-scp -P <port> .env.production <user>@<vps>:/home/ubuntu/paas/.env
-chmod 600 /home/ubuntu/paas/.env
+cd laravel
+npm ci
+npm run build
+cargo build --release
+cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/laravel/*/out/laravel | head -1)" laravel
+cd ..
+
+docker build -f Dockerfile.laravel -t stealth-laravel:local .
 ```
 
-`.env` wajib berisi minimal:
+Node Agent dibangun dari `Dockerfile.agent-rs` oleh Compose:
 
-| Key                           | Contoh                                                          |
-| ----------------------------- | --------------------------------------------------------------- |
-| `DATABASE_URL`                | `postgresql://stealth:<password>@postgres:5432/stealth_hosting` |
-| `POSTGRES_PASSWORD`           | password yang sama dengan di `DATABASE_URL`                     |
-| `BETTER_AUTH_SECRET`          | 32+ karakter acak                                               |
-| `BETTER_AUTH_URL`             | `https://console.<domain>`                                      |
-| `NEXT_PUBLIC_BETTER_AUTH_URL` | sama; **di-inline saat build**                                  |
-| `ENV_ENCRYPTION_KEY`          | 32 byte base64 atau 64 hex                                      |
-| `AGENT_TOKEN`                 | token acak                                                      |
-| `AGENT_BASE_URL`              | `http://agent:8081`                                             |
-| `PLATFORM_DOMAIN`             | `<domain>` (satu level, mis. `cherome.my.id`)                   |
-| `CLOUDFLARE_TUNNEL_TOKEN`     | dari dashboard Cloudflare                                       |
+```bash
+docker build -f Dockerfile.agent-rs -t stealth-agent-rs:local .
+```
 
-`scripts/wizard-vps.sh` membuat nilai acak dan menulis `.env.production`.
+Commit hasil `npm run build` tidak diperlukan; image membaca `laravel/public`.
 
-> `NEXT_PUBLIC_BETTER_AUTH_URL` masuk ke bundle browser saat `docker build`.
-> Kalau domain berubah, image harus di-build ulang:
-> `docker compose -f docker-compose.production.yml build --no-cache control-plane`.
+## 4. Cloudflare Tunnel
 
-## 3. Cloudflare Tunnel
-
-1. Cloudflare Zero Trust -> **Networks -> Tunnels -> Create a tunnel** -> pilih
-   **Cloudflared** -> beri nama (mis. `paas`).
+1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** → pilih
+   **Cloudflared** → beri nama (mis. `paas`).
 2. Salin **token** dari halaman install. Token ini mengisi
    `CLOUDFLARE_TUNNEL_TOKEN`.
 3. Di tab **Public Hostname**, tambahkan dua entri:
@@ -92,20 +125,15 @@ chmod 600 /home/ubuntu/paas/.env
 | `console` | `<domain>`          | -    | `http://control-plane:3000` |
 | `*`       | `<platform-domain>` | -    | `https://caddy:443`         |
 
-Untuk entri wildcard, buka **Additional application settings -> TLS** dan aktifkan
+Untuk entri wildcard, buka **Additional application settings → TLS** dan aktifkan
 **No TLS Verify** (Caddy memakai CA internal, bukan sertifikat publik).
-
-Cloudflare membuat CNAME `console` dan `*.<platform-domain>` otomatis. Tidak ada
-A record ke IP VPS, jadi port 80/443 di VPS tetap tertutup.
 
 > **`PLATFORM_DOMAIN` harus satu level di bawah zona.** Universal SSL gratis
 > hanya mencakup `<domain>` dan `*.<domain>`; nama dua level seperti
 > `apps.<domain>` butuh **Total TLS** (Advanced Certificate Manager, berbayar).
 > Tanpa sertifikat edge, Cloudflare menolak handshake untuk setiap Service
 > (`sslv3 alert handshake failure`, error 552) walaupun container dan Caddy
-> sehat. Jadi pakai `PLATFORM_DOMAIN="<domain>"`, bukan `"apps.<domain>"`.
-> Kalau wildcard `<domain>` sudah dipakai tunnel lain, entri eksplisit di DNS
-> tetap menang, sehingga hostname yang sudah ada tidak terganggu.
+> sehat.
 
 > **SNI tunnel bukan hostname Service.** Cloudflared membuka koneksi ke
 > `https://caddy:443` dan mengirim nama host di URL origin (`caddy`) sebagai TLS
@@ -114,7 +142,7 @@ A record ke IP VPS, jadi port 80/443 di VPS tetap tertutup.
 > `TUNNEL_ORIGIN_HOSTNAME` (default `caddy`). Tanpa izin ini, tunnel menjawab
 > `502` dengan `tls: internal error` di log cloudflared.
 
-## 4. Jalankan
+## 5. Jalankan
 
 ```bash
 cd /home/ubuntu/paas
@@ -123,40 +151,35 @@ docker compose -f docker-compose.production.yml ps
 docker compose -f docker-compose.production.yml logs -f control-plane
 ```
 
-Cek kesehatan:
+Cek kesehatan dari host:
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T control-plane \
-  node -e "fetch('http://127.0.0.1:3000/api/health').then(async r=>{console.log(r.status,await r.text())})"
+curl -fsS https://console.<domain>/api/health
 ```
 
 Harapan: `200 {"status":"ok","database":"ok","migrations":"ok"}`.
 
 Lalu buka `https://console.<domain>`.
 
-## 5. Health endpoint
+## 6. Health endpoint
 
-| Proses        | Endpoint          | Catatan                                    |
-| ------------- | ----------------- | ------------------------------------------ |
-| Control Plane | `GET /api/health` | cek DB + tabel migrasi; 503 kalau gagal    |
-| Node Agent    | `GET /v1/health`  | butuh `Authorization: Bearer $AGENT_TOKEN` |
+| Proses        | Endpoint          | Catatan                                     |
+| ------------- | ----------------- | ------------------------------------------- |
+| Control Plane | `GET /api/health` | cek DB + tabel migrasi; 503 kalau gagal     |
+| Node Agent    | `GET /v1/health`  | butuh `Authorization: Bearer $AGENT_TOKEN`  |
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T control-plane \
-  node -e "fetch('http://agent:8081/v1/health',{headers:{authorization:'Bearer '+process.env.AGENT_TOKEN}}).then(async r=>console.log(r.status,await r.text()))"
+docker compose -f docker-compose.production.yml exec -T agent \
+  sh -c 'curl -fsS -H "Authorization: Bearer $AGENT_TOKEN" http://127.0.0.1:8081/v1/health'
 ```
 
-## 5b. Console Assistant (opsional)
+## 7. Console Assistant (opsional)
 
-`/admin/ai-chat` dilayani oleh dua proses: Control Plane (sesi admin, orkestrasi
-stream, redaksi, penegakan budget) dan container `ai-chat` (loop model Rust,
-penyimpanan transkrip, penghitung pemakaian, dan baris provider). Agent memegang
-kredensial provider; Control Plane tidak. Tool read-only dijalankan langsung di
-container `ai-chat` terhadap PostgreSQL yang sama; `POST
-/api/internal/assistant/tool` yang ditandatangani HMAC hanya fallback bila
-implementasi lokal gagal.
+`/admin/ai-chat` dilayani di dalam Control Plane: loop model, penyimpanan
+transkrip, penghitung pemakaian, dan eksekusi tool read-only. Tidak ada container
+`ai-chat` terpisah.
 
-Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane ai-chat`:
+Nonaktif secara default. Isi di `.env`, lalu `up -d control-plane worker`:
 
 | Variabel                             | Isi                                                                  |
 | ------------------------------------ | -------------------------------------------------------------------- |
@@ -164,31 +187,26 @@ Nonaktif secara default. Isi di `.env` lalu `up -d --build control-plane ai-chat
 | `ADMIN_ASSISTANT_MODEL`              | id model dari katalog provider, mis. `Laudddddd/deepseek-v4.1-flash` |
 | `ADMIN_ASSISTANT_PROVIDER_BASE_URL`  | `http://host.docker.internal:20128/v1` bila 9router di host          |
 | `ADMIN_ASSISTANT_PROVIDER_API_KEY`   | key provider                                                         |
-| `ADMIN_ASSISTANT_INTERNAL_SECRET`    | `openssl rand -hex 32`; harus sama di kedua container                |
 | `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | batas token per admin per hari (UTC), default `300000`               |
 
-Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`
-yang sudah ada di service `ai-chat`. Jangan membuka port 8082 ke host: hanya
-Control Plane yang perlu menghubunginya.
+Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`.
+Jangan membuka port provider ke publik.
+
+AI Agent (runtime Codex terpisah) memakai `AI_AGENT_RUNTIME_URL` dan
+`AI_AGENT_RUNTIME_SECRET`. Selama keduanya kosong, halaman `/dashboard/ai-agent`
+menampilkan notice konfigurasi, bukan chat rusak.
 
 Verifikasi:
 
 ```bash
-docker compose -f docker-compose.production.yml exec -T ai-chat \
-  curl -fsS http://127.0.0.1:8082/health
-# {"model":"...","status":"ok"}
-
-docker compose -f docker-compose.production.yml logs --tail=50 ai-chat
+docker compose -f docker-compose.production.yml logs --tail=50 control-plane | grep -i assistant
+curl -fsS -o /dev/null -w '%{http_code}\n' https://console.<domain>/admin/ai-chat
 ```
 
 Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
-runtime, jadi mengganti `ADMIN_ASSISTANT_MODEL` tidak perlu menebak angka.
-Percakapan yang lebih panjang dari jendela model diringkas oleh model menjadi
-checkpoint sebelum giliran lama dibuang; pemangkasan biasa hanya fallback bila
-panggilan ringkasan gagal. UI menampilkan pemakaian konteks dari
-`usage.prompt_tokens` yang benar-benar dilaporkan provider.
+runtime, jadi mengganti model tidak perlu menebak angka.
 
-## 6. Restart
+## 8. Restart
 
 | Aksi                                   | Harapan                                                                                                   |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -198,18 +216,19 @@ panggilan ringkasan gagal. UI menampilkan pemakaian konteks dari
 Agent juga menjalankan housekeeping saat start (container/image/volume yatim dan
 prune cache build mingguan) setelah Reconcile selesai.
 
-## 7. Troubleshooting
+## 9. Troubleshooting
 
-| Gejala                                             | Penyebab umum                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `migrate` exit 1 `ENOENT /app/database/migrations` | Image dibuild tanpa folder `database/`                                               |
-| Health `503 database: unavailable`                 | `DATABASE_URL` salah, atau `postgres` belum healthy                                  |
-| Health `503 migrations: missing`                   | `migrate` tidak selesai; cek `logs migrate`                                          |
-| Dashboard 502 di Cloudflare                        | Ingress menunjuk `caddy:443`, bukan `control-plane:3000`                             |
-| Service user 502                                   | Ingress wildcard belum **No TLS Verify**, atau route Caddy belum dibuat (agent down) |
-| Sertifikat Caddy gagal                             | `local_certs` hilang dari Caddyfile produksi                                         |
-| `listener address repeated: tcp/:443`              | Caddyfile punya site block; dashboard harus lewat tunnel langsung                    |
-| Agent tidak bisa `docker`                          | Socket tidak di-mount, atau user container tidak punya akses grup docker             |
+| Gejala                                      | Penyebab umum                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Health `503 database: unavailable`          | `DATABASE_URL` salah, atau `postgres` belum healthy                                  |
+| Health `503 migrations: missing`            | `migrate` tidak selesai; cek `logs migrate`                                          |
+| Dashboard 502 di Cloudflare                 | Ingress menunjuk `caddy:443`, bukan `control-plane:3000`                             |
+| Service user 502                            | Ingress wildcard belum **No TLS Verify**, atau route Caddy belum dibuat (agent down) |
+| Sertifikat Caddy gagal                      | `local_certs` hilang dari Caddyfile, atau ingress wildcard memakai verifikasi TLS    |
+| `listener address repeated: tcp/:443`       | Caddyfile punya site block; dashboard harus lewat tunnel langsung                    |
+| Agent tidak bisa `docker`                   | Socket tidak di-mount, atau container tidak punya akses grup docker                  |
+| phpMyAdmin menolak login                    | Bridge `/_sso` harus di grup API; cookie `__Secure-pmaAuth-*` tidak boleh dibungkus  |
+| Aset UI 404 setelah deploy                  | `npm run build` belum dijalankan sebelum image dibangun                              |
 
 ### X-Real-IP / X-Forwarded-For
 
@@ -218,40 +237,31 @@ sebenarnya, bukan meneruskan header dari klien. Tanpa itu, rate limit dan audit
 mencatat IP palsu yang dikirim klien. Ini sempat jadi bug (commit `392689f`);
 kalau route ditulis ulang, pastikan perilaku ini tetap ada.
 
-## 8. Backup
+## 10. Backup
 
 Backup platform berjalan dari worker lewat Node Agent. Tanpa `S3_*`, hasilnya
-disimpan di volume `agent_work` dan diunduh Control Plane. Untuk produksi, isi
+disimpan di volume `backups_data` dan diunduh Control Plane. Untuk produksi, isi
 `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, dan
-`S3_SECRET_ACCESS_KEY` (RustFS/MinIO atau S3 lain).
+`S3_SECRET_ACCESS_KEY` (MinIO atau S3 lain).
 
 `PLATFORM_DB_CONTAINER` harus sama dengan `container_name` PostgreSQL
 (`stealth-postgres`), karena agent menjalankan `pg_dump` lewat `docker exec`.
 
-## 9. Batasan yang diketahui
+## 11. Batasan yang diketahui
 
-- Kredensial Google/GitHub disimpan lewat **Admin → Settings → Sign-in providers**
-  dan dibaca better-auth saat Control Plane start, jadi perubahan berlaku setelah
-  `docker compose restart control-plane`. Callback URL yang didaftarkan di
-  provider harus cocok dengan yang tampil di panel:
-  `https://<domain-console>/api/auth/callback/{github,google}`. Secret tersimpan
-  terenkripsi dengan `ENV_ENCRYPTION_KEY`; menghapus barisnya (tombol Remove di
-  panel) mengembalikan tombol login ke status "Coming soon" setelah restart.
+- Login masih email/password murni. OAuth Google/GitHub belum diimplementasikan
+  di Control Plane Rust dan menunggu kredensial provider.
 - Custom Domain dengan Cloudflare proxy: verifikasi `PLATFORM_IP` membandingkan A
   record dengan IP VPS, sedangkan domain yang di-proxy Cloudflare menunjuk IP
   Cloudflare. Untuk menguji Custom Domain, gunakan record **DNS only** (grey
-  cloud) atau lewati uji ini.
+  cloud).
 - ClamAV tidak dibundel di image agent (database virus butuh ~1 GB RAM/disk).
   Scanner melaporkan ketiadaannya sebagai temuan informasional, bukan kegagalan.
-- Container bantu untuk tes lokal (`stealth-test-postgres`, `stealth-test-redis`)
-  **wajib** dipublish ke `127.0.0.1`, bukan `0.0.0.0`. Password-nya konstanta yang
-  tertulis di repo dan Redis tanpa auth, jadi binding ke semua interface sama
-  dengan menyerahkan database dan Redis ke jaringan. Kalau dibuat dengan
-  `docker run`, tulis `-p 127.0.0.1:5432:5432` / `-p 127.0.0.1:6379:6379`, dan
-  jangan pakai `--rm` supaya datanya tidak hilang saat container berhenti.
-  Verifikasi dengan `ss -ltn | grep -E '5432|6379'`: alamatnya harus `127.0.0.1`.
+- Container bantu untuk tes lokal (`stealth-test-pg`) **wajib** dipublish ke
+  `127.0.0.1`, bukan `0.0.0.0`, karena password-nya konstanta yang tertulis di
+  repo dan Redis tanpa auth. Verifikasi dengan `ss -ltn | grep 55432`.
 
-## 10. Perawatan disk
+## 12. Perawatan disk
 
 Setiap `docker compose ... up -d --build` meninggalkan build cache. Pada VPS
 kecil ini cache sempat mencapai ~25 GB dan mendorong disk ke 85%; prune

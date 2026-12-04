@@ -1,5 +1,9 @@
 # Architecture Review — 16 November 2026
 
+> **Snapshot historis.** Review ini dilakukan pada Control Plane Next.js yang
+> sekarang ada di branch `archive/legacy-nextjs-tree`. Delapan kandidat di bawah
+> sudah dieksekusi di pohon itu; penggantinya adalah Laravel for Rust (ADR-0015).
+
 Sumber: `docs/architecture-review-20261116.html` (laporan 8 kandidat, dibuat dari
 sesi review arsitektur control plane).
 

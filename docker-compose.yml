@@ -1,3 +1,14 @@
+# Local development stack.
+#
+# The Control Plane runs on the host (`cd laravel && npm run dev`) so Cargo and
+# Vite keep their incremental caches. Compose provides the backing services:
+# PostgreSQL for platform data, Caddy for Platform Subdomains, and MinIO for
+# Buckets. The Agent is profile-gated because it needs the Docker socket:
+#
+#   docker compose --profile agent up -d
+#
+# Production lives in docker-compose.production.yml.
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -62,22 +73,24 @@ services:
     volumes:
       - minio_data:/data
 
-  # Runs the Agent in a container when needed with
-  # `docker compose --profile agent up -d agent`. The default dev flow still
-  # runs it on the host with `npm run agent:run`, so this stays profile-gated.
+  # Same Rust Agent the production stack runs. It is the only process with the
+  # Docker socket, so keep it profile-gated during normal UI work.
   agent:
     profiles: ["agent"]
-    image: stealth-agent:local
+    image: stealth-agent-rs:local
     build:
       context: .
-      dockerfile: Dockerfile.agent
+      dockerfile: Dockerfile.agent-rs
     container_name: stealth-agent
     restart: unless-stopped
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN:-change-me}
+      AGENT_ASK_TOKEN: ${AGENT_ASK_TOKEN:-change-me}
+      AGENT_RUNTIME_ENABLED: "true"
       AGENT_ADDR: ":8081"
       AGENT_NAME: ${AGENT_NAME:-node-1}
       AGENT_WORK_DIR: /var/lib/stealth-agent
+      CONTROL_PLANE_URL: http://host.docker.internal:8000
       CADDY_ADMIN_URL: http://caddy:2019
       CADDY_CONTAINER_NAME: stealth-caddy
       AGENT_PROBE_IMAGE: busybox:1.36
@@ -85,6 +98,10 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-stealthminio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-stealth_dev_minio_password}
       PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:-localhost}
+    ports:
+      - "127.0.0.1:8081:8081"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - agent_work:/var/lib/stealth-agent
