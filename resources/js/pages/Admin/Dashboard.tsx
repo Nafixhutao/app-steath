@@ -1,7 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePoll } from '@inertiajs/react';
 
 import AdminShell, { formatTime, StatusBadge, type AdminUser } from '../../components/admin-shell';
-import { Card, Empty, Row, Stat, Table, Td, Th } from '../../components/admin-ui';
+import { Card, Empty, Row, Table, Td, Th } from '../../components/admin-ui';
+import { Stat, statusLabel } from '../../components/ui';
 
 interface RecentDeployment {
     id: string;
@@ -30,28 +31,87 @@ export default function AdminDashboard({
     jobs: Record<string, number>;
     nodes: NodeSummary[];
 }) {
+    const unhealthyNodes = nodes.filter((node) => node.status !== 'healthy').length;
+    const failedDeployments = recent_deployments.filter((deployment) => deployment.status === 'failed').length;
+
+    usePoll(20000, { only: ['counts', 'recent_deployments', 'jobs', 'nodes'] });
+    const platformTotals: Array<[string, number]> = [
+        ['User', counts.users ?? 0],
+        ['Organization', counts.organizations ?? 0],
+        ['Project', counts.projects ?? 0],
+        ['Service', counts.services ?? 0],
+        ['Database', counts.databases ?? 0],
+        ['Bucket', counts.buckets ?? 0],
+        ['Deployment', counts.deployments ?? 0],
+        ['Backup', counts.backups ?? 0],
+    ];
+
     return (
         <>
             <Head title="Admin" />
 
             <AdminShell user={user} title="Platform admin" description="Ringkasan seluruh platform.">
-                <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    <Stat label="User" value={counts.users ?? 0} />
-                    <Stat label="Organization" value={counts.organizations ?? 0} />
-                    <Stat label="Project" value={counts.projects ?? 0} />
-                    <Stat label="Service" value={counts.services ?? 0} />
-                    <Stat label="Database" value={counts.databases ?? 0} />
-                    <Stat label="Bucket" value={counts.buckets ?? 0} />
-                    <Stat label="Deployment" value={counts.deployments ?? 0} />
-                    <Stat label="Backup" value={counts.backups ?? 0} />
+                <section className="grid gap-3 sm:grid-cols-3">
+                    <Stat
+                        label="Job gagal"
+                        value={
+                            <span className="text-[28px] tabular-nums">
+                                {(jobs.failed ?? 0).toLocaleString('id-ID')}
+                            </span>
+                        }
+                        hint="Job worker yang perlu ditinjau."
+                    />
+                    <Stat
+                        label="Node tidak sehat"
+                        value={
+                            <span className="text-[28px] tabular-nums">{unhealthyNodes.toLocaleString('id-ID')}</span>
+                        }
+                        hint="Node yang tidak berstatus sehat."
+                    />
+                    <Stat
+                        label="Deployment gagal"
+                        value={
+                            <span className="text-[28px] tabular-nums">
+                                {failedDeployments.toLocaleString('id-ID')}
+                            </span>
+                        }
+                        hint="Deployment terbaru yang gagal."
+                    />
                 </section>
 
+                <details className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold text-kumo-default">
+                        Ringkasan platform
+                    </summary>
+                    <Table>
+                        <thead>
+                            <tr>
+                                <Th>Metrik</Th>
+                                <Th>Jumlah</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {platformTotals.map(([label, value]) => (
+                                <tr key={label}>
+                                    <Td>{label}</Td>
+                                    <Td className="tabular-nums">{value.toLocaleString('id-ID')}</Td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                </details>
+
                 <div className="mt-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-                    <Card title="Job queue" description="Status seluruh Job worker.">
+                    <Card title="Antrean Job" description="Status seluruh Job worker.">
                         <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
                             {['queued', 'running', 'succeeded', 'failed'].map((status) => (
-                                <div key={status} className="rounded-lg border border-white/10 px-3 py-2.5">
-                                    <p className="text-[10.5px] tracking-wide text-zinc-500 uppercase">{status}</p>
+                                <div
+                                    key={status}
+                                    className="rounded-lg bg-kumo-elevated px-3 py-2.5 ring ring-kumo-hairline"
+                                >
+                                    <p className="text-[10.5px] tracking-wide text-kumo-subtle uppercase">
+                                        {statusLabel(status)}
+                                    </p>
                                     <p className="mt-0.5 text-[18px] font-semibold tabular-nums">
                                         {(jobs[status] ?? 0).toLocaleString('id-ID')}
                                     </p>
@@ -64,19 +124,22 @@ export default function AdminDashboard({
                         title="Node"
                         description="Agent yang menjalankan container."
                         actions={
-                            <Link href="/admin/infrastructure" className="text-[11.5px] text-zinc-400 hover:text-white">
+                            <Link
+                                href="/admin/infrastructure"
+                                className="text-[11.5px] text-kumo-subtle hover:text-kumo-strong"
+                            >
                                 Detail →
                             </Link>
                         }
                     >
                         {nodes.length === 0 ? (
-                            <Empty>Belum ada Node.</Empty>
+                            <Empty hint="Jalankan Node Agent agar daftar Node terisi.">Belum ada Node.</Empty>
                         ) : (
                             nodes.map((node) => (
                                 <Row key={node.id}>
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] text-zinc-100">{node.name}</p>
-                                        <p className="text-[11.5px] text-zinc-500">
+                                        <p className="truncate text-[13px] text-kumo-strong">{node.name}</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">
                                             Terakhir terlihat {formatTime(node.lastSeenAt)}
                                         </p>
                                     </div>
@@ -91,13 +154,15 @@ export default function AdminDashboard({
                     <Card
                         title="Deployment terbaru"
                         actions={
-                            <Link href="/admin/runs" className="text-[11.5px] text-zinc-400 hover:text-white">
+                            <Link href="/admin/runs" className="text-[11.5px] text-kumo-subtle hover:text-kumo-strong">
                                 Semua run →
                             </Link>
                         }
                     >
                         {recent_deployments.length === 0 ? (
-                            <Empty>Belum ada Deployment.</Empty>
+                            <Empty hint="Deploy Service pertama agar riwayat Deployment muncul di sini.">
+                                Belum ada Deployment.
+                            </Empty>
                         ) : (
                             <Table>
                                 <thead>
@@ -114,7 +179,7 @@ export default function AdminDashboard({
                                             <Td>
                                                 <StatusBadge status={deployment.status} />
                                             </Td>
-                                            <Td className="text-zinc-500">{formatTime(deployment.createdAt)}</Td>
+                                            <Td className="text-kumo-subtle">{formatTime(deployment.createdAt)}</Td>
                                         </tr>
                                     ))}
                                 </tbody>

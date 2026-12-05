@@ -1,4 +1,6 @@
+import { Button } from '@cloudflare/kumo';
 import { Form, Head } from '@inertiajs/react';
+import { useState } from 'react';
 
 import ConsoleShell, {
     roleLabel,
@@ -6,6 +8,8 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { ConfirmModal, inputClass } from '../../components/ui';
+import { useToast } from '../../components/toast';
 
 interface InvitationSummary {
     id: string;
@@ -51,6 +55,10 @@ export default function MembersIndex({
     can_manage: boolean;
     is_owner: boolean;
 }) {
+    const [cancelling, setCancelling] = useState<InvitationSummary | null>(null);
+    const [removing, setRemoving] = useState<MemberSummary | null>(null);
+    const toast = useToast();
+
     return (
         <>
             <Head title="Anggota" />
@@ -63,9 +71,9 @@ export default function MembersIndex({
                 description={`${members.length} anggota di ${organization.name}`}
             >
                 {can_manage && (
-                    <section className="mb-6 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                        <h2 className="text-[13px] font-semibold text-zinc-300">Undang anggota</h2>
-                        <p className="mt-1 text-[12.5px] text-zinc-500">
+                    <section className="mb-6 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <h2 className="text-[13px] font-semibold text-kumo-default">Undang anggota</h2>
+                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
                             Undangan berlaku 7 hari. Email dikirim lewat konfigurasi mail platform; tautannya juga bisa
                             disalin dari daftar di bawah.
                         </p>
@@ -77,38 +85,39 @@ export default function MembersIndex({
                             {({ errors, processing }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-zinc-300">Email</span>
+                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
+                                            Email
+                                        </span>
                                         <input
                                             name="email"
                                             type="email"
                                             required
                                             placeholder="teammate@example.com"
-                                            className="h-[36px] w-[260px] rounded-md border border-white/10 bg-black/40 px-2.5 text-[13px] text-zinc-100 outline-none focus:border-[#f6821f]"
+                                            aria-invalid={errors.email ? true : undefined}
+                                            aria-describedby={errors.email ? 'invite-email-error' : undefined}
+                                            className={`${inputClass} w-[260px]`}
                                         />
                                         {errors.email && (
-                                            <span className="mt-1 block text-[11.5px] text-red-400">
+                                            <span
+                                                id="invite-email-error"
+                                                className="mt-1 block text-[11.5px] text-kumo-danger"
+                                            >
                                                 {errors.email}
                                             </span>
                                         )}
                                     </label>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-zinc-300">Role</span>
-                                        <select
-                                            name="role"
-                                            defaultValue="member"
-                                            className="h-[36px] rounded-md border border-white/10 bg-black/40 px-2 text-[13px] text-zinc-200 outline-none focus:border-[#f6821f]"
-                                        >
+                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
+                                            Role
+                                        </span>
+                                        <select name="role" defaultValue="member" className={inputClass}>
                                             <option value="member">Member</option>
                                             <option value="admin">Admin</option>
                                         </select>
                                     </label>
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="h-[36px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                    >
+                                    <Button variant="primary" type="submit" disabled={processing}>
                                         {processing ? 'Mengirim…' : 'Kirim undangan'}
-                                    </button>
+                                    </Button>
                                 </>
                             )}
                         </Form>
@@ -116,8 +125,8 @@ export default function MembersIndex({
                 )}
 
                 {invitations.length > 0 && (
-                    <section className="mb-6 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-                        <div className="border-b border-white/10 px-4 py-2.5 text-[11.5px] text-zinc-500">
+                    <section className="mb-6 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <div className="border-b border-kumo-line px-4 py-2.5 text-[11.5px] text-kumo-subtle">
                             Undangan menunggu
                         </div>
                         {invitations.map((invitation) => {
@@ -125,38 +134,38 @@ export default function MembersIndex({
                             return (
                                 <div
                                     key={invitation.id}
-                                    className="flex flex-wrap items-center gap-3 border-b border-white/5 px-4 py-3 last:border-b-0"
+                                    className="flex flex-wrap items-center gap-3 border-b border-kumo-hairline px-4 py-3 last:border-b-0"
                                 >
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] text-zinc-100">{invitation.email}</p>
-                                        <p className="text-[11.5px] text-zinc-500">
+                                        <p className="truncate text-[13px] text-kumo-strong">{invitation.email}</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">
                                             {roleLabel(invitation.role)} · diundang {invitation.inviterName}
                                         </p>
                                     </div>
-                                    <button
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
                                         type="button"
-                                        onClick={() =>
-                                            void navigator.clipboard.writeText(`${window.location.origin}${link}`)
-                                        }
-                                        className="rounded-md border border-white/10 px-2.5 py-1 text-[11.5px] text-zinc-400 transition hover:border-white/20 hover:text-zinc-100"
+                                        onClick={() => {
+                                            void navigator.clipboard
+                                                .writeText(`${window.location.origin}${link}`)
+                                                .then(() => toast('Tautan undangan disalin.'))
+                                                .catch(() =>
+                                                    toast('Tautan gagal disalin. Salin manual dari browser.', 'error'),
+                                                );
+                                        }}
                                     >
                                         Salin tautan
-                                    </button>
+                                    </Button>
                                     {can_manage && (
-                                        <Form
-                                            action={`/dashboard/members/invitations/${invitation.id}`}
-                                            method="delete"
+                                        <Button
+                                            variant="secondary-destructive"
+                                            size="sm"
+                                            type="button"
+                                            onClick={() => setCancelling(invitation)}
                                         >
-                                            {({ processing }) => (
-                                                <button
-                                                    type="submit"
-                                                    disabled={processing}
-                                                    className="rounded-md border border-red-500/25 px-2.5 py-1 text-[11.5px] text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
-                                                >
-                                                    Batalkan
-                                                </button>
-                                            )}
-                                        </Form>
+                                            Batalkan
+                                        </Button>
                                     )}
                                 </div>
                             );
@@ -164,7 +173,7 @@ export default function MembersIndex({
                     </section>
                 )}
 
-                <section className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
+                <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
                     {members.map((entry) => {
                         const isOwner = entry.role.split(',').some((r) => r.trim() === 'owner');
                         const isSelf = entry.userId === user.id;
@@ -172,17 +181,17 @@ export default function MembersIndex({
                         return (
                             <div
                                 key={entry.id}
-                                className="flex flex-wrap items-center gap-3 border-b border-white/5 px-4 py-3 last:border-b-0"
+                                className="flex flex-wrap items-center gap-3 border-b border-kumo-hairline px-4 py-3 last:border-b-0"
                             >
                                 <div className="min-w-0 flex-1">
-                                    <p className="truncate text-[13px] font-medium text-zinc-100">
+                                    <p className="truncate text-[13px] font-medium text-kumo-strong">
                                         {entry.name}
-                                        {isSelf && <span className="ml-2 text-[11px] text-zinc-500">(Anda)</span>}
+                                        {isSelf && <span className="ml-2 text-[11px] text-kumo-subtle">(Anda)</span>}
                                     </p>
-                                    <p className="truncate text-[11.5px] text-zinc-500">{entry.email}</p>
+                                    <p className="truncate text-[11.5px] text-kumo-subtle">{entry.email}</p>
                                 </div>
 
-                                <span className="text-[11.5px] text-zinc-500 tabular-nums">
+                                <span className="text-[11.5px] text-kumo-subtle tabular-nums">
                                     {joined(entry.createdAt)}
                                 </span>
 
@@ -194,48 +203,73 @@ export default function MembersIndex({
                                     >
                                         {({ processing }) => (
                                             <>
-                                                <select
-                                                    name="role"
-                                                    defaultValue={entry.role}
-                                                    className="h-[30px] rounded-md border border-white/10 bg-black/40 px-2 text-[12px] text-zinc-200 outline-none focus:border-[#f6821f]"
-                                                >
+                                                <select name="role" defaultValue={entry.role} className={inputClass}>
                                                     <option value="admin">Admin</option>
                                                     <option value="member">Member</option>
                                                 </select>
-                                                <button
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
                                                     type="submit"
                                                     disabled={processing}
-                                                    className="rounded-md border border-white/10 px-2.5 py-1 text-[11.5px] text-zinc-400 transition hover:text-zinc-100 disabled:opacity-50"
                                                 >
                                                     Simpan
-                                                </button>
+                                                </Button>
                                             </>
                                         )}
                                     </Form>
                                 ) : (
-                                    <span className="rounded-full border border-white/10 px-2.5 py-0.5 text-[11.5px] text-zinc-400">
+                                    <span className="rounded-full border border-kumo-line px-2.5 py-0.5 text-[11.5px] text-kumo-subtle">
                                         {roleLabel(entry.role)}
                                     </span>
                                 )}
 
                                 {is_owner && !isOwner && !isSelf && (
-                                    <Form action={`/dashboard/members/${entry.id}`} method="delete" className="inline">
-                                        {({ processing }) => (
-                                            <button
-                                                type="submit"
-                                                disabled={processing}
-                                                className="rounded-md border border-red-500/25 px-2.5 py-1 text-[11.5px] text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
-                                            >
-                                                Keluarkan
-                                            </button>
-                                        )}
-                                    </Form>
+                                    <Button
+                                        variant="secondary-destructive"
+                                        size="sm"
+                                        type="button"
+                                        onClick={() => setRemoving(entry)}
+                                    >
+                                        Keluarkan
+                                    </Button>
                                 )}
                             </div>
                         );
                     })}
                 </section>
             </ConsoleShell>
+
+            {cancelling && (
+                <ConfirmModal
+                    open
+                    onClose={() => setCancelling(null)}
+                    title="Batalkan undangan"
+                    description={cancelling.email}
+                    action={`/dashboard/members/invitations/${cancelling.id}`}
+                    confirmLabel="Batalkan undangan"
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Tautan undangan berhenti berlaku. Orang ini tidak bisa bergabung memakai tautan tersebut.
+                    </p>
+                </ConfirmModal>
+            )}
+
+            {removing && (
+                <ConfirmModal
+                    open
+                    onClose={() => setRemoving(null)}
+                    title="Keluarkan anggota"
+                    description={removing.name}
+                    action={`/dashboard/members/${removing.id}`}
+                    confirmLabel="Keluarkan"
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        {removing.email} kehilangan akses ke {organization.name}. Tindakan ini bisa diulang dengan
+                        mengundang kembali.
+                    </p>
+                </ConfirmModal>
+            )}
         </>
     );
 }

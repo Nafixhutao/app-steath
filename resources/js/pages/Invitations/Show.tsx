@@ -1,4 +1,5 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Banner, Button, LinkButton } from '@cloudflare/kumo';
+import { Form, Head } from '@inertiajs/react';
 
 interface InvitationView {
     id: string;
@@ -25,66 +26,60 @@ export default function InvitationShow({
         <>
             <Head title="Undangan Organization" />
 
-            <main className="flex min-h-[100dvh] items-center justify-center bg-[#0a0b0d] px-4 py-14 text-zinc-100">
-                <section className="w-full max-w-[520px] rounded-xl border border-white/10 bg-white/[0.02] p-7">
-                    <p className="text-[11.5px] tracking-wide text-zinc-500 uppercase">Undangan</p>
+            <main className="flex min-h-[100dvh] items-center justify-center bg-kumo-canvas px-4 py-14 text-kumo-strong">
+                <section className="w-full max-w-[520px] rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-7">
+                    <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">Undangan</p>
                     <h1 className="mt-1 text-[22px] font-semibold tracking-tight">
                         Bergabung dengan {invitation.organizationName}
                     </h1>
-                    <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
-                        {invitation.inviterName} mengundang <span className="text-zinc-200">{invitation.email}</span>{' '}
-                        sebagai {invitation.role === 'admin' ? 'Admin' : 'Member'}.
+                    <p className="mt-2 text-[13px] leading-relaxed text-kumo-subtle">
+                        {invitation.inviterName} mengundang{' '}
+                        <span className="text-kumo-default">{invitation.email}</span> sebagai{' '}
+                        {invitation.role === 'admin' ? 'Admin' : 'Member'}.
                     </p>
 
                     {invitation.accepted && (
-                        <p className="mt-4 rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-200">
-                            Undangan ini sudah dipakai.
-                        </p>
+                        <Banner className="mt-4" size="sm" variant="alert" description="Undangan ini sudah dipakai." />
                     )}
                     {!invitation.accepted && invitation.expired && (
-                        <p className="mt-4 rounded-md border border-red-500/20 bg-red-500/10 px-3 py-2 text-[12.5px] text-red-300">
-                            Undangan ini sudah kedaluwarsa. Minta undangan baru.
-                        </p>
+                        <Banner
+                            className="mt-4"
+                            size="sm"
+                            variant="error"
+                            description="Undangan ini sudah kedaluwarsa. Minta undangan baru."
+                        />
                     )}
 
                     {!blocked && (
                         <div className="mt-5">
                             {!signed_in ? (
                                 <>
-                                    <p className="text-[12.5px] text-zinc-500">
+                                    <p className="text-[12.5px] text-kumo-subtle">
                                         Masuk atau daftar dengan email yang diundang, lalu buka tautan ini lagi.
                                     </p>
                                     <div className="mt-3 flex gap-2">
-                                        <Link
-                                            href="/login"
-                                            className="rounded-md bg-[#f6821f] px-3.5 py-1.5 text-[12.5px] font-medium text-[#07130d] no-underline"
-                                        >
+                                        <LinkButton variant="primary" href="/login">
                                             Masuk
-                                        </Link>
-                                        <Link
-                                            href="/register"
-                                            className="rounded-md border border-white/10 px-3.5 py-1.5 text-[12.5px] text-zinc-300 no-underline"
-                                        >
+                                        </LinkButton>
+                                        <LinkButton variant="secondary" href="/register">
                                             Daftar
-                                        </Link>
+                                        </LinkButton>
                                     </div>
                                 </>
                             ) : email_matches ? (
                                 <Form action={`/invite/${invitation.id}/accept`} method="post">
                                     {({ processing }) => (
-                                        <button
-                                            type="submit"
-                                            disabled={processing}
-                                            className="rounded-md bg-[#f6821f] px-3.5 py-1.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                        >
+                                        <Button variant="primary" type="submit" disabled={processing}>
                                             {processing ? 'Bergabung…' : 'Terima undangan'}
-                                        </button>
+                                        </Button>
                                     )}
                                 </Form>
                             ) : (
-                                <p className="rounded-md border border-red-500/20 bg-red-500/10 px-3 py-2 text-[12.5px] text-red-300">
-                                    Anda masuk dengan email lain. Keluar lalu masuk dengan {invitation.email}.
-                                </p>
+                                <Banner
+                                    size="sm"
+                                    variant="error"
+                                    description={`Anda masuk dengan email lain. Keluar lalu masuk dengan ${invitation.email}.`}
+                                />
                             )}
                         </div>
                     )}

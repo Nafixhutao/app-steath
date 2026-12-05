@@ -5,6 +5,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { statusLabel } from '../../components/ui';
 
 interface Count {
     used: number;
@@ -78,23 +79,18 @@ function Meter({ used, limit }: { used: number; limit: number }) {
     const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 
     return (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-kumo-tint">
             <div
-                className={`h-full rounded-full ${percent >= 100 ? 'bg-red-400' : percent >= 75 ? 'bg-amber-400' : 'bg-[#f6821f]'}`}
+                className={`h-full rounded-full ${percent >= 100 ? 'bg-kumo-danger' : percent >= 75 ? 'bg-kumo-warning' : 'bg-kumo-brand'}`}
                 style={{ width: `${percent}%` }}
             />
         </div>
     );
 }
 
-const statusLabel: Record<string, string> = {
-    not_deployed: 'Belum di-deploy',
-    deploying: 'Deploying',
-    running: 'Berjalan',
-    stopped: 'Berhenti',
-    failed: 'Gagal',
-    suspended: 'Ditangguhkan',
-};
+function serviceStatusLabel(status: string): string {
+    return status === 'not_deployed' ? 'Belum di-deploy' : statusLabel(status);
+}
 
 export default function UsageIndex({
     user,
@@ -119,7 +115,7 @@ export default function UsageIndex({
                 description={
                     usage.capturedAt
                         ? `Pengukuran terakhir ${new Date(usage.capturedAt).toLocaleString('id-ID')}`
-                        : 'Hitungan langsung dari basis data; angka CPU/RAM menunggu Node Agent (Fase 3)'
+                        : 'Hitungan langsung dari basis data. Angka CPU/RAM belum tersedia.'
                 }
             >
                 <section className="grid gap-3 sm:grid-cols-3">
@@ -135,16 +131,13 @@ export default function UsageIndex({
                         used={usage.counts.services.used}
                         limit={usage.counts.services.limit}
                     />
-                    <Card
-                        label="Database"
-                        value={`${usage.counts.databases}`}
-                        used={usage.counts.databases}
-                        limit={usage.counts.databases + 1}
-                    />
+                    <Card label="Database" value={`${usage.counts.databases}`} />
                 </section>
 
-                <section className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                    <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">Batas Resource</h2>
+                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
+                        Batas Resource
+                    </h2>
                     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[12px] sm:grid-cols-5">
                         <Limit label="Project / Org" value={usage.limits.projectsPerOrganization} />
                         <Limit label="Service / Project" value={usage.limits.servicesPerProject} />
@@ -158,90 +151,90 @@ export default function UsageIndex({
                     </dl>
                 </section>
 
-                <section className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">
+                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
                         Project
                     </h2>
                     <div className="mt-2">
                         {usage.projects.map((project) => (
                             <div
                                 key={project.id}
-                                className="flex items-center gap-3 border-t border-white/5 px-4 py-2.5"
+                                className="flex items-center gap-3 border-t border-kumo-hairline px-4 py-2.5"
                             >
                                 <Link
                                     href={`/dashboard/projects/${project.id}`}
-                                    className="min-w-0 flex-1 truncate text-[13px] text-zinc-200 no-underline hover:text-white"
+                                    className="min-w-0 flex-1 truncate text-[13px] text-kumo-default no-underline hover:text-kumo-strong"
                                 >
                                     {project.name}
                                 </Link>
-                                <span className="text-[11.5px] text-zinc-500 tabular-nums">
+                                <span className="text-[11.5px] text-kumo-subtle tabular-nums">
                                     {project.serviceCount}/{project.serviceLimit} Service · {project.databaseCount}/
                                     {project.databaseLimit} Database
                                 </span>
                             </div>
                         ))}
                         {usage.projects.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-zinc-500">Belum ada Project.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Project.</p>
                         )}
                     </div>
                 </section>
 
-                <section className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">
+                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
                         Service
                     </h2>
                     <div className="mt-2">
                         {usage.services.map((service) => (
                             <div
                                 key={service.id}
-                                className="flex flex-wrap items-center gap-3 border-t border-white/5 px-4 py-2.5"
+                                className="flex flex-wrap items-center gap-3 border-t border-kumo-hairline px-4 py-2.5"
                             >
                                 <Link
                                     href={`/dashboard/services/${service.id}`}
-                                    className="min-w-0 flex-1 truncate text-[13px] text-zinc-200 no-underline hover:text-white"
+                                    className="min-w-0 flex-1 truncate text-[13px] text-kumo-default no-underline hover:text-kumo-strong"
                                 >
                                     {service.name}
                                 </Link>
-                                <span className="text-[11.5px] text-zinc-500">{service.projectName}</span>
-                                <span className="text-[11.5px] text-zinc-400">
-                                    {statusLabel[service.status] ?? service.status}
+                                <span className="text-[11.5px] text-kumo-subtle">{service.projectName}</span>
+                                <span className="text-[11.5px] text-kumo-subtle">
+                                    {serviceStatusLabel(service.status)}
                                 </span>
-                                <span className="text-[11.5px] text-zinc-500 tabular-nums">
-                                    CPU {service.cpuUsage ?? '—'}/{service.cpuLimit} · RAM{' '}
-                                    {service.memoryUsageMb ?? '—'}/{service.memoryLimitMb} MB
+                                <span className="text-[11.5px] text-kumo-subtle tabular-nums">
+                                    CPU {service.cpuUsage ?? 'belum ada'}/{service.cpuLimit} · RAM{' '}
+                                    {service.memoryUsageMb ?? 'belum ada'}/{service.memoryLimitMb} MB
                                 </span>
                             </div>
                         ))}
                         {usage.services.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-zinc-500">Belum ada Service.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Service.</p>
                         )}
                     </div>
                 </section>
 
-                <section className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">
+                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
                         Database
                     </h2>
                     <div className="mt-2">
                         {usage.databases.map((database) => (
                             <div
                                 key={database.id}
-                                className="flex flex-wrap items-center gap-3 border-t border-white/5 px-4 py-2.5"
+                                className="flex flex-wrap items-center gap-3 border-t border-kumo-hairline px-4 py-2.5"
                             >
-                                <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">
+                                <span className="min-w-0 flex-1 truncate text-[13px] text-kumo-default">
                                     {database.projectName}
                                 </span>
-                                <span className="text-[11.5px] text-zinc-400">
+                                <span className="text-[11.5px] text-kumo-subtle">
                                     {database.engine} {database.version}
                                 </span>
-                                <span className="text-[11.5px] text-zinc-500">{database.status}</span>
-                                <span className="text-[11.5px] text-zinc-500 tabular-nums">
-                                    {database.usageMb ?? '—'}/{database.storageLimitMb} MB
+                                <span className="text-[11.5px] text-kumo-subtle">{statusLabel(database.status)}</span>
+                                <span className="text-[11.5px] text-kumo-subtle tabular-nums">
+                                    {database.usageMb ?? 'belum ada'}/{database.storageLimitMb} MB
                                 </span>
                             </div>
                         ))}
                         {usage.databases.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-zinc-500">Belum ada Database.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Database.</p>
                         )}
                     </div>
                 </section>
@@ -250,12 +243,12 @@ export default function UsageIndex({
     );
 }
 
-function Card({ label, value, used, limit }: { label: string; value: string; used: number; limit: number }) {
+function Card({ label, value, used, limit }: { label: string; value: string; used?: number; limit?: number }) {
     return (
-        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
-            <p className="text-[11.5px] tracking-wide text-zinc-500 uppercase">{label}</p>
+        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-4">
+            <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">{label}</p>
             <p className="mt-1 text-[20px] font-semibold tabular-nums">{value}</p>
-            <Meter used={used} limit={limit} />
+            {used !== undefined && limit !== undefined && <Meter used={used} limit={limit} />}
         </div>
     );
 }
@@ -263,8 +256,8 @@ function Card({ label, value, used, limit }: { label: string; value: string; use
 function Limit({ label, value }: { label: string; value: string | number }) {
     return (
         <div>
-            <dt className="text-zinc-500">{label}</dt>
-            <dd className="text-zinc-200 tabular-nums">{value}</dd>
+            <dt className="text-kumo-subtle">{label}</dt>
+            <dd className="text-kumo-default tabular-nums">{value}</dd>
         </div>
     );
 }

@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 
 import AdminShell, { formatTime, StatusBadge, type AdminUser } from '../../components/admin-shell';
 import { Card, Empty, Row, Table, Td, Th } from '../../components/admin-ui';
+import { Button } from '../../components/ui';
 
 interface OAuthProvider {
     provider: string;
@@ -63,14 +64,14 @@ export default function AdminSettings({
                     <Card title="Aplikasi">
                         <Row>
                             <div className="min-w-0 flex-1">
-                                <p className="text-[12.5px] text-zinc-300">APP_URL</p>
-                                <p className="font-mono text-[11.5px] text-zinc-500">{app_url}</p>
+                                <p className="text-[12.5px] text-kumo-default">APP_URL</p>
+                                <p className="font-mono text-[11.5px] text-kumo-subtle">{app_url}</p>
                             </div>
                         </Row>
                         <Row>
                             <div className="min-w-0 flex-1">
-                                <p className="text-[12.5px] text-zinc-300">Mail driver</p>
-                                <p className="font-mono text-[11.5px] text-zinc-500">{mail_driver}</p>
+                                <p className="text-[12.5px] text-kumo-default">Mail driver</p>
+                                <p className="font-mono text-[11.5px] text-kumo-subtle">{mail_driver}</p>
                             </div>
                         </Row>
                     </Card>
@@ -90,11 +91,11 @@ export default function AdminSettings({
                                 <tbody>
                                     {oauth.map((provider) => (
                                         <tr key={provider.provider}>
-                                            <Td className="text-zinc-100 capitalize">{provider.provider}</Td>
-                                            <Td className="font-mono text-[11.5px] text-zinc-400">
+                                            <Td className="text-kumo-strong capitalize">{provider.provider}</Td>
+                                            <Td className="font-mono text-[11.5px] text-kumo-subtle">
                                                 {provider.clientId}
                                             </Td>
-                                            <Td className="text-zinc-500">{formatTime(provider.updatedAt)}</Td>
+                                            <Td className="text-kumo-subtle">{formatTime(provider.updatedAt)}</Td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -115,10 +116,10 @@ export default function AdminSettings({
                             <tbody>
                                 {email.map((provider) => (
                                     <tr key={provider.provider}>
-                                        <Td className="text-zinc-100 capitalize">{provider.provider}</Td>
-                                        <Td className="text-zinc-400">{provider.enabled ? 'aktif' : 'nonaktif'}</Td>
+                                        <Td className="text-kumo-strong capitalize">{provider.provider}</Td>
+                                        <Td className="text-kumo-subtle">{provider.enabled ? 'aktif' : 'nonaktif'}</Td>
                                         <Td className="tabular-nums">{provider.priority}</Td>
-                                        <Td className="tabular-nums text-zinc-400">
+                                        <Td className="tabular-nums text-kumo-subtle">
                                             {provider.usedMonth}/{provider.monthlyLimit} bulan · {provider.usedDay}/
                                             {provider.dailyLimit} hari
                                         </Td>
@@ -146,11 +147,11 @@ export default function AdminSettings({
                                 <tbody>
                                     {outbox.map((row) => (
                                         <tr key={row.id}>
-                                            <Td className="text-[12px] text-zinc-200">{row.toEmail}</Td>
-                                            <Td className="max-w-[220px] truncate text-[12px] text-zinc-300">
+                                            <Td className="text-[12px] text-kumo-default">{row.toEmail}</Td>
+                                            <Td className="max-w-[220px] truncate text-[12px] text-kumo-default">
                                                 {row.subject}
                                                 {row.lastError && (
-                                                    <span className="mt-0.5 block truncate text-[11px] text-red-400">
+                                                    <span className="mt-0.5 block truncate text-[11px] text-kumo-danger">
                                                         {row.lastError}
                                                     </span>
                                                 )}
@@ -158,22 +159,25 @@ export default function AdminSettings({
                                             <Td>
                                                 <StatusBadge status={row.status} />
                                             </Td>
-                                            <Td className="text-[12px] capitalize text-zinc-400">
-                                                {row.provider ?? '—'}
+                                            <Td className="text-[12px] capitalize text-kumo-subtle">
+                                                {row.provider ?? 'belum ada'}
                                             </Td>
-                                            <Td className="tabular-nums text-zinc-400">{row.attempts}</Td>
-                                            <Td className="text-[11.5px] text-zinc-500">{formatTime(row.createdAt)}</Td>
+                                            <Td className="tabular-nums text-kumo-subtle">{row.attempts}</Td>
+                                            <Td className="text-[11.5px] text-kumo-subtle">
+                                                {formatTime(row.createdAt)}
+                                            </Td>
                                             <Td>
                                                 {row.status !== 'sent' && (
                                                     <Form action={`/admin/email/outbox/${row.id}/retry`} method="post">
                                                         {({ processing }) => (
-                                                            <button
+                                                            <Button
+                                                                variant="secondary"
+                                                                size="sm"
                                                                 type="submit"
                                                                 disabled={processing}
-                                                                className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
                                                             >
                                                                 Coba lagi
-                                                            </button>
+                                                            </Button>
                                                         )}
                                                     </Form>
                                                 )}

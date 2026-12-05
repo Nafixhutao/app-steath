@@ -1,5 +1,26 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import {
+    ChartBar,
+    ChatCircleDots,
+    Flag,
+    Gear,
+    HardDrives,
+    House,
+    ListChecks,
+    MagnifyingGlass,
+    Path,
+    Plugs,
+    Pulse,
+    Scroll,
+    Siren,
+    Stack,
+    SquaresFour,
+    Users,
+    WarningOctagon,
+} from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
+
+import { AppShell, ShellBrand, type ShellNavItem } from './sidebar-shell';
+import { Badge } from './ui';
 
 export interface AdminUser {
     id: string;
@@ -8,28 +29,30 @@ export interface AdminUser {
     platform_admin: boolean;
 }
 
-const navigation = [
-    { href: '/admin', label: 'Overview' },
-    { href: '/admin/ai-chat', label: 'AI Chat' },
-    { href: '/admin/users', label: 'Users' },
-    { href: '/admin/providers', label: 'Providers' },
-    { href: '/admin/usage', label: 'Usage' },
-    { href: '/admin/infrastructure', label: 'Infrastructure' },
-    { href: '/admin/workers', label: 'Workers' },
-    { href: '/admin/runs', label: 'Runs' },
-    { href: '/admin/logs', label: 'Logs' },
-    { href: '/admin/errors', label: 'Errors' },
-    { href: '/admin/incidents', label: 'Incidents' },
-    { href: '/admin/findings', label: 'Findings' },
-    { href: '/admin/traces', label: 'Traces' },
-    { href: '/admin/abuse-reports', label: 'Abuse' },
-    { href: '/admin/status', label: 'Status' },
-    { href: '/admin/settings', label: 'Settings' },
+const navigation: ShellNavItem[] = [
+    { href: '/admin', label: 'Ringkasan', icon: SquaresFour },
+    { href: '/admin/ai-chat', label: 'AI Chat', icon: ChatCircleDots },
+    { href: '/admin/users', label: 'Pengguna', icon: Users },
+    { href: '/admin/providers', label: 'Provider', icon: Plugs },
+    { href: '/admin/usage', label: 'Pemakaian', icon: ChartBar },
+    { href: '/admin/infrastructure', label: 'Infrastruktur', icon: HardDrives },
+    { href: '/admin/workers', label: 'Worker', icon: Stack },
+    { href: '/admin/runs', label: 'Job', icon: ListChecks },
+    { href: '/admin/logs', label: 'Log', icon: Scroll },
+    { href: '/admin/errors', label: 'Error', icon: WarningOctagon },
+    { href: '/admin/incidents', label: 'Insiden', icon: Siren },
+    { href: '/admin/findings', label: 'Temuan', icon: MagnifyingGlass },
+    { href: '/admin/traces', label: 'Trace', icon: Path },
+    { href: '/admin/abuse-reports', label: 'Abuse', icon: Flag },
+    { href: '/admin/status', label: 'Status', icon: Pulse },
+    { href: '/admin/settings', label: 'Pengaturan', icon: Gear },
+    // Way back to the tenant console; the admin area is a separate shell.
+    { href: '/dashboard', label: 'Dashboard saya', icon: House },
 ];
 
 export function formatTime(value: string | null): string {
     if (!value) {
-        return '—';
+        return 'belum ada';
     }
 
     return new Date(value).toLocaleString('id-ID', {
@@ -54,97 +77,21 @@ export default function AdminShell({
     actions?: ReactNode;
     children: ReactNode;
 }) {
-    const page = usePage();
-    const path = page.url.split('?')[0];
-
     return (
-        <div className="min-h-screen bg-[#08090a] text-zinc-100">
-            <header className="sticky top-0 z-30 border-b border-white/10 bg-[#08090a]/95 backdrop-blur">
-                <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-6">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                        <Link href="/admin" className="flex items-center gap-2.5 no-underline">
-                            <div className="flex size-7 items-center justify-center rounded-md bg-[#f6821f] text-[13px] font-bold text-black">
-                                S
-                            </div>
-                            <span className="text-[14px] font-semibold tracking-tight text-zinc-100">Stealth</span>
-                        </Link>
-                        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-zinc-400 uppercase">
-                            Admin
-                        </span>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                        <div className="hidden text-right sm:block">
-                            <p className="text-[12px] leading-tight font-medium text-zinc-200">{user.name}</p>
-                            <p className="text-[11px] leading-tight text-zinc-500">{user.email}</p>
-                        </div>
-                        <Form action="/logout" method="post">
-                            {({ processing }) => (
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="rounded-md border border-white/10 px-2.5 py-1.5 text-[11.5px] text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
-                                >
-                                    Keluar
-                                </button>
-                            )}
-                        </Form>
-                    </div>
-                </div>
-
-                <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-6 pb-2">
-                    {navigation.map((item) => {
-                        const active = path === item.href;
-
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={`rounded-md px-2.5 py-1.5 text-[12.5px] no-underline transition ${
-                                    active
-                                        ? 'bg-white/[0.06] text-zinc-100'
-                                        : 'text-zinc-500 hover:bg-white/5 hover:text-zinc-200'
-                                }`}
-                            >
-                                {item.label}
-                            </Link>
-                        );
-                    })}
-                    <Link
-                        href="/dashboard"
-                        className="ml-auto rounded-md px-2.5 py-1.5 text-[12.5px] text-zinc-500 no-underline transition hover:text-[#f9a45c]"
-                    >
-                        Dashboard saya →
-                    </Link>
-                </nav>
-            </header>
-
-            <main className="mx-auto max-w-6xl px-6 py-8">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <h1 className="text-[24px] font-semibold tracking-tight">{title}</h1>
-                        {description && <p className="mt-1 text-[13px] text-zinc-500">{description}</p>}
-                    </div>
-                    {actions}
-                </div>
-
-                <div className="mt-6">{children}</div>
-            </main>
-        </div>
+        <AppShell
+            brand={<ShellBrand href="/admin" name="Stealth" />}
+            badge="Admin"
+            nav={navigation}
+            user={{ name: user.name, email: user.email }}
+            title={title}
+            description={description}
+            actions={actions}
+        >
+            {children}
+        </AppShell>
     );
 }
 
 export function StatusBadge({ status }: { status: string }) {
-    const tone =
-        status === 'running' || status === 'succeeded' || status === 'completed' || status === 'healthy'
-            ? 'bg-emerald-500/10 text-emerald-400'
-            : status === 'failed' || status === 'unhealthy' || status === 'critical'
-              ? 'bg-red-500/10 text-red-400'
-              : status === 'queued' || status === 'pending'
-                ? 'bg-amber-500/10 text-amber-400'
-                : 'bg-white/5 text-zinc-400';
-
-    return (
-        <span className={`rounded px-1.5 py-0.5 text-[10.5px] font-medium ${tone}`}>{status.replaceAll('_', ' ')}</span>
-    );
+    return <Badge status={status} />;
 }

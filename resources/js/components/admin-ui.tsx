@@ -1,16 +1,21 @@
+import { LayerCard } from '@cloudflare/kumo';
 import type { ReactNode } from 'react';
+import { Empty as SharedEmpty, Stat as SharedStat } from './ui';
 
-export function Stat({ label, value }: { label: string; value: number | string }) {
+export function Stat({ label, value, hint }: { label: string; value: number | string; hint?: ReactNode }) {
     return (
-        <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3.5">
-            <p className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">{label}</p>
-            <p className="mt-1 text-[22px] leading-none font-semibold tracking-tight tabular-nums">
-                {typeof value === 'number' ? value.toLocaleString('id-ID') : value}
-            </p>
-        </div>
+        <SharedStat
+            label={label}
+            value={typeof value === 'number' ? value.toLocaleString('id-ID') : value}
+            hint={hint}
+        />
     );
 }
 
+/**
+ * Admin surfaces are Kumo `LayerCard`s: the secondary layer carries the title,
+ * the primary layer the body — the same two-tone stack dash.cloudflare.com uses.
+ */
 export function Card({
     title,
     description,
@@ -22,29 +27,31 @@ export function Card({
     actions?: ReactNode;
     children: ReactNode;
 }) {
+    if (!title && !actions) {
+        return <LayerCard>{children}</LayerCard>;
+    }
+
     return (
-        <section className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-            {(title || actions) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-                    <div>
-                        {title && <h2 className="text-[13px] font-semibold text-zinc-300">{title}</h2>}
-                        {description && <p className="mt-0.5 text-[11.5px] text-zinc-500">{description}</p>}
-                    </div>
-                    {actions}
+        <LayerCard>
+            <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    {title && <h2 className="text-[13px] font-semibold text-kumo-default">{title}</h2>}
+                    {description && <p className="mt-0.5 text-[11.5px] text-kumo-subtle">{description}</p>}
                 </div>
-            )}
-            {children}
-        </section>
+                {actions}
+            </LayerCard.Secondary>
+            <LayerCard.Primary className="p-0">{children}</LayerCard.Primary>
+        </LayerCard>
     );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-    return <p className="px-4 py-6 text-center text-[12.5px] text-zinc-500">{children}</p>;
+export function Empty({ children, hint, action }: { children: ReactNode; hint?: ReactNode; action?: ReactNode }) {
+    return <SharedEmpty compact title={children} hint={hint} action={action} />;
 }
 
 export function Row({ children }: { children: ReactNode }) {
     return (
-        <div className="flex flex-wrap items-center gap-3 border-b border-white/5 px-4 py-3 last:border-b-0">
+        <div className="flex flex-wrap items-center gap-3 border-b border-kumo-hairline px-4 py-3 last:border-b-0">
             {children}
         </div>
     );
@@ -58,10 +65,15 @@ export function Table({ children }: { children: ReactNode }) {
     );
 }
 
+/**
+ * Header cells follow Kumo's own `Table` tokens: `border-kumo-fill`, semibold,
+ * default text on the base surface.
+ */
 export function Th({ children, className = '' }: { children: ReactNode; className?: string }) {
     return (
         <th
-            className={`border-b border-white/10 px-4 py-2 text-[10.5px] font-medium tracking-wide text-zinc-500 uppercase ${className}`}
+            scope="col"
+            className={`border-b border-kumo-fill bg-kumo-base px-4 py-2 text-[11.5px] font-semibold text-kumo-default ${className}`}
         >
             {children}
         </th>
@@ -70,6 +82,8 @@ export function Th({ children, className = '' }: { children: ReactNode; classNam
 
 export function Td({ children, className = '' }: { children: ReactNode; className?: string }) {
     return (
-        <td className={`border-b border-white/5 px-4 py-2.5 align-middle text-zinc-300 ${className}`}>{children}</td>
+        <td className={`border-b border-kumo-hairline px-4 py-2.5 align-middle text-kumo-default ${className}`}>
+            {children}
+        </td>
     );
 }

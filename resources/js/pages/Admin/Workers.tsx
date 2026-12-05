@@ -1,4 +1,5 @@
-import { Head } from '@inertiajs/react';
+import { Banner } from '@cloudflare/kumo';
+import { Head, usePoll } from '@inertiajs/react';
 
 import AdminShell, { type AdminUser } from '../../components/admin-shell';
 import { JobTable, type JobRow } from '../../components/admin-jobs';
@@ -15,15 +16,19 @@ export default function AdminWorkers({
     jobs: JobRow[];
     stale: number;
 }) {
+    usePoll(10000, { only: ['counts', 'jobs', 'stale'] });
+
     return (
         <>
             <Head title="Admin · Workers" />
 
             <AdminShell user={user} title="Workers" description="Antrean Job yang dijalankan proses worker.">
                 {stale > 0 && (
-                    <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-[12.5px] text-red-300">
-                        {stale} Job berstatus running lebih dari 15 menit. Worker mungkin berhenti di tengah Job.
-                    </div>
+                    <Banner
+                        className="mb-4"
+                        variant="error"
+                        description={`${stale} Job berstatus running lebih dari 15 menit. Worker mungkin berhenti di tengah Job.`}
+                    />
                 )}
 
                 <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">

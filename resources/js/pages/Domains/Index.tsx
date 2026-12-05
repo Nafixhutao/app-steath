@@ -1,10 +1,13 @@
+import { Banner, Button } from '@cloudflare/kumo';
 import { Form, Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
 
 import ConsoleShell, {
     type ConsoleMember,
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { ConfirmModal, Empty, inputClass } from '../../components/ui';
 
 interface DnsInstruction {
     name: string;
@@ -44,13 +47,10 @@ const statusLabel: Record<string, string> = {
 };
 
 const statusDot: Record<string, string> = {
-    pending: 'bg-amber-400',
-    active: 'bg-emerald-400',
-    failed: 'bg-red-400',
+    pending: 'bg-kumo-warning',
+    active: 'bg-kumo-success',
+    failed: 'bg-kumo-danger',
 };
-
-const inputClass =
-    'h-[36px] w-full rounded-md border border-white/10 bg-black/40 px-2.5 text-[13px] text-zinc-100 outline-none transition focus:border-[#f6821f]';
 
 export default function DomainsIndex({
     user,
@@ -68,6 +68,7 @@ export default function DomainsIndex({
     can_manage: boolean;
 }) {
     const available = services.filter((service) => !domains.some((domain) => domain.serviceId === service.id));
+    const [deleting, setDeleting] = useState<CustomDomainSummary | null>(null);
 
     return (
         <>
@@ -81,9 +82,9 @@ export default function DomainsIndex({
                 description={`Custom Domain untuk ${organization.name}`}
             >
                 {can_manage && available.length > 0 && (
-                    <section className="mb-6 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                        <h2 className="text-[13px] font-semibold text-zinc-300">Tambah Custom Domain</h2>
-                        <p className="mt-1 text-[12.5px] text-zinc-500">
+                    <section className="mb-6 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <h2 className="text-[13px] font-semibold text-kumo-default">Tambah Custom Domain</h2>
+                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
                             Satu Service punya satu Custom Domain. Verifikasi lewat TXT record sebelum domain diarahkan
                             ke platform.
                         </p>
@@ -91,10 +92,16 @@ export default function DomainsIndex({
                             {({ errors, processing }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-zinc-300">
+                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
                                             Service
                                         </span>
-                                        <select name="service_id" required className={inputClass}>
+                                        <select
+                                            name="service_id"
+                                            required
+                                            aria-invalid={errors.service_id ? true : undefined}
+                                            aria-describedby={errors.service_id ? 'domain-service-error' : undefined}
+                                            className={inputClass}
+                                        >
                                             <option value="">Pilih Service</option>
                                             {available.map((service) => (
                                                 <option key={service.id} value={service.id}>
@@ -103,34 +110,38 @@ export default function DomainsIndex({
                                             ))}
                                         </select>
                                         {errors.service_id && (
-                                            <span className="mt-1 block text-[11.5px] text-red-400">
+                                            <span
+                                                id="domain-service-error"
+                                                className="mt-1 block text-[11.5px] text-kumo-danger"
+                                            >
                                                 {errors.service_id}
                                             </span>
                                         )}
                                     </label>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-zinc-300">
+                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
                                             Hostname
                                         </span>
                                         <input
                                             name="hostname"
                                             required
                                             placeholder="app.example.com"
+                                            aria-invalid={errors.hostname ? true : undefined}
+                                            aria-describedby={errors.hostname ? 'domain-hostname-error' : undefined}
                                             className={inputClass}
                                         />
                                         {errors.hostname && (
-                                            <span className="mt-1 block text-[11.5px] text-red-400">
+                                            <span
+                                                id="domain-hostname-error"
+                                                className="mt-1 block text-[11.5px] text-kumo-danger"
+                                            >
                                                 {errors.hostname}
                                             </span>
                                         )}
                                     </label>
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="h-[36px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                    >
+                                    <Button variant="primary" type="submit" disabled={processing}>
                                         {processing ? 'Menyimpan…' : 'Tambah Domain'}
-                                    </button>
+                                    </Button>
                                 </>
                             )}
                         </Form>
@@ -138,31 +149,33 @@ export default function DomainsIndex({
                 )}
 
                 {domains.length === 0 ? (
-                    <div className="rounded-xl border border-white/10 bg-white/[0.02] px-6 py-14 text-center">
-                        <h2 className="text-[15px] font-medium">Belum ada Custom Domain</h2>
-                        <p className="mx-auto mt-1 max-w-md text-[12.5px] text-zinc-500">
-                            Service tetap bisa diakses lewat Platform Subdomain. Custom Domain dibutuhkan bila aplikasi
-                            harus memakai nama milik sendiri.
-                        </p>
+                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <Empty
+                            title="Belum ada Custom Domain"
+                            hint="Service tetap bisa diakses lewat Platform Subdomain. Custom Domain dibutuhkan bila aplikasi harus memakai nama milik sendiri."
+                        />
                     </div>
                 ) : (
                     <div className="space-y-4">
                         {domains.map((domain) => (
-                            <section key={domain.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+                            <section
+                                key={domain.id}
+                                className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5"
+                            >
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
                                         <div className="flex items-center gap-2">
                                             <span
-                                                className={`size-1.5 rounded-full ${statusDot[domain.status] ?? 'bg-zinc-600'}`}
+                                                className={`size-1.5 rounded-full ${statusDot[domain.status] ?? 'bg-kumo-interact'}`}
                                             />
-                                            <h2 className="font-mono text-[14px] font-medium text-zinc-100">
+                                            <h2 className="font-mono text-[14px] font-medium text-kumo-strong">
                                                 {domain.hostname}
                                             </h2>
                                         </div>
-                                        <p className="mt-1 text-[12px] text-zinc-500">
+                                        <p className="mt-1 text-[12px] text-kumo-subtle">
                                             <Link
                                                 href={`/dashboard/services/${domain.serviceId}`}
-                                                className="text-zinc-400 no-underline hover:text-zinc-200"
+                                                className="text-kumo-subtle no-underline hover:text-kumo-default"
                                             >
                                                 {domain.serviceName}
                                             </Link>{' '}
@@ -177,40 +190,32 @@ export default function DomainsIndex({
                                                 method="post"
                                             >
                                                 {({ processing }) => (
-                                                    <button
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
                                                         type="submit"
                                                         disabled={processing}
-                                                        className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
                                                     >
                                                         Verifikasi
-                                                    </button>
+                                                    </Button>
                                                 )}
                                             </Form>
-                                            <Form
-                                                action={`/dashboard/services/${domain.serviceId}/domain`}
-                                                method="delete"
+                                            <Button
+                                                variant="secondary-destructive"
+                                                type="button"
+                                                onClick={() => setDeleting(domain)}
                                             >
-                                                {({ processing }) => (
-                                                    <button
-                                                        type="submit"
-                                                        disabled={processing}
-                                                        className="rounded-md border border-red-500/30 px-3 py-1.5 text-[12px] text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                )}
-                                            </Form>
+                                                Hapus
+                                            </Button>
                                         </div>
                                     )}
                                 </div>
 
                                 {domain.lastError && (
-                                    <p className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[12px] text-amber-200">
-                                        {domain.lastError}
-                                    </p>
+                                    <Banner className="mt-3" size="sm" variant="alert" description={domain.lastError} />
                                 )}
 
-                                <div className="mt-4 grid gap-2 rounded-md border border-white/10 bg-black/30 p-3 font-mono text-[11.5px]">
+                                <div className="mt-4 grid gap-2 rounded-md bg-kumo-control ring ring-kumo-hairline p-3 font-mono text-[11.5px]">
                                     <DnsRow
                                         type="TXT"
                                         name={domain.instructions.txt.name}
@@ -234,16 +239,31 @@ export default function DomainsIndex({
                     </div>
                 )}
             </ConsoleShell>
+
+            {deleting && (
+                <ConfirmModal
+                    open
+                    onClose={() => setDeleting(null)}
+                    title="Hapus Custom Domain"
+                    description={deleting.hostname}
+                    action={`/dashboard/services/${deleting.serviceId}/domain`}
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Custom Domain dan sertifikat TLS-nya dihapus. Record DNS di sisi Anda tidak ikut terhapus, jadi
+                        hapus juga bila sudah tidak dipakai.
+                    </p>
+                </ConfirmModal>
+            )}
         </>
     );
 }
 
 function DnsRow({ type, name, value }: { type: string; name: string; value: string | null }) {
     return (
-        <div className="grid grid-cols-[52px_1fr_auto] gap-2 text-zinc-400">
-            <span className="text-zinc-500">{type}</span>
+        <div className="grid grid-cols-[52px_1fr_auto] gap-2 text-kumo-subtle">
+            <span className="text-kumo-subtle">{type}</span>
             <span className="truncate">{name}</span>
-            <span className="text-zinc-300">{value ?? '—'}</span>
+            <span className="text-kumo-default">{value ?? 'belum ada'}</span>
         </div>
     );
 }

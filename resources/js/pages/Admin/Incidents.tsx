@@ -2,6 +2,15 @@ import { Form, Head } from '@inertiajs/react';
 
 import AdminShell, { formatTime, StatusBadge, type AdminUser } from '../../components/admin-shell';
 import { Card, Empty, Row } from '../../components/admin-ui';
+import { Button, inputClass, statusLabel } from '../../components/ui';
+
+const extraStatusLabels: Record<string, string> = {
+    info: 'Info',
+};
+
+function incidentStatusLabel(status: string): string {
+    return extraStatusLabels[status] ?? statusLabel(status);
+}
 
 interface IncidentRow {
     id: string;
@@ -12,9 +21,6 @@ interface IncidentRow {
     startedAt: string;
     resolvedAt: string | null;
 }
-
-const inputClass =
-    'h-[34px] rounded-md border border-white/10 bg-black/40 px-2.5 text-[12.5px] text-zinc-100 outline-none focus:border-[#f6821f]';
 
 export default function AdminIncidents({ user, incidents }: { user: AdminUser; incidents: IncidentRow[] }) {
     return (
@@ -27,27 +33,34 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                         {({ errors, processing }) => (
                             <>
                                 <label className="block">
-                                    <span className="mb-1 block text-[11.5px] text-zinc-400">Judul</span>
+                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Judul</span>
                                     <input
                                         name="title"
                                         required
                                         placeholder="Database lambat"
+                                        aria-invalid={errors.title ? true : undefined}
+                                        aria-describedby={errors.title ? 'incident-title-error' : undefined}
                                         className={`${inputClass} w-[240px]`}
                                     />
                                     {errors.title && (
-                                        <span className="mt-1 block text-[11px] text-red-400">{errors.title}</span>
+                                        <span
+                                            id="incident-title-error"
+                                            className="mt-1 block text-[11px] text-kumo-danger"
+                                        >
+                                            {errors.title}
+                                        </span>
                                     )}
                                 </label>
                                 <label className="block">
-                                    <span className="mb-1 block text-[11.5px] text-zinc-400">Severity</span>
+                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Severity</span>
                                     <select name="severity" defaultValue="warning" className={inputClass}>
-                                        <option value="info">info</option>
-                                        <option value="warning">warning</option>
-                                        <option value="critical">critical</option>
+                                        <option value="info">{incidentStatusLabel('info')}</option>
+                                        <option value="warning">{incidentStatusLabel('warning')}</option>
+                                        <option value="critical">{incidentStatusLabel('critical')}</option>
                                     </select>
                                 </label>
                                 <label className="block">
-                                    <span className="mb-1 block text-[11.5px] text-zinc-400">Service</span>
+                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Service</span>
                                     <input
                                         name="services"
                                         placeholder="api, web (pisahkan koma)"
@@ -55,20 +68,16 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                     />
                                 </label>
                                 <label className="block flex-1">
-                                    <span className="mb-1 block text-[11.5px] text-zinc-400">Catatan</span>
+                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Catatan</span>
                                     <input
                                         name="message"
                                         placeholder="Konteks awal"
                                         className={`${inputClass} w-full`}
                                     />
                                 </label>
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="h-[34px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                >
+                                <Button variant="primary" type="submit" disabled={processing}>
                                     {processing ? 'Membuat…' : 'Buat'}
-                                </button>
+                                </Button>
                             </>
                         )}
                     </Form>
@@ -82,13 +91,13 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                             incidents.map((incident) => (
                                 <Row key={incident.id}>
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] text-zinc-100">{incident.title}</p>
-                                        <p className="text-[11.5px] text-zinc-500">
+                                        <p className="truncate text-[13px] text-kumo-strong">{incident.title}</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">
                                             Mulai {formatTime(incident.startedAt)}
                                             {incident.resolvedAt ? ` · selesai ${formatTime(incident.resolvedAt)}` : ''}
                                         </p>
                                         {Array.isArray(incident.services) && incident.services.length > 0 && (
-                                            <p className="mt-0.5 truncate text-[11px] text-zinc-600">
+                                            <p className="mt-0.5 truncate text-[11px] text-kumo-subtle">
                                                 {(incident.services as string[]).join(', ')}
                                             </p>
                                         )}
@@ -105,21 +114,31 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                                 <>
                                                     <select
                                                         name="status"
+                                                        aria-label="Status insiden"
                                                         defaultValue={incident.status}
-                                                        className="h-[30px] rounded-md border border-white/10 bg-black/40 px-1.5 text-[11.5px] text-zinc-300 outline-none focus:border-[#f6821f]"
+                                                        className={inputClass}
                                                     >
-                                                        <option value="investigating">investigating</option>
-                                                        <option value="identified">identified</option>
-                                                        <option value="monitoring">monitoring</option>
-                                                        <option value="resolved">resolved</option>
+                                                        <option value="investigating">
+                                                            {incidentStatusLabel('investigating')}
+                                                        </option>
+                                                        <option value="identified">
+                                                            {incidentStatusLabel('identified')}
+                                                        </option>
+                                                        <option value="monitoring">
+                                                            {incidentStatusLabel('monitoring')}
+                                                        </option>
+                                                        <option value="resolved">
+                                                            {incidentStatusLabel('resolved')}
+                                                        </option>
                                                     </select>
-                                                    <button
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
                                                         type="submit"
                                                         disabled={processing}
-                                                        className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
                                                     >
                                                         Simpan
-                                                    </button>
+                                                    </Button>
                                                 </>
                                             )}
                                         </Form>

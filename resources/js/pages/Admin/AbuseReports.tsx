@@ -1,7 +1,19 @@
+import { Button } from '@cloudflare/kumo';
 import { Form, Head } from '@inertiajs/react';
 
 import AdminShell, { formatTime, StatusBadge, type AdminUser } from '../../components/admin-shell';
+import { Pagination, type Paginator } from '../../components/pagination';
 import { Card, Empty, Row, Table, Td, Th } from '../../components/admin-ui';
+import { inputClass, statusLabel } from '../../components/ui';
+
+const reportStatusLabels: Record<string, string> = {
+    new: 'Baru',
+    dismissed: 'Diabaikan',
+};
+
+function reportStatusLabel(status: string): string {
+    return reportStatusLabels[status] ?? statusLabel(status);
+}
 
 interface AbuseRow {
     id: string;
@@ -30,7 +42,7 @@ export default function AdminAbuseReports({
     query,
 }: {
     user: AdminUser;
-    reports: AbuseRow[];
+    reports: Paginator<AbuseRow>;
     resources: AdminResource[];
     query: string;
 }) {
@@ -38,60 +50,69 @@ export default function AdminAbuseReports({
         <>
             <Head title="Admin · Abuse" />
 
-            <AdminShell user={user} title="Abuse reports" description="Laporan penyalahgunaan yang masuk.">
+            <AdminShell user={user} title="Laporan abuse" description="Laporan penyalahgunaan yang masuk.">
                 <Card>
-                    {reports.length === 0 ? (
+                    {reports.data.length === 0 ? (
                         <Empty>Belum ada laporan.</Empty>
                     ) : (
-                        reports.map((report) => (
-                            <Row key={report.id}>
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate text-[13px] text-zinc-100">{report.targetUrl}</p>
-                                    <p className="text-[11.5px] text-zinc-500">
-                                        {report.category} · {report.reporterEmail ?? 'anonim'} ·{' '}
-                                        {formatTime(report.createdAt)}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <StatusBadge status={report.status} />
-                                    <Form
-                                        action={`/admin/abuse-reports/${report.id}`}
-                                        method="patch"
-                                        className="flex items-center gap-1.5"
-                                    >
-                                        {({ processing }) => (
-                                            <>
-                                                <select
-                                                    name="status"
-                                                    defaultValue={report.status}
-                                                    className="h-[30px] rounded-md border border-white/10 bg-black/40 px-1.5 text-[11.5px] text-zinc-300 outline-none focus:border-[#f6821f]"
-                                                >
-                                                    <option value="new">new</option>
-                                                    <option value="triaged">triaged</option>
-                                                    <option value="resolved">resolved</option>
-                                                    <option value="dismissed">dismissed</option>
-                                                </select>
-                                                <button
-                                                    type="submit"
-                                                    disabled={processing}
-                                                    className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
-                                                >
-                                                    Simpan
-                                                </button>
-                                            </>
-                                        )}
-                                    </Form>
-                                </div>
-                            </Row>
-                        ))
+                        <>
+                            {reports.data.map((report) => (
+                                <Row key={report.id}>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[13px] text-kumo-strong">{report.targetUrl}</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">
+                                            {report.category} · {report.reporterEmail ?? 'anonim'} ·{' '}
+                                            {formatTime(report.createdAt)}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <StatusBadge status={report.status} />
+                                        <Form
+                                            action={`/admin/abuse-reports/${report.id}`}
+                                            method="patch"
+                                            className="flex items-center gap-1.5"
+                                        >
+                                            {({ processing }) => (
+                                                <>
+                                                    <select
+                                                        name="status"
+                                                        aria-label="Status laporan"
+                                                        defaultValue={report.status}
+                                                        className={inputClass}
+                                                    >
+                                                        <option value="new">{reportStatusLabel('new')}</option>
+                                                        <option value="triaged">{reportStatusLabel('triaged')}</option>
+                                                        <option value="resolved">
+                                                            {reportStatusLabel('resolved')}
+                                                        </option>
+                                                        <option value="dismissed">
+                                                            {reportStatusLabel('dismissed')}
+                                                        </option>
+                                                    </select>
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        type="submit"
+                                                        disabled={processing}
+                                                    >
+                                                        Simpan
+                                                    </Button>
+                                                </>
+                                            )}
+                                        </Form>
+                                    </div>
+                                </Row>
+                            ))}
+                            <Pagination paginator={reports} />
+                        </>
                     )}
                 </Card>
 
                 <div className="mt-8">
-                    <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">
-                        Cross-organization search
+                    <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
+                        Cari lintas Organization
                     </h2>
-                    <p className="mb-3 text-[12px] text-zinc-500">
+                    <p className="mb-3 text-[12px] text-kumo-subtle">
                         Cari Organization atau Service, lalu tangguhkan atau pulihkan.
                     </p>
 
@@ -99,16 +120,14 @@ export default function AdminAbuseReports({
                         <input
                             type="search"
                             name="q"
+                            aria-label="Cari Organization atau Service"
                             defaultValue={query}
                             placeholder="Nama Organization, slug, Service, atau hostname"
-                            className="h-[34px] min-w-0 flex-1 rounded-md border border-white/10 bg-black/40 px-2.5 text-[12.5px] text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-[#f6821f]"
+                            className={`${inputClass} min-w-0 flex-1`}
                         />
-                        <button
-                            type="submit"
-                            className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-300 transition hover:border-white/20 hover:text-white"
-                        >
+                        <Button variant="secondary" size="sm" type="submit">
                             Cari
-                        </button>
+                        </Button>
                     </form>
 
                     <Card>
@@ -134,39 +153,39 @@ export default function AdminAbuseReports({
                                         return (
                                             <tr
                                                 key={`${resource.organizationId}:${resource.serviceId ?? 'org'}`}
-                                                className="border-t border-white/[0.06]"
+                                                className="border-t border-kumo-hairline"
                                             >
                                                 <Td>
-                                                    <p className="text-[12.5px] text-zinc-200">
+                                                    <p className="text-[12.5px] text-kumo-default">
                                                         {resource.organizationName}
                                                     </p>
-                                                    <p className="text-[11px] text-zinc-500">
+                                                    <p className="text-[11px] text-kumo-subtle">
                                                         {resource.organizationSlug}
                                                     </p>
                                                 </Td>
                                                 <Td>
                                                     {resource.serviceId ? (
                                                         <>
-                                                            <p className="text-[12.5px] text-zinc-200">
+                                                            <p className="text-[12.5px] text-kumo-default">
                                                                 {resource.serviceName}
                                                             </p>
-                                                            <p className="text-[11px] text-zinc-500">
+                                                            <p className="text-[11px] text-kumo-subtle">
                                                                 {resource.platformHostname}
                                                             </p>
                                                         </>
                                                     ) : (
-                                                        <span className="text-[12px] text-zinc-600">—</span>
+                                                        <span className="text-[12px] text-kumo-subtle">belum ada</span>
                                                     )}
                                                 </Td>
                                                 <Td>
                                                     {organizationSuspended ? (
-                                                        <span className="text-[11.5px] text-amber-400">
+                                                        <span className="text-[11.5px] text-kumo-warning">
                                                             Organization ditangguhkan
                                                         </span>
                                                     ) : resource.status ? (
                                                         <StatusBadge status={resource.status} />
                                                     ) : (
-                                                        <span className="text-[12px] text-zinc-600">—</span>
+                                                        <span className="text-[12px] text-kumo-subtle">belum ada</span>
                                                     )}
                                                 </Td>
                                                 <Td>
@@ -212,13 +231,9 @@ function SuspensionForm({ action, label, value }: { action: string; label: strin
             {({ processing }) => (
                 <>
                     <input type="hidden" name="action" value={value} />
-                    <button
-                        type="submit"
-                        disabled={processing}
-                        className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:text-white disabled:opacity-50"
-                    >
+                    <Button variant="secondary" size="sm" type="submit" disabled={processing}>
                         {label}
-                    </button>
+                    </Button>
                 </>
             )}
         </Form>

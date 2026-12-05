@@ -13,7 +13,7 @@ export interface JobRow {
 
 export function JobTable({ jobs }: { jobs: JobRow[] }) {
     if (jobs.length === 0) {
-        return <Empty>Belum ada Job.</Empty>;
+        return <Empty hint="Jalankan Deployment agar Job muncul di sini.">Belum ada Job.</Empty>;
     }
 
     return (
@@ -31,14 +31,14 @@ export function JobTable({ jobs }: { jobs: JobRow[] }) {
             <tbody>
                 {jobs.map((job) => (
                     <tr key={job.id}>
-                        <Td className="font-mono text-[11.5px] text-zinc-300">{job.kind}</Td>
+                        <Td className="font-mono text-[11.5px] text-kumo-default">{job.kind}</Td>
                         <Td>
                             <StatusBadge status={job.status} />
                         </Td>
                         <Td className="tabular-nums">{job.attempts}</Td>
-                        <Td className="max-w-[320px] truncate text-red-400">{job.lastError ?? '—'}</Td>
-                        <Td className="text-zinc-500">{formatTime(job.createdAt)}</Td>
-                        <Td className="text-zinc-500">{formatTime(job.updatedAt)}</Td>
+                        <Td className="max-w-[320px] truncate text-kumo-danger">{job.lastError ?? 'belum ada'}</Td>
+                        <Td className="text-kumo-subtle">{formatTime(job.createdAt)}</Td>
+                        <Td className="text-kumo-subtle">{formatTime(job.updatedAt)}</Td>
                     </tr>
                 ))}
             </tbody>
