@@ -1,0 +1,130 @@
+version: 2
+
+# Three Cargo manifests and one npm tree: Dependabot needs a directory entry for
+# each, because `agent-rs/` and `agent-runtime/` are their own crates with their
+# own lockfiles, not members of a workspace.
+updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Asia/Jakarta
+      open-pull-requests-limit: 5
+      commit-message:
+          prefix: chore
+          include: scope
+      labels:
+          - dependencies
+          - needs-triage
+      groups:
+          react:
+              patterns:
+                  - react
+                  - react-dom
+                  - scheduler
+                  - '@types/react'
+                  - '@types/react-dom'
+          inertia:
+              patterns:
+                  - '@inertiajs/*'
+          toolchain:
+              patterns:
+                  - vite
+                  - vite-plus
+                  - '@vitejs/*'
+                  - '@tailwindcss/*'
+                  - tailwindcss
+                  - typescript
+          tooling:
+              patterns:
+                  - concurrently
+                  - nodemon
+                  - laravel-vite-plugin
+                  - '@types/node'
+      ignore:
+          # `vite` is pinned to a pnpm-style alias (`npm:@voidzero-dev/vite-plus-core`)
+          # and mirrored in `overrides`. A bump has to move both by hand, so let
+          # Dependabot report nothing rather than open a PR that rewrites the alias.
+          - dependency-name: vite
+          - dependency-name: vite-plus
+
+    - package-ecosystem: cargo
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Asia/Jakarta
+      open-pull-requests-limit: 5
+      commit-message:
+          prefix: chore
+          include: scope
+      labels:
+          - dependencies
+          - needs-triage
+      groups:
+          # One PR for the routine noise; majors stay separate so a breaking
+          # bump gets read on its own.
+          cargo:
+              patterns:
+                  - '*'
+              update-types:
+                  - minor
+                  - patch
+
+    - package-ecosystem: cargo
+      directory: /agent-rs
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Asia/Jakarta
+      open-pull-requests-limit: 3
+      commit-message:
+          prefix: chore
+          include: scope
+      labels:
+          - dependencies
+          - needs-triage
+      groups:
+          cargo:
+              patterns:
+                  - '*'
+              update-types:
+                  - minor
+                  - patch
+
+    - package-ecosystem: cargo
+      directory: /agent-runtime
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Asia/Jakarta
+      open-pull-requests-limit: 3
+      commit-message:
+          prefix: chore
+          include: scope
+      labels:
+          - dependencies
+          - needs-triage
+      groups:
+          cargo:
+              patterns:
+                  - '*'
+              update-types:
+                  - minor
+                  - patch
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: monthly
+      commit-message:
+          prefix: chore
+          include: scope
+      labels:
+          - dependencies
+          - needs-triage
