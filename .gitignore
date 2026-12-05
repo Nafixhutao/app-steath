@@ -6,6 +6,7 @@
 # Rust build output
 /target/
 agent-rs/target/
+agent-runtime/target/
 assistant-agent/target/
 
 # Node and Vite
