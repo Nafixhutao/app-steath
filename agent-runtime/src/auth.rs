@@ -6,7 +6,9 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use hmac::{Hmac, Mac};
+// hmac 0.13 moved `new_from_slice` onto `KeyInit`; the old re-export from `Mac`
+// is gone, so the trait has to be named to keep the call site unchanged.
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 use crate::AppState;
