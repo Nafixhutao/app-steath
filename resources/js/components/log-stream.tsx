@@ -81,20 +81,20 @@ export default function LogStream({
     }, [lines]);
 
     return (
-        <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
-            <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2">
+        <div className="overflow-hidden rounded-lg bg-kumo-elevated ring ring-kumo-hairline">
+            <div className="flex items-center gap-2 border-b border-kumo-line px-4 py-2">
                 <span
                     className={`size-1.5 rounded-full ${
                         state === 'open'
-                            ? 'bg-emerald-400'
+                            ? 'bg-kumo-success'
                             : state === 'error'
-                              ? 'bg-red-400'
+                              ? 'bg-kumo-danger'
                               : state === 'closed'
-                                ? 'bg-zinc-500'
-                                : 'bg-amber-400'
+                                ? 'bg-kumo-interact'
+                                : 'bg-kumo-warning'
                     }`}
                 />
-                <span className="text-[11px] tracking-wide text-zinc-500 uppercase">
+                <span className="text-[11px] tracking-wide text-kumo-subtle uppercase">
                     {state === 'open'
                         ? 'Terhubung'
                         : state === 'error'
@@ -103,17 +103,19 @@ export default function LogStream({
                             ? 'Selesai'
                             : 'Menyambung'}
                 </span>
-                <span className="ml-auto font-mono text-[11px] text-zinc-600 tabular-nums">{lines.length} baris</span>
+                <span className="ml-auto font-mono text-[11px] text-kumo-subtle tabular-nums">
+                    {lines.length} baris
+                </span>
             </div>
 
             <div
                 ref={box}
-                className={`${height} overflow-y-auto px-4 py-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-zinc-300`}
+                className={`${height} overflow-y-auto px-4 py-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-kumo-default`}
             >
                 {lines.length === 0 ? (
-                    <p className="text-zinc-600">{empty}</p>
+                    <p className="text-kumo-subtle">{empty}</p>
                 ) : (
-                    lines.map((line, index) => <div key={index}>{line || ' '}</div>)
+                    lines.map((line, index) => <div key={`${line}-${index}`}>{line || ' '}</div>)
                 )}
             </div>
         </div>

@@ -57,12 +57,12 @@ export default function AdminUsage({
                                 <tbody>
                                     {organizations.map((row) => (
                                         <tr key={row.id}>
-                                            <Td className="text-zinc-100">{row.name}</Td>
+                                            <Td className="text-kumo-strong">{row.name}</Td>
                                             <Td className="tabular-nums">{row.projects}</Td>
                                             <Td className="tabular-nums">{row.services}</Td>
                                             <Td className="tabular-nums">{row.databases}</Td>
                                             <Td className="tabular-nums">{row.buckets}</Td>
-                                            <Td className="text-zinc-500">{formatTime(row.createdAt)}</Td>
+                                            <Td className="text-kumo-subtle">{formatTime(row.createdAt)}</Td>
                                         </tr>
                                     ))}
                                 </tbody>

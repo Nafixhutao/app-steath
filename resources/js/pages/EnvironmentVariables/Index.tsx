@@ -1,3 +1,4 @@
+import { Banner, Button } from '@cloudflare/kumo';
 import { Form, Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -6,6 +7,8 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { ConfirmModal, Empty, Field, Modal, inputClass } from '../../components/ui';
+import { Plus } from '@phosphor-icons/react';
 
 interface ServiceSummary {
     id: string;
@@ -48,6 +51,7 @@ export default function EnvironmentVariablesIndex({
     const [editing, setEditing] = useState<VariableSummary | null>(null);
     const [revealed, setRevealed] = useState<{ key: string; value: string } | null>(null);
     const [revealError, setRevealError] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState<VariableSummary | null>(null);
 
     async function reveal(variable: VariableSummary) {
         setRevealError(null);
@@ -75,88 +79,81 @@ export default function EnvironmentVariablesIndex({
                 description={`${project.name} / ${service.name}`}
                 actions={
                     can_manage ? (
-                        <button
-                            type="button"
-                            onClick={() => setCreateOpen(true)}
-                            className="rounded-md bg-[#f6821f] px-3.5 py-1.5 text-[12.5px] font-medium text-[#07130d] transition hover:bg-[#f9a45c]"
-                        >
-                            + Variable baru
-                        </button>
+                        <Button variant="primary" type="button" onClick={() => setCreateOpen(true)} icon={Plus}>
+                            Variable baru
+                        </Button>
                     ) : undefined
                 }
             >
-                <div className="mb-4 flex items-center gap-2 text-[12px] text-zinc-500">
-                    <Link href="/dashboard/projects" className="no-underline hover:text-zinc-300">
+                <div className="mb-4 flex items-center gap-2 text-[12px] text-kumo-subtle">
+                    <Link href="/dashboard/projects" className="no-underline hover:text-kumo-default">
                         Project
                     </Link>
                     <span>/</span>
-                    <Link href={`/dashboard/projects/${project.id}`} className="no-underline hover:text-zinc-300">
+                    <Link href={`/dashboard/projects/${project.id}`} className="no-underline hover:text-kumo-default">
                         {project.name}
                     </Link>
                     <span>/</span>
-                    <Link href={`/dashboard/services/${service.id}`} className="no-underline hover:text-zinc-300">
+                    <Link href={`/dashboard/services/${service.id}`} className="no-underline hover:text-kumo-default">
                         {service.name}
                     </Link>
                     <span>/</span>
-                    <span className="text-zinc-300">Environment</span>
+                    <span className="text-kumo-default">Environment</span>
                 </div>
 
                 {needs_redeploy && (
-                    <p className="mb-4 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
-                        Perubahan belum live. Deploy ulang Service agar nilai baru dipakai.
-                    </p>
+                    <Banner
+                        className="mb-4"
+                        size="sm"
+                        variant="alert"
+                        description="Perubahan belum live. Deploy ulang Service agar nilai baru dipakai."
+                    />
                 )}
 
-                <section className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
+                <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
                     {variables.length === 0 ? (
-                        <div className="px-6 py-12 text-center">
-                            <p className="text-[13px] text-zinc-400">Belum ada Environment Variable.</p>
-                            <p className="mt-1 text-[12px] text-zinc-500">
-                                Nilai disegel AES-256-GCM dan hanya dibuka saat diminta.
-                            </p>
-                        </div>
+                        <Empty
+                            title="Belum ada Environment Variable"
+                            hint="Nilai disegel AES-256-GCM dan hanya dibuka saat diminta."
+                            compact
+                        />
                     ) : (
                         variables.map((variable) => (
                             <div
                                 key={variable.id}
-                                className="flex items-center gap-4 border-b border-white/5 px-4 py-3 last:border-b-0"
+                                className="flex items-center gap-4 border-b border-kumo-hairline px-4 py-3 last:border-b-0"
                             >
-                                <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-zinc-200">
+                                <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-kumo-default">
                                     {variable.key}
                                 </span>
-                                <span className="font-mono text-[12px] text-zinc-500">{variable.maskedValue}</span>
+                                <span className="font-mono text-[12px] text-kumo-subtle">{variable.maskedValue}</span>
                                 <div className="flex items-center gap-2">
-                                    <button
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
                                         type="button"
                                         onClick={() => reveal(variable)}
-                                        className="rounded-md border border-white/10 px-2.5 py-1 text-[11.5px] text-zinc-400 transition hover:text-zinc-100"
                                     >
                                         Lihat
-                                    </button>
+                                    </Button>
                                     {can_manage && (
                                         <>
-                                            <button
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
                                                 type="button"
                                                 onClick={() => setEditing(variable)}
-                                                className="rounded-md border border-white/10 px-2.5 py-1 text-[11.5px] text-zinc-400 transition hover:text-zinc-100"
                                             >
                                                 Ubah
-                                            </button>
-                                            <Form
-                                                action={`/dashboard/services/${service.id}/environment-variables/${variable.id}`}
-                                                method="delete"
-                                                className="inline"
+                                            </Button>
+                                            <Button
+                                                variant="secondary-destructive"
+                                                size="sm"
+                                                type="button"
+                                                onClick={() => setDeleting(variable)}
                                             >
-                                                {({ processing }) => (
-                                                    <button
-                                                        type="submit"
-                                                        disabled={processing}
-                                                        className="rounded-md border border-red-500/25 px-2.5 py-1 text-[11.5px] text-red-300 transition hover:bg-red-500/10 disabled:opacity-50"
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                )}
-                                            </Form>
+                                                Hapus
+                                            </Button>
                                         </>
                                     )}
                                 </div>
@@ -165,21 +162,43 @@ export default function EnvironmentVariablesIndex({
                     )}
                 </section>
 
-                {revealError && <p className="mt-3 text-[12px] text-red-400">{revealError}</p>}
+                {revealError && <p className="mt-3 text-[12px] text-kumo-danger">{revealError}</p>}
             </ConsoleShell>
 
             {createOpen && (
-                <Modal onClose={() => setCreateOpen(false)} title="Environment Variable baru">
-                    <Form
-                        action={`/dashboard/services/${service.id}/environment-variables`}
-                        method="post"
-                        onSuccess={() => setCreateOpen(false)}
-                    >
-                        {({ errors, processing }) => (
-                            <>
-                                <div className="space-y-4 px-5 py-5">
-                                    <Field label="Key" error={errors.key}>
+                <Form
+                    action={`/dashboard/services/${service.id}/environment-variables`}
+                    method="post"
+                    onSuccess={() => setCreateOpen(false)}
+                >
+                    {({ errors, processing }) => (
+                        <Modal
+                            open
+                            onClose={() => setCreateOpen(false)}
+                            title="Environment Variable baru"
+                            footer={
+                                <>
+                                    <Button
+                                        variant="secondary"
+                                        type="button"
+                                        onClick={() => setCreateOpen(false)}
+                                        disabled={processing}
+                                    >
+                                        Batal
+                                    </Button>
+                                    <Button variant="primary" type="submit" disabled={processing}>
+                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            }
+                        >
+                            <div className="space-y-4">
+                                <Field label="Key" error={errors.key}>
+                                    {({ id, describedBy, invalid }) => (
                                         <input
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            aria-invalid={invalid}
                                             name="key"
                                             required
                                             maxLength={128}
@@ -187,142 +206,122 @@ export default function EnvironmentVariablesIndex({
                                             autoFocus
                                             className={inputClass}
                                         />
-                                    </Field>
-                                    <Field label="Value" error={errors.value}>
+                                    )}
+                                </Field>
+                                <Field label="Value" error={errors.value}>
+                                    {({ id, describedBy, invalid }) => (
                                         <textarea
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            aria-invalid={invalid}
                                             name="value"
                                             required
                                             rows={3}
                                             className={`${inputClass} h-auto py-2`}
                                         />
-                                    </Field>
-                                </div>
-                                <ModalFooter
-                                    processing={processing}
-                                    onCancel={() => setCreateOpen(false)}
-                                    submit="Simpan"
-                                />
-                            </>
-                        )}
-                    </Form>
-                </Modal>
+                                    )}
+                                </Field>
+                            </div>
+                        </Modal>
+                    )}
+                </Form>
             )}
 
             {editing && (
-                <Modal onClose={() => setEditing(null)} title={`Ubah ${editing.key}`}>
-                    <Form
-                        action={`/dashboard/services/${service.id}/environment-variables/${editing.id}`}
-                        method="patch"
-                        onSuccess={() => setEditing(null)}
-                    >
-                        {({ errors, processing }) => (
-                            <>
-                                <div className="space-y-4 px-5 py-5">
-                                    <Field label="Key" error={errors.key}>
+                <Form
+                    action={`/dashboard/services/${service.id}/environment-variables/${editing.id}`}
+                    method="patch"
+                    onSuccess={() => setEditing(null)}
+                >
+                    {({ errors, processing }) => (
+                        <Modal
+                            open
+                            onClose={() => setEditing(null)}
+                            title={`Ubah ${editing.key}`}
+                            footer={
+                                <>
+                                    <Button
+                                        variant="secondary"
+                                        type="button"
+                                        onClick={() => setEditing(null)}
+                                        disabled={processing}
+                                    >
+                                        Batal
+                                    </Button>
+                                    <Button variant="primary" type="submit" disabled={processing}>
+                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            }
+                        >
+                            <div className="space-y-4">
+                                <Field label="Key" error={errors.key}>
+                                    {({ id, describedBy, invalid }) => (
                                         <input
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            aria-invalid={invalid}
                                             name="key"
                                             defaultValue={editing.key}
                                             maxLength={128}
                                             className={inputClass}
                                         />
-                                    </Field>
-                                    <Field label="Value baru" error={errors.value}>
+                                    )}
+                                </Field>
+                                <Field label="Value baru" error={errors.value}>
+                                    {({ id, describedBy, invalid }) => (
                                         <textarea
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            aria-invalid={invalid}
                                             name="value"
                                             rows={3}
                                             placeholder="Biarkan kosong untuk mempertahankan nilai lama"
                                             className={`${inputClass} h-auto py-2`}
                                         />
-                                    </Field>
-                                </div>
-                                <ModalFooter
-                                    processing={processing}
-                                    onCancel={() => setEditing(null)}
-                                    submit="Simpan"
-                                />
-                            </>
-                        )}
-                    </Form>
-                </Modal>
+                                    )}
+                                </Field>
+                            </div>
+                        </Modal>
+                    )}
+                </Form>
             )}
 
             {revealed && (
-                <Modal onClose={() => setRevealed(null)} title={revealed.key}>
-                    <div className="space-y-3 px-5 py-5">
-                        <p className="text-[12px] text-zinc-500">
+                <Modal
+                    open
+                    onClose={() => setRevealed(null)}
+                    title={revealed.key}
+                    footer={
+                        <Button variant="primary" type="button" onClick={() => setRevealed(null)}>
+                            Tutup
+                        </Button>
+                    }
+                >
+                    <div className="space-y-3">
+                        <p className="text-[12px] text-kumo-subtle">
                             Nilai ini tidak dicatat di log. Tutup setelah selesai.
                         </p>
-                        <pre className="overflow-x-auto rounded-md border border-white/10 bg-black/50 p-3 font-mono text-[12px] text-zinc-200">
+                        <pre className="overflow-x-auto rounded-md bg-kumo-elevated ring ring-kumo-hairline p-3 font-mono text-[12px] text-kumo-default">
                             {revealed.value}
                         </pre>
                     </div>
-                    <div className="flex justify-end border-t border-white/10 px-5 py-4">
-                        <button
-                            type="button"
-                            onClick={() => setRevealed(null)}
-                            className="rounded-md bg-[#f6821f] px-3.5 py-1.5 text-[12.5px] font-medium text-[#07130d]"
-                        >
-                            Tutup
-                        </button>
-                    </div>
                 </Modal>
             )}
+
+            {deleting && (
+                <ConfirmModal
+                    open
+                    onClose={() => setDeleting(null)}
+                    title="Hapus Environment Variable"
+                    description={deleting.key}
+                    action={`/dashboard/services/${service.id}/environment-variables/${deleting.id}`}
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Variable ini dihapus dari Service. Deploy ulang agar Service memakai konfigurasi terbaru.
+                    </p>
+                </ConfirmModal>
+            )}
         </>
-    );
-}
-
-const inputClass =
-    'h-[36px] w-full rounded-md border border-white/10 bg-black/40 px-2.5 text-[13px] text-zinc-100 outline-none transition focus:border-[#f6821f]';
-
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
-    return (
-        <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-zinc-300">{label}</span>
-            {children}
-            {error && <span className="mt-1 block text-[11.5px] text-red-400">{error}</span>}
-        </label>
-    );
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-    return (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 px-4 py-16">
-            <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#101214] shadow-2xl">
-                <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                    <h2 className="text-[14px] font-semibold">{title}</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="text-zinc-500 transition hover:text-zinc-200"
-                        aria-label="Tutup"
-                    >
-                        ✕
-                    </button>
-                </div>
-                {children}
-            </div>
-        </div>
-    );
-}
-
-function ModalFooter({ processing, onCancel, submit }: { processing: boolean; onCancel: () => void; submit: string }) {
-    return (
-        <div className="flex justify-end gap-2 border-t border-white/10 px-5 py-4">
-            <button
-                type="button"
-                onClick={onCancel}
-                disabled={processing}
-                className="rounded-md border border-white/10 px-3 py-1.5 text-[12.5px] text-zinc-400"
-            >
-                Batal
-            </button>
-            <button
-                type="submit"
-                disabled={processing}
-                className="rounded-md bg-[#f6821f] px-3.5 py-1.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-            >
-                {processing ? 'Menyimpan…' : submit}
-            </button>
-        </div>
     );
 }

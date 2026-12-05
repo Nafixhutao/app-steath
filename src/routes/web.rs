@@ -18,6 +18,12 @@ pub fn routes(route: &mut Router) {
     route.get("/invite/{invitationId}", invitations::show);
     route.post("/abuse-report", abuse::store);
 
+    // Better Auth UI calls a Better-Auth-shaped JSON API. These live in the web
+    // group because they use the same session guard and cookies as `/login`.
+    route.post("/api/auth/sign-in/email", auth::api_sign_in);
+    route.get("/api/auth/get-session", auth::api_session);
+    route.post("/api/auth/sign-out", auth::api_sign_out);
+
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route.post("/login", auth::store);
@@ -30,6 +36,7 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
+        route.get("/auth/landing", auth::landing);
         route.get("/dashboard", dashboard::show);
         route.get("/dashboard/databases", databases::index);
         route.get("/dashboard/backups", backups::index);

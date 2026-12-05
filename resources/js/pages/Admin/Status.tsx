@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePoll } from '@inertiajs/react';
 
 import AdminShell, { formatTime, StatusBadge, type AdminUser } from '../../components/admin-shell';
 import { Card, Row, Stat } from '../../components/admin-ui';
@@ -23,6 +23,8 @@ export default function AdminStatus({
     nodes: NodeSummary[];
     open_incidents: number;
 }) {
+    usePoll(15000, { only: ['database', 'migrations', 'nodes', 'open_incidents'] });
+
     return (
         <>
             <Head title="Admin · Status" />
@@ -37,13 +39,13 @@ export default function AdminStatus({
                 <div className="mt-6">
                     <Card title="Node">
                         {nodes.length === 0 ? (
-                            <p className="px-4 py-6 text-center text-[12.5px] text-zinc-500">Belum ada Node.</p>
+                            <p className="px-4 py-6 text-center text-[12.5px] text-kumo-subtle">Belum ada Node.</p>
                         ) : (
                             nodes.map((node) => (
                                 <Row key={node.id}>
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] text-zinc-100">{node.name}</p>
-                                        <p className="text-[11.5px] text-zinc-500">
+                                        <p className="truncate text-[13px] text-kumo-strong">{node.name}</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">
                                             Terakhir terlihat {formatTime(node.lastSeenAt)}
                                         </p>
                                     </div>

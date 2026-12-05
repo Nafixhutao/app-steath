@@ -148,3 +148,71 @@ async fn only_a_platform_admin_reaches_the_admin_console(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_sign_in_api_uses_the_session_guard(app: Application) -> laravel::Result<()> {
+    let user = user_with_password("taylor@example.com", "secret123").await?;
+
+    let response = app
+        .post("/api/auth/sign-in/email")
+        .json(json!({ "email": "taylor@example.com", "password": "secret123" }))
+        .await;
+
+    response.assert_status(200);
+    assert_eq!(response.json()["user"]["email"], json!("taylor@example.com"));
+    response.assert_authenticated_as(&user);
+
+    app.get("/api/auth/get-session")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_fragment(json!({ "user": { "email": "taylor@example.com" } }));
+
+    app.post("/api/auth/sign-out")
+        .acting_as(&user)
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_sign_in_api_rejects_a_wrong_password(app: Application) -> laravel::Result<()> {
+    user_with_password("taylor@example.com", "secret123").await?;
+
+    let response = app
+        .post("/api/auth/sign-in/email")
+        .json(json!({ "email": "taylor@example.com", "password": "wrong-password" }))
+        .await;
+
+    response.assert_status(401);
+    assert_eq!(response.json()["code"], json!("INVALID_EMAIL_OR_PASSWORD"));
+    response.assert_guest();
+
+    app.get("/api/auth/get-session")
+        .await
+        .assert_ok()
+        .assert_json(json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_sign_in_api_keeps_the_role_based_landing(app: Application) -> laravel::Result<()> {
+    let admin = user_with_role("admin@example.com", "secret123", true).await?;
+    let member = user_with_password("member@example.com", "secret123").await?;
+
+    app.get("/auth/landing")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin");
+
+    app.get("/auth/landing")
+        .acting_as(&member)
+        .await
+        .assert_redirect_to("/dashboard");
+
+    Ok(())
+}

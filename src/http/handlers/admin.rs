@@ -1,10 +1,21 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
+use laravel::pagination::{self, Paginator};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::User;
+
+/// Admin list pages hold this many rows; the paginator builds the links.
+const ADMIN_PER_PAGE: u64 = 50;
+
+/// Current page and the SQL offset for it. Every admin list orders newest
+/// first, so pages stay stable as long as nothing is inserted between requests.
+fn page_window() -> (u64, u64) {
+    let page = pagination::current_page();
+    (page, (page - 1) * ADMIN_PER_PAGE)
+}
 
 /// Every Admin handler starts here. The allowlisted account is the only one the
 /// gate lets through in the first place, but the check is repeated so a future
@@ -115,14 +126,20 @@ pub async fn users(user: Authenticated<User>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let users = db::query!(
         r#"SELECT u."id", u."name", u."email", u."platformAdmin",
                   (SELECT count(*) FROM "member" m WHERE m."userId" = u."id")::bigint AS "organizationCount",
                   u."createdAt"
-           FROM "user" u ORDER BY u."createdAt" DESC LIMIT 200"#
+           FROM "user" u ORDER BY u."createdAt" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<AdminUser>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "user""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let users = Paginator::new(users, total as u64, ADMIN_PER_PAGE, page);
 
     Ok(inertia::render("Admin/Users", props! { user => user, users }))
 }
@@ -375,12 +392,18 @@ pub async fn runs(user: Authenticated<User>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let jobs = db::query!(
         r#"SELECT "id", "type", "status", "attempts", "lastError", "createdAt", "updatedAt"
-           FROM "job" ORDER BY "createdAt" DESC LIMIT 100"#
+           FROM "job" ORDER BY "createdAt" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<JobRow>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "job""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let jobs = Paginator::new(jobs, total as u64, ADMIN_PER_PAGE, page);
 
     Ok(inertia::render("Admin/Runs", props! { user => user, jobs }))
 }
@@ -403,16 +426,22 @@ pub async fn logs(user: Authenticated<User>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let events = db::query!(
         r#"SELECT a."id", a."action", o."name" AS "organizationName",
                   u."email" AS "actorEmail", a."details"::text AS "details", a."createdAt"
            FROM "audit_event" a
            LEFT JOIN "organization" o ON o."id" = a."organizationId"
            LEFT JOIN "user" u ON u."id" = a."actorUserId"
-           ORDER BY a."createdAt" DESC LIMIT 200"#
+           ORDER BY a."createdAt" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<AuditRow>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "audit_event""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let events = Paginator::new(events, total as u64, ADMIN_PER_PAGE, page);
 
     Ok(inertia::render("Admin/Logs", props! { user => user, events }))
 }
@@ -519,16 +548,22 @@ pub async fn findings(user: Authenticated<User>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let findings = db::query!(
         r#"SELECT f."id", f."scanner", f."severity", f."title", f."urgent",
                   s."name" AS "serviceName", f."createdAt"
            FROM "scan_finding" f
            JOIN "deployment" d ON d."id" = f."deploymentId"
            JOIN "service" s ON s."id" = d."serviceId"
-           ORDER BY f."urgent" DESC, f."createdAt" DESC LIMIT 100"#
+           ORDER BY f."urgent" DESC, f."createdAt" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<FindingRow>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "scan_finding""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let findings = Paginator::new(findings, total as u64, ADMIN_PER_PAGE, page);
 
     Ok(inertia::render("Admin/Findings", props! { user => user, findings }))
 }
@@ -550,15 +585,21 @@ pub async fn traces(user: Authenticated<User>) -> laravel::Result<Page> {
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let traces = db::query!(
         r#"SELECT s."name" AS "serviceName", b."deploymentId", b."sequence", b."message", b."createdAt"
            FROM "build_log" b
            JOIN "deployment" d ON d."id" = b."deploymentId"
            JOIN "service" s ON s."id" = d."serviceId"
-           ORDER BY b."createdAt" DESC, b."sequence" DESC LIMIT 200"#
+           ORDER BY b."createdAt" DESC, b."sequence" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<TraceRow>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "build_log""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let traces = Paginator::new(traces, total as u64, ADMIN_PER_PAGE, page);
 
     Ok(inertia::render("Admin/Traces", props! { user => user, traces }))
 }
@@ -581,12 +622,18 @@ pub async fn abuse_reports(user: Authenticated<User>, Query(search): Query<Admin
     let user = &*user;
     require_admin(user)?;
 
+    let (page, offset) = page_window();
     let reports = db::query!(
         r#"SELECT "id", "targetUrl", "category", "status", "reporterEmail", "createdAt"
-           FROM "abuse_report" ORDER BY "createdAt" DESC LIMIT 100"#
+           FROM "abuse_report" ORDER BY "createdAt" DESC LIMIT {ADMIN_PER_PAGE} OFFSET {offset}"#
     )
     .select_as::<AbuseRow>()
     .await?;
+    let total = db::query!(r#"SELECT count(*) FROM "abuse_report""#)
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let reports = Paginator::new(reports, total as u64, ADMIN_PER_PAGE, page);
     let resources = if search.q.trim().is_empty() {
         Vec::new()
     } else {

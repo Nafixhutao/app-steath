@@ -30,12 +30,12 @@ function Meter({ label, value, detail }: { label: string; value: number; detail:
     return (
         <div>
             <div className="flex items-center justify-between text-[11.5px]">
-                <span className="text-zinc-400">{label}</span>
-                <span className="text-zinc-500 tabular-nums">{detail}</span>
+                <span className="text-kumo-subtle">{label}</span>
+                <span className="text-kumo-subtle tabular-nums">{detail}</span>
             </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-kumo-tint">
                 <div
-                    className={`h-full ${value >= 90 ? 'bg-red-400' : value >= 70 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                    className={`h-full ${value >= 90 ? 'bg-kumo-danger' : value >= 70 ? 'bg-kumo-warning' : 'bg-kumo-success'}`}
                     style={{ width: `${value}%` }}
                 />
             </div>
@@ -60,10 +60,10 @@ export default function AdminInfrastructure({ user, nodes }: { user: AdminUser; 
                                 <Row>
                                     <div className="flex w-full items-center justify-between">
                                         <div>
-                                            <p className="text-[11.5px] text-zinc-500">
+                                            <p className="text-[11.5px] text-kumo-subtle">
                                                 Terakhir terlihat {formatTime(node.lastSeenAt)}
                                             </p>
-                                            <p className="text-[11.5px] text-zinc-500">
+                                            <p className="text-[11.5px] text-kumo-subtle">
                                                 Sampel {formatTime(node.capturedAt)}
                                             </p>
                                         </div>

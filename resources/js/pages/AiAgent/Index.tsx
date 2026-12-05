@@ -1,3 +1,4 @@
+import { Button } from '@cloudflare/kumo';
 import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -6,6 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { ConfirmModal, inputClass } from '../../components/ui';
 
 interface AgentSession {
     id: string;
@@ -44,9 +46,6 @@ interface AgentInfo {
     maxSessions: number;
 }
 
-const inputClass =
-    'h-[34px] rounded-md border border-white/10 bg-black/40 px-2.5 text-[12.5px] text-zinc-100 outline-none focus:border-[#f6821f]';
-
 function csrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return match ? decodeURIComponent(match[1]) : '';
@@ -77,7 +76,7 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
 }
 
 function formatClock(value: number): string {
-    if (!Number.isFinite(value) || value <= 0) return '—';
+    if (!Number.isFinite(value) || value <= 0) return 'belum ada';
     const date = new Date(value);
     return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 }
@@ -85,13 +84,13 @@ function formatClock(value: number): string {
 function statusTone(status: string): string {
     switch (status) {
         case 'working':
-            return 'border-[#f6821f]/40 bg-[#f6821f]/10 text-[#f8a45c]';
+            return 'bg-kumo-brand/10 text-kumo-link';
         case 'idle':
-            return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300';
+            return 'bg-kumo-success-tint text-kumo-success';
         case 'failed':
-            return 'border-red-400/30 bg-red-400/10 text-red-300';
+            return 'bg-kumo-danger-tint text-kumo-danger';
         default:
-            return 'border-white/10 bg-white/5 text-zinc-400';
+            return 'bg-kumo-tint text-kumo-subtle';
     }
 }
 
@@ -134,6 +133,8 @@ export default function AiAgentIndex({
     const [busy, setBusy] = useState(false);
     const [tab, setTab] = useState<'chat' | 'changes'>('chat');
     const [diff, setDiff] = useState<AgentDiff | null>(null);
+    const [deleting, setDeleting] = useState<AgentSession | null>(null);
+    const [deletingBusy, setDeletingBusy] = useState(false);
 
     const [repoUrl, setRepoUrl] = useState('');
     const [title, setTitle] = useState('');
@@ -246,6 +247,14 @@ export default function AiAgentIndex({
         }
     };
 
+    const confirmRemoveSession = async () => {
+        if (!deleting) return;
+        setDeletingBusy(true);
+        await removeSession(deleting.id);
+        setDeletingBusy(false);
+        setDeleting(null);
+    };
+
     const loadDiff = async () => {
         if (!selectedId) return;
         setTab('changes');
@@ -269,22 +278,22 @@ export default function AiAgentIndex({
                 description="Sesi Codex pada repository publik, berjalan di runtime terpisah."
             >
                 {!enabled ? (
-                    <div className="rounded-lg border border-white/10 bg-white/[0.02] p-5">
-                        <p className="text-[13px] text-zinc-300">AI Agent runtime belum dikonfigurasi.</p>
-                        <p className="mt-1 text-[12.5px] text-zinc-500">
-                            Isi <code className="text-zinc-300">AI_AGENT_RUNTIME_URL</code> dan{' '}
-                            <code className="text-zinc-300">AI_AGENT_RUNTIME_SECRET</code> untuk mengaktifkan sesi
+                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <p className="text-[13px] text-kumo-default">AI Agent runtime belum dikonfigurasi.</p>
+                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                            Isi <code className="text-kumo-default">AI_AGENT_RUNTIME_URL</code> dan{' '}
+                            <code className="text-kumo-default">AI_AGENT_RUNTIME_SECRET</code> untuk mengaktifkan sesi
                             Codex.
                         </p>
                     </div>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                         <aside className="space-y-3">
-                            <div className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
+                            <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-3">
                                 <div className="flex items-center justify-between">
-                                    <p className="text-[12px] font-medium text-zinc-300">Sesi</p>
+                                    <p className="text-[12px] font-medium text-kumo-default">Sesi</p>
                                     {info && (
-                                        <span className="text-[10.5px] text-zinc-500">
+                                        <span className="text-[10.5px] text-kumo-subtle">
                                             {info.activeSessions}/{info.maxSessions} aktif
                                         </span>
                                     )}
@@ -292,13 +301,13 @@ export default function AiAgentIndex({
 
                                 <div className="mt-2 space-y-1">
                                     {sessions.length === 0 && (
-                                        <p className="text-[11.5px] text-zinc-500">Belum ada sesi.</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">Belum ada sesi.</p>
                                     )}
                                     {sessions.map((item) => (
                                         <div
                                             key={item.id}
                                             className={`flex items-center gap-2 rounded-md px-2 py-1.5 ${
-                                                item.id === selectedId ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                                                item.id === selectedId ? 'bg-kumo-tint' : 'hover:bg-kumo-tint'
                                             }`}
                                         >
                                             <button
@@ -309,27 +318,27 @@ export default function AiAgentIndex({
                                                 }}
                                                 className="min-w-0 flex-1 text-left"
                                             >
-                                                <span className="block truncate text-[12px] text-zinc-200">
+                                                <span className="block truncate text-[12px] text-kumo-default">
                                                     {item.title}
                                                 </span>
                                                 <span className="mt-0.5 flex items-center gap-1.5">
                                                     <span
-                                                        className={`rounded border px-1 py-0.5 text-[9.5px] ${statusTone(item.status)}`}
+                                                        className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${statusTone(item.status)}`}
                                                     >
                                                         {item.status}
                                                     </span>
-                                                    <span className="truncate text-[10px] text-zinc-600">
+                                                    <span className="truncate text-[10px] text-kumo-subtle">
                                                         {item.branch || item.baseRef}
                                                     </span>
                                                 </span>
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => void removeSession(item.id)}
-                                                className="text-[11px] text-zinc-600 transition hover:text-red-400"
-                                                title="Hapus sesi"
+                                                onClick={() => setDeleting(item)}
+                                                aria-label={`Hapus sesi ${item.title}`}
+                                                className="flex size-8 shrink-0 items-center justify-center rounded-md text-[13px] text-kumo-subtle transition hover:bg-kumo-tint hover:text-kumo-danger"
                                             >
-                                                ×
+                                                <span aria-hidden="true">×</span>
                                             </button>
                                         </div>
                                     ))}
@@ -337,88 +346,100 @@ export default function AiAgentIndex({
                             </div>
 
                             <form
-                                className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3"
+                                className="space-y-2 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-3"
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     void createSession();
                                 }}
                             >
-                                <p className="text-[12px] font-medium text-zinc-300">Sesi baru</p>
+                                <p className="text-[12px] font-medium text-kumo-default">Sesi baru</p>
                                 <input
                                     value={repoUrl}
                                     onChange={(event) => setRepoUrl(event.target.value)}
                                     placeholder="https://github.com/org/repo"
-                                    className={`${inputClass} w-full`}
+                                    className={inputClass}
                                     required
                                 />
                                 <input
                                     value={title}
                                     onChange={(event) => setTitle(event.target.value)}
                                     placeholder="Judul (opsional)"
-                                    className={`${inputClass} w-full`}
+                                    className={inputClass}
                                 />
                                 <input
                                     value={baseRef}
                                     onChange={(event) => setBaseRef(event.target.value)}
                                     placeholder="Base ref"
-                                    className={`${inputClass} w-full`}
+                                    className={inputClass}
                                 />
-                                <button
+                                <Button
+                                    variant="primary"
                                     type="submit"
                                     disabled={busy || !repoUrl.trim()}
-                                    className="h-[32px] w-full rounded-md bg-[#f6821f] text-[12px] font-medium text-[#07130d] disabled:opacity-50"
+                                    className="w-full justify-center"
                                 >
                                     {busy ? 'Membuat…' : 'Mulai sesi'}
-                                </button>
+                                </Button>
                             </form>
                         </aside>
 
-                        <section className="flex min-h-[560px] flex-col rounded-lg border border-white/10 bg-white/[0.02]">
+                        <section className="flex min-h-[560px] flex-col rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
                             {error && (
-                                <div className="border-b border-red-400/20 bg-red-400/10 px-4 py-2 text-[12px] text-red-300">
+                                <div className="bg-kumo-danger-tint px-4 py-2 text-[12px] text-kumo-danger">
                                     {error}
                                 </div>
                             )}
 
                             {selected ? (
                                 <>
-                                    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+                                    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-kumo-line px-4 py-2.5">
                                         <div className="min-w-0">
-                                            <p className="truncate text-[13px] text-zinc-100">{selected.title}</p>
-                                            <p className="truncate text-[11px] text-zinc-500">
+                                            <p className="truncate text-[13px] text-kumo-strong">{selected.title}</p>
+                                            <p className="truncate text-[11px] text-kumo-subtle">
                                                 {selected.repoUrl} · {selected.branch || selected.baseRef}
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => setTab('chat')}
-                                                className={`rounded-md px-2 py-1 text-[11.5px] ${
-                                                    tab === 'chat'
-                                                        ? 'bg-white/10 text-zinc-100'
-                                                        : 'text-zinc-500 hover:text-zinc-300'
-                                                }`}
+                                            <div
+                                                role="tablist"
+                                                aria-label="Tampilan sesi"
+                                                className="flex items-center gap-1"
                                             >
-                                                Chat
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => void loadDiff()}
-                                                className={`rounded-md px-2 py-1 text-[11.5px] ${
-                                                    tab === 'changes'
-                                                        ? 'bg-white/10 text-zinc-100'
-                                                        : 'text-zinc-500 hover:text-zinc-300'
-                                                }`}
-                                            >
-                                                Perubahan
-                                            </button>
-                                            <button
+                                                <button
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={tab === 'chat'}
+                                                    onClick={() => setTab('chat')}
+                                                    className={`border-b-2 px-2 py-1 text-[11.5px] transition ${
+                                                        tab === 'chat'
+                                                            ? 'border-kumo-brand text-kumo-strong'
+                                                            : 'border-transparent text-kumo-subtle hover:text-kumo-default'
+                                                    }`}
+                                                >
+                                                    Chat
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={tab === 'changes'}
+                                                    onClick={() => void loadDiff()}
+                                                    className={`border-b-2 px-2 py-1 text-[11.5px] transition ${
+                                                        tab === 'changes'
+                                                            ? 'border-kumo-brand text-kumo-strong'
+                                                            : 'border-transparent text-kumo-subtle hover:text-kumo-default'
+                                                    }`}
+                                                >
+                                                    Perubahan
+                                                </button>
+                                            </div>
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
                                                 type="button"
                                                 onClick={() => void interrupt()}
-                                                className="rounded-md border border-white/10 px-2 py-1 text-[11.5px] text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
                                             >
                                                 Stop
-                                            </button>
+                                            </Button>
                                         </div>
                                     </header>
 
@@ -429,24 +450,24 @@ export default function AiAgentIndex({
                                                 className="flex-1 space-y-2 overflow-y-auto px-4 py-3"
                                             >
                                                 {events.length === 0 && (
-                                                    <p className="text-[12px] text-zinc-500">
+                                                    <p className="text-[12px] text-kumo-subtle">
                                                         Belum ada event. Kirim prompt untuk memulai.
                                                     </p>
                                                 )}
                                                 {events.map((event) => (
                                                     <div
                                                         key={`${event.seq}`}
-                                                        className="rounded-md border border-white/5 bg-black/20 px-3 py-2"
+                                                        className="rounded-md bg-kumo-elevated px-3 py-2 ring ring-kumo-hairline"
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <span className="rounded bg-white/5 px-1.5 py-0.5 text-[9.5px] tracking-wide text-zinc-400 uppercase">
+                                                            <span className="rounded bg-kumo-tint px-1.5 py-0.5 text-[9.5px] tracking-wide text-kumo-subtle uppercase">
                                                                 {event.kind}
                                                             </span>
-                                                            <span className="text-[10px] text-zinc-600">
+                                                            <span className="text-[10px] text-kumo-subtle">
                                                                 {formatClock(event.at)}
                                                             </span>
                                                         </div>
-                                                        <pre className="mt-1.5 whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-zinc-200">
+                                                        <pre className="mt-1.5 whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-kumo-default">
                                                             {eventText(event)}
                                                         </pre>
                                                     </div>
@@ -454,7 +475,7 @@ export default function AiAgentIndex({
                                             </div>
 
                                             <form
-                                                className="flex items-end gap-2 border-t border-white/10 px-4 py-3"
+                                                className="flex items-end gap-2 border-t border-kumo-line px-4 py-3"
                                                 onSubmit={(event) => {
                                                     event.preventDefault();
                                                     void sendPrompt();
@@ -465,29 +486,25 @@ export default function AiAgentIndex({
                                                     onChange={(event) => setPrompt(event.target.value)}
                                                     rows={2}
                                                     placeholder="Tulis instruksi untuk agent…"
-                                                    className="min-h-[40px] flex-1 resize-y rounded-md border border-white/10 bg-black/40 px-2.5 py-2 text-[12.5px] text-zinc-100 outline-none focus:border-[#f6821f]"
+                                                    className={`${inputClass} min-h-[40px] flex-1 resize-y`}
                                                 />
-                                                <button
-                                                    type="submit"
-                                                    disabled={!prompt.trim()}
-                                                    className="h-[40px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                                >
+                                                <Button variant="primary" type="submit" disabled={!prompt.trim()}>
                                                     Kirim
-                                                </button>
+                                                </Button>
                                             </form>
                                         </>
                                     ) : (
                                         <div className="flex-1 overflow-auto px-4 py-3">
                                             {diff === null ? (
-                                                <p className="text-[12px] text-zinc-500">Memuat diff…</p>
+                                                <p className="text-[12px] text-kumo-subtle">Memuat diff…</p>
                                             ) : diff.files.length === 0 ? (
-                                                <p className="text-[12px] text-zinc-500">Belum ada perubahan.</p>
+                                                <p className="text-[12px] text-kumo-subtle">Belum ada perubahan.</p>
                                             ) : (
                                                 <>
-                                                    <p className="mb-2 text-[11.5px] text-zinc-500">
+                                                    <p className="mb-2 text-[11.5px] text-kumo-subtle">
                                                         {diff.files.length} file · {diff.branch}
                                                     </p>
-                                                    <pre className="overflow-x-auto rounded-md border border-white/5 bg-black/30 p-3 text-[11.5px] leading-relaxed text-zinc-300">
+                                                    <pre className="overflow-x-auto rounded-md bg-kumo-control p-3 ring ring-kumo-hairline text-[11.5px] leading-relaxed text-kumo-default">
                                                         {diff.patch}
                                                     </pre>
                                                 </>
@@ -497,13 +514,30 @@ export default function AiAgentIndex({
                                 </>
                             ) : (
                                 <div className="flex flex-1 items-center justify-center px-4 py-10">
-                                    <p className="text-[12.5px] text-zinc-500">Pilih sesi atau buat sesi baru.</p>
+                                    <p className="text-[12.5px] text-kumo-subtle">Pilih sesi atau buat sesi baru.</p>
                                 </div>
                             )}
                         </section>
                     </div>
                 )}
             </ConsoleShell>
+
+            {deleting && (
+                <ConfirmModal
+                    open
+                    onClose={() => setDeleting(null)}
+                    title="Hapus sesi AI Agent"
+                    description={deleting.title}
+                    onConfirm={() => void confirmRemoveSession()}
+                    processing={deletingBusy}
+                    confirmLabel="Hapus sesi"
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Sesi dihentikan dan riwayat percakapannya dihapus dari daftar. Perubahan yang sudah di-push ke
+                        branch tetap aman.
+                    </p>
+                </ConfirmModal>
+            )}
         </>
     );
 }

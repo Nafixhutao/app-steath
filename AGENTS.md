@@ -81,6 +81,12 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs under `docs/adr/`. See `
 - Begitu menyentuh AI (`generateText`, `streamText`, `useChat`, tool calling, embedding, agent), muat skill `ai-sdk` lebih dulu dan verifikasi tiap API ke `node_modules/ai/docs/` + `node_modules/ai/src/`. Jangan menulis dari ingatan: API dan model ID sering berubah antar versi.
 - Upgrade SDK 6 → 7 pakai skill `migrate-ai-sdk-v6-to-v7`, bukan tebakan.
 
+### ui-sdk
+
+- Sebelum memakai ui-sdk, ikuti skill `ui-sdk` bila terpasang, lalu baca `node_modules/@ui-sdk/react/docs/llms.txt`.
+- Untuk membuat komponen baru, cari `node_modules/@ui-sdk/react/docs/core.md` per heading, lalu baca `rendering.md` di folder yang sama.
+- Styles default diimpor sekali di `resources/css/app.css` (`@ui-sdk/core/web.css` dengan `layer(components)`, setelah `tailwindcss`); jangan impor ulang di `resources/js/app.tsx`.
+
 ## Pedoman perilaku
 
 Empat prinsip ini berlaku untuk semua perubahan kode:

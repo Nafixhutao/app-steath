@@ -1,3 +1,4 @@
+import { Button } from '@cloudflare/kumo';
 import { Form, Head } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -6,6 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
+import { Modal, inputClass } from '../../components/ui';
 
 interface Counts {
     projects: number;
@@ -20,9 +22,6 @@ interface Limits {
     databasesPerProject: number;
     bucketsPerProject: number;
 }
-
-const inputClass =
-    'h-[36px] w-full rounded-md border border-white/10 bg-black/40 px-3 text-[13px] text-zinc-100 outline-none transition focus:border-[#f6821f]';
 
 function formatDate(value: string) {
     return new Date(value).toLocaleDateString('id-ID', {
@@ -74,42 +73,42 @@ export default function SettingsIndex({
                 description="Identitas, kuota, dan tindakan berbahaya untuk Organization ini."
             >
                 <section className="grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">Identitas</h2>
+                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
+                            Identitas
+                        </h2>
                         <dl className="mt-4 space-y-3 text-[12.5px]">
                             <div>
-                                <dt className="text-zinc-500">Organization ID</dt>
+                                <dt className="text-kumo-subtle">Organization ID</dt>
                                 <dd className="mt-1 flex items-center gap-2">
-                                    <code className="flex-1 overflow-x-auto rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-[11.5px] whitespace-nowrap text-zinc-300">
+                                    <code className="flex-1 overflow-x-auto rounded-md bg-kumo-elevated ring ring-kumo-hairline px-2.5 py-1.5 font-mono text-[11.5px] whitespace-nowrap text-kumo-default">
                                         {organization.id}
                                     </code>
-                                    <button
-                                        type="button"
-                                        onClick={() => void copyId()}
-                                        className="rounded-md border border-white/10 px-2.5 py-1.5 text-[11.5px] text-zinc-400 transition hover:border-white/20 hover:text-zinc-100"
-                                    >
+                                    <Button variant="secondary" size="sm" type="button" onClick={() => void copyId()}>
                                         {copied ? 'Tersalin' : 'Salin'}
-                                    </button>
+                                    </Button>
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-zinc-500">Slug</dt>
-                                <dd className="mt-0.5 font-mono text-zinc-300">{organization.slug}</dd>
+                                <dt className="text-kumo-subtle">Slug</dt>
+                                <dd className="mt-0.5 font-mono text-kumo-default">{organization.slug}</dd>
                             </div>
                             <div>
-                                <dt className="text-zinc-500">Dibuat</dt>
-                                <dd className="mt-0.5 text-zinc-300">{formatDate(organization.createdAt)}</dd>
+                                <dt className="text-kumo-subtle">Dibuat</dt>
+                                <dd className="mt-0.5 text-kumo-default">{formatDate(organization.createdAt)}</dd>
                             </div>
                             <div>
-                                <dt className="text-zinc-500">Peran Anda</dt>
-                                <dd className="mt-0.5 text-zinc-300">{member.role}</dd>
+                                <dt className="text-kumo-subtle">Peran Anda</dt>
+                                <dd className="mt-0.5 text-kumo-default">{member.role}</dd>
                             </div>
                         </dl>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">Ganti nama</h2>
-                        <p className="mt-1 text-[12.5px] text-zinc-500">
+                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
+                            Ganti nama
+                        </h2>
+                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
                             Nama tampil di header console dan halaman Member.
                         </p>
                         {can_manage ? (
@@ -117,7 +116,7 @@ export default function SettingsIndex({
                                 {({ errors, processing }) => (
                                     <>
                                         <label className="block">
-                                            <span className="mb-1 block text-[12px] font-medium text-zinc-300">
+                                            <span className="mb-1 block text-[12px] font-medium text-kumo-default">
                                                 Nama Organization
                                             </span>
                                             <input
@@ -125,34 +124,35 @@ export default function SettingsIndex({
                                                 required
                                                 maxLength={100}
                                                 defaultValue={organization.name}
+                                                aria-invalid={errors.name ? true : undefined}
+                                                aria-describedby={errors.name ? 'org-settings-name-error' : undefined}
                                                 className={inputClass}
                                             />
                                             {errors.name && (
-                                                <span className="mt-1 block text-[11.5px] text-red-400">
+                                                <span
+                                                    id="org-settings-name-error"
+                                                    className="mt-1 block text-[11.5px] text-kumo-danger"
+                                                >
                                                     {errors.name}
                                                 </span>
                                             )}
                                         </label>
-                                        <button
-                                            type="submit"
-                                            disabled={processing}
-                                            className="h-[36px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
-                                        >
+                                        <Button variant="primary" type="submit" disabled={processing}>
                                             {processing ? 'Menyimpan…' : 'Simpan nama'}
-                                        </button>
+                                        </Button>
                                     </>
                                 )}
                             </Form>
                         ) : (
-                            <p className="mt-3 text-[12.5px] text-zinc-400">
+                            <p className="mt-3 text-[12.5px] text-kumo-subtle">
                                 Hanya owner atau admin yang bisa mengganti nama.
                             </p>
                         )}
                     </div>
                 </section>
 
-                <section className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                    <h2 className="text-[13px] font-semibold tracking-wide text-zinc-300 uppercase">Kuota</h2>
+                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">Kuota</h2>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <Quota label="Project" value={counts.projects} limit={limits.projects} />
                         <Quota label="Service" value={counts.services} limit={limits.services} />
@@ -170,73 +170,76 @@ export default function SettingsIndex({
                 </section>
 
                 {can_delete && (
-                    <section className="mt-8 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-5">
-                        <h2 className="text-[13px] font-semibold text-red-300">Hapus Organization</h2>
-                        <p className="mt-1 max-w-xl text-[12.5px] text-zinc-500">
+                    <section className="mt-8 rounded-lg bg-kumo-danger-tint p-5 ring ring-kumo-danger/25">
+                        <h2 className="text-[13px] font-semibold text-kumo-danger">Hapus Organization</h2>
+                        <p className="mt-1 max-w-xl text-[12.5px] text-kumo-subtle">
                             Menghapus Organization menghapus seluruh Project, Service, Database, Domain, dan Backup di
                             dalamnya. Tindakan ini tidak bisa dibatalkan.
                         </p>
-                        <button
+                        <Button
+                            variant="secondary-destructive"
                             type="button"
+                            className="mt-3"
                             onClick={() => setDeleteOpen(true)}
-                            className="mt-3 rounded-md border border-red-500/30 px-3 py-1.5 text-[12.5px] text-red-300 transition hover:bg-red-500/10"
                         >
                             Hapus Organization
-                        </button>
+                        </Button>
                     </section>
                 )}
             </ConsoleShell>
 
             {deleteOpen && (
-                <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 px-4 py-16">
-                    <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#101214] shadow-2xl">
-                        <div className="border-b border-white/10 px-5 py-4">
-                            <h2 className="text-[14px] font-semibold">Hapus Organization</h2>
-                        </div>
-                        <Form
-                            action="/dashboard/settings/organization/delete"
-                            method="post"
-                            onSuccess={() => setDeleteOpen(false)}
-                        >
-                            {({ errors, processing }) => (
+                <Form
+                    action="/dashboard/settings/organization/delete"
+                    method="post"
+                    onSuccess={() => setDeleteOpen(false)}
+                >
+                    {({ errors, processing }) => (
+                        <Modal
+                            open
+                            onClose={() => setDeleteOpen(false)}
+                            title="Hapus Organization"
+                            footer={
                                 <>
-                                    <div className="space-y-3 px-5 py-5">
-                                        <p className="text-[12.5px] text-zinc-400">
-                                            Ketik <span className="font-mono text-zinc-200">{organization.name}</span>{' '}
-                                            untuk konfirmasi.
-                                        </p>
-                                        <input
-                                            name="confirmation"
-                                            required
-                                            autoFocus
-                                            placeholder={organization.name}
-                                            className={inputClass}
-                                        />
-                                        {errors.confirmation && (
-                                            <p className="text-[12px] text-red-400">{errors.confirmation}</p>
-                                        )}
-                                    </div>
-                                    <div className="flex justify-end gap-2 border-t border-white/10 px-5 py-4">
-                                        <button
-                                            type="button"
-                                            onClick={() => setDeleteOpen(false)}
-                                            className="rounded-md border border-white/10 px-3 py-1.5 text-[12.5px] text-zinc-400"
-                                        >
-                                            Batal
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            disabled={processing}
-                                            className="rounded-md bg-red-500/90 px-3.5 py-1.5 text-[12.5px] font-medium text-white disabled:opacity-50"
-                                        >
-                                            Hapus Organization
-                                        </button>
-                                    </div>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        type="button"
+                                        onClick={() => setDeleteOpen(false)}
+                                    >
+                                        Batal
+                                    </Button>
+                                    <Button variant="destructive" type="submit" disabled={processing}>
+                                        Hapus Organization
+                                    </Button>
                                 </>
-                            )}
-                        </Form>
-                    </div>
-                </div>
+                            }
+                        >
+                            <div className="space-y-3">
+                                <p className="text-[12.5px] text-kumo-subtle">
+                                    Ketik <span className="font-mono text-kumo-default">{organization.name}</span> untuk
+                                    konfirmasi.
+                                </p>
+                                <input
+                                    name="confirmation"
+                                    required
+                                    autoFocus
+                                    placeholder={organization.name}
+                                    aria-invalid={errors.confirmation ? true : undefined}
+                                    aria-describedby={
+                                        errors.confirmation ? 'organization-confirmation-error' : undefined
+                                    }
+                                    className={inputClass}
+                                />
+                                {errors.confirmation && (
+                                    <p id="organization-confirmation-error" className="text-[12px] text-kumo-danger">
+                                        {errors.confirmation}
+                                    </p>
+                                )}
+                            </div>
+                        </Modal>
+                    )}
+                </Form>
             )}
         </>
     );
@@ -246,15 +249,15 @@ function Quota({ label, value, limit }: { label: string; value: number; limit: n
     const percent = limit > 0 ? Math.min(100, Math.round((value / limit) * 100)) : 0;
 
     return (
-        <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2.5">
+        <div className="rounded-lg bg-kumo-elevated ring ring-kumo-hairline px-3 py-2.5">
             <div className="flex items-baseline justify-between">
-                <span className="text-[12px] text-zinc-500">{label}</span>
-                <span className="text-[12.5px] text-zinc-300 tabular-nums">
+                <span className="text-[12px] text-kumo-subtle">{label}</span>
+                <span className="text-[12.5px] text-kumo-default tabular-nums">
                     {value} / {limit}
                 </span>
             </div>
-            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-[#f6821f]" style={{ width: `${percent}%` }} />
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-kumo-tint">
+                <div className="h-full rounded-full bg-kumo-brand" style={{ width: `${percent}%` }} />
             </div>
         </div>
     );

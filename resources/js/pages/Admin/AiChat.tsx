@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import AdminShell, { formatTime, type AdminUser } from '../../components/admin-shell';
+import { Button, ConfirmModal, Field, inputClass } from '../../components/ui';
 
 interface ModelInfo {
     id: string;
@@ -111,9 +112,6 @@ type StreamEvent =
       }
     | { type: 'error'; code: string; message: string };
 
-const inputClass =
-    'h-[34px] w-full rounded-md border border-white/10 bg-black/40 px-2.5 text-[12.5px] text-zinc-100 outline-none focus:border-[#f6821f]';
-
 function csrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return match ? decodeURIComponent(match[1]) : '';
@@ -215,20 +213,20 @@ function ContextMeter({ usage, model }: { usage: Usage | null; model: ModelInfo 
     const percent = usage.budgetTokens > 0 ? Math.min(100, (spent / usage.budgetTokens) * 100) : 0;
 
     return (
-        <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2">
-            <div className="flex items-baseline justify-between text-[11px] text-zinc-500">
+        <div className="shrink-0 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-3 py-2">
+            <div className="flex items-baseline justify-between text-[11px] text-kumo-subtle">
                 <span>Budget hari ini</span>
-                <span className="tabular-nums text-zinc-400">
+                <span className="tabular-nums text-kumo-subtle">
                     {spent.toLocaleString('id-ID')} / {usage.budgetTokens.toLocaleString('id-ID')}
                 </span>
             </div>
-            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-kumo-tint">
                 <div
-                    className={`h-full ${percent > 90 ? 'bg-red-400' : 'bg-[#f6821f]'}`}
+                    className={`h-full ${percent > 90 ? 'bg-kumo-danger' : 'bg-kumo-brand'}`}
                     style={{ width: `${percent}%` }}
                 />
             </div>
-            <p className="mt-1 text-[10.5px] text-zinc-600">
+            <p className="mt-1 text-[10.5px] text-kumo-subtle">
                 {usage.requests.toLocaleString('id-ID')} permintaan
                 {model ? ` · ${Math.round(model.contextWindow / 1000)}k context` : ''}
             </p>
@@ -243,7 +241,7 @@ function ToolPart({ part }: { part: Part }) {
     const running = part.state === 'running';
 
     return (
-        <div className="rounded-md border border-white/10 bg-black/25">
+        <div className="rounded-md bg-kumo-elevated ring ring-kumo-hairline">
             <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
@@ -251,23 +249,27 @@ function ToolPart({ part }: { part: Part }) {
             >
                 <span
                     className={`size-1.5 shrink-0 rounded-full ${
-                        running ? 'animate-pulse bg-amber-400' : failed ? 'bg-red-400' : 'bg-emerald-400'
+                        running
+                            ? 'animate-pulse bg-kumo-warning motion-reduce:animate-none'
+                            : failed
+                              ? 'bg-kumo-danger'
+                              : 'bg-kumo-success'
                     }`}
                 />
-                <span className="font-mono text-[11px] text-zinc-300">{part.toolName ?? part.type}</span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-zinc-500">
+                <span className="font-mono text-[11px] text-kumo-default">{part.toolName ?? part.type}</span>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-kumo-subtle">
                     {running ? 'menjalankan…' : (output?.summary ?? output?.error ?? '')}
                 </span>
-                <span className="text-[10px] text-zinc-600">{open ? '−' : '+'}</span>
+                <span className="text-[10px] text-kumo-subtle">{open ? '−' : '+'}</span>
             </button>
             {open && (
-                <div className="border-t border-white/5 px-2.5 py-2">
+                <div className="border-t border-kumo-hairline px-2.5 py-2">
                     {output?.href && (
-                        <a href={output.href} className="mb-1.5 inline-block text-[11px] text-[#f9a45c] no-underline">
+                        <a href={output.href} className="mb-1.5 inline-block text-[11px] text-kumo-link no-underline">
                             Buka {output.href} →
                         </a>
                     )}
-                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-400">
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-kumo-subtle">
                         {output?.text ?? output?.error ?? JSON.stringify(part.input, null, 2)}
                     </pre>
                 </div>
@@ -284,11 +286,15 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
     const [model, setModel] = useState<string>('');
     const [prompt, setPrompt] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [providers, setProviders] = useState<Provider[]>([]);
     const [deployment, setDeployment] = useState<DeploymentProvider | null>(null);
+    const [archiving, setArchiving] = useState<Conversation | null>(null);
+    const [deletingProvider, setDeletingProvider] = useState<Provider | null>(null);
+    const [providerBusy, setProviderBusy] = useState(false);
     const [form, setForm] = useState({ label: '', baseUrl: '', apiKey: '', defaultModel: '', active: false });
 
     const transcript = useRef<HTMLDivElement | null>(null);
@@ -513,8 +519,18 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
         }
     };
 
+    const confirmDeleteProvider = async () => {
+        if (!deletingProvider) return;
+        const id = deletingProvider.id;
+        setProviderBusy(true);
+        await deleteProvider(id);
+        setProviderBusy(false);
+        setDeletingProvider(null);
+    };
+
     const testProvider = async (provider: Provider) => {
         setError(null);
+        setNotice(null);
         try {
             const result = await api<{ ok: boolean; models?: number; message?: string }>(
                 '/admin/ai-chat/providers/test',
@@ -523,7 +539,11 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                     body: { id: provider.id },
                 },
             );
-            setError(result.ok ? `Provider OK, ${result.models ?? 0} model tersedia.` : (result.message ?? 'Gagal.'));
+            if (result.ok) {
+                setNotice(`Provider OK, ${result.models ?? 0} model tersedia.`);
+            } else {
+                setError(result.message ?? 'Gagal.');
+            }
         } catch (cause) {
             setError((cause as Error).message);
         }
@@ -551,51 +571,58 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                 title="AI Chat"
                 description="Tanya kondisi platform. Jawaban hanya dari tool baca-saja, bukan dari tebakan."
                 actions={
-                    <button
+                    <Button
+                        variant="secondary"
                         type="button"
                         onClick={() => {
                             setSettingsOpen((value) => !value);
                             if (!settingsOpen) void refreshProviders().catch(() => undefined);
                         }}
-                        className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
                     >
                         Provider AI
-                    </button>
+                    </Button>
                 }
             >
                 {!enabled ? (
-                    <div className="rounded-lg border border-white/10 bg-white/[0.02] p-5">
-                        <p className="text-[13px] text-zinc-300">Console Assistant belum diaktifkan.</p>
-                        <p className="mt-1 text-[12.5px] text-zinc-500">
-                            Set <code className="text-zinc-300">ADMIN_ASSISTANT_ENABLED=true</code> pada deployment ini.
+                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <p className="text-[13px] text-kumo-default">Console Assistant belum diaktifkan.</p>
+                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                            Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> pada deployment
+                            ini.
                         </p>
                     </div>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                         <aside className="space-y-3">
-                            <button
+                            <Button
+                                variant="primary"
                                 type="button"
+                                className="w-full shrink-0"
                                 onClick={() =>
                                     void createConversation().catch((cause: Error) => setError(cause.message))
                                 }
-                                className="h-[34px] w-full rounded-md bg-[#f6821f] text-[12.5px] font-medium text-[#07130d]"
                             >
                                 Percakapan baru
-                            </button>
+                            </Button>
 
                             <ContextMeter usage={status?.usage ?? null} model={selectedModel} />
 
-                            {loading && <p className="px-1 text-[11px] text-zinc-500">Memuat percakapan…</p>}
+                            {loading && <p className="px-1 text-[11px] text-kumo-subtle">Memuat percakapan…</p>}
 
-                            <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2">
+                            <div
+                                tabIndex={0}
+                                role="group"
+                                aria-label="Daftar percakapan"
+                                className="max-h-[280px] overflow-y-auto rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand/60 lg:max-h-[calc(100vh-16rem)]"
+                            >
                                 {conversations.length === 0 && (
-                                    <p className="px-1 py-1.5 text-[11.5px] text-zinc-500">Belum ada percakapan.</p>
+                                    <p className="px-1 py-1.5 text-[11.5px] text-kumo-subtle">Belum ada percakapan.</p>
                                 )}
                                 {conversations.map((conversation) => (
                                     <div
                                         key={conversation.id}
                                         className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 ${
-                                            conversation.id === selectedId ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                                            conversation.id === selectedId ? 'bg-kumo-tint' : 'hover:bg-kumo-tint'
                                         }`}
                                     >
                                         <button
@@ -603,32 +630,37 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                             onClick={() => void openConversation(conversation.id)}
                                             className="min-w-0 flex-1 text-left"
                                         >
-                                            <span className="block truncate text-[12px] text-zinc-200">
+                                            <span className="block truncate text-[12px] text-kumo-default">
                                                 {conversation.title}
                                             </span>
-                                            <span className="text-[10px] text-zinc-600">
+                                            <span className="text-[10px] text-kumo-subtle">
                                                 {formatTime(conversation.updatedAt)}
                                             </span>
                                         </button>
                                         <button
                                             type="button"
+                                            aria-label="Arsipkan percakapan"
                                             title="Arsipkan"
-                                            onClick={() => void archiveConversation(conversation.id)}
-                                            className="text-[13px] text-zinc-600 transition hover:text-red-400"
+                                            onClick={() => setArchiving(conversation)}
+                                            className="flex size-8 shrink-0 items-center justify-center rounded-md text-kumo-subtle transition hover:bg-kumo-danger-tint hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-danger"
                                         >
-                                            ×
+                                            <span aria-hidden="true">×</span>
                                         </button>
                                     </div>
                                 ))}
                             </div>
                         </aside>
 
-                        <section className="flex min-h-[600px] flex-col rounded-lg border border-white/10 bg-white/[0.02]">
-                            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+                        <section className="flex min-h-[600px] flex-col rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-kumo-line px-4 py-2.5">
+                                <label htmlFor="ai-chat-model" className="sr-only">
+                                    Model
+                                </label>
                                 <select
+                                    id="ai-chat-model"
                                     value={model}
                                     onChange={(event) => setModel(event.target.value)}
-                                    className="h-[30px] max-w-[280px] rounded-md border border-white/10 bg-black/40 px-2 text-[12px] text-zinc-200 outline-none focus:border-[#f6821f]"
+                                    className={`${inputClass} max-w-[280px]`}
                                 >
                                     {status?.models.length === 0 && <option value="">Belum ada model</option>}
                                     {status?.models.map((entry) => (
@@ -639,35 +671,47 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     ))}
                                 </select>
                                 {selectedModel && (
-                                    <div className="flex items-center gap-1.5 text-[10.5px] text-zinc-500">
-                                        <span className="rounded bg-white/5 px-1.5 py-0.5">
+                                    <div className="flex items-center gap-1.5 text-[10.5px] text-kumo-subtle">
+                                        <span className="rounded bg-kumo-tint px-1.5 py-0.5">
                                             {Math.round(selectedModel.contextWindow / 1000)}k context
                                         </span>
                                         {selectedModel.reasoning && (
-                                            <span className="rounded bg-white/5 px-1.5 py-0.5">reasoning</span>
+                                            <span className="rounded bg-kumo-tint px-1.5 py-0.5">reasoning</span>
                                         )}
                                         {selectedModel.vision && (
-                                            <span className="rounded bg-white/5 px-1.5 py-0.5">vision</span>
+                                            <span className="rounded bg-kumo-tint px-1.5 py-0.5">vision</span>
                                         )}
                                     </div>
                                 )}
                             </header>
 
+                            {!error && notice && (
+                                <div
+                                    role="status"
+                                    className="bg-kumo-success-tint px-4 py-2 text-[12px] text-kumo-success"
+                                >
+                                    {notice}
+                                </div>
+                            )}
+
                             {error && (
-                                <div className="border-b border-amber-400/20 bg-amber-400/10 px-4 py-2 text-[12px] text-amber-200">
+                                <div
+                                    role="alert"
+                                    className="bg-kumo-danger-tint px-4 py-2 text-[12px] text-kumo-danger"
+                                >
                                     {error}
                                 </div>
                             )}
 
                             {settingsOpen && (
-                                <div className="space-y-3 border-b border-white/10 bg-black/20 px-4 py-3">
+                                <div className="space-y-3 border-b border-kumo-line bg-kumo-elevated px-4 py-3">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-[12px] font-medium text-zinc-300">Provider AI</p>
+                                        <p className="text-[12px] font-medium text-kumo-default">Provider AI</p>
                                         {deployment && (
                                             <button
                                                 type="button"
                                                 onClick={() => void importDeployment()}
-                                                className="text-[11px] text-[#f9a45c]"
+                                                className="text-[11px] text-kumo-link"
                                             >
                                                 Impor dari deployment
                                             </button>
@@ -677,76 +721,107 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     {providers.map((provider) => (
                                         <div
                                             key={provider.id}
-                                            className="flex flex-wrap items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2.5 py-1.5"
+                                            className="flex flex-wrap items-center gap-2 rounded-md bg-kumo-base px-2.5 py-1.5 ring ring-kumo-hairline"
                                         >
                                             <div className="min-w-0 flex-1">
-                                                <p className="truncate text-[12px] text-zinc-200">
+                                                <p className="truncate text-[12px] text-kumo-default">
                                                     {provider.label}
                                                     {provider.active && (
-                                                        <span className="ml-2 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-400">
+                                                        <span className="ml-2 rounded bg-kumo-success-tint px-1.5 py-0.5 text-[10px] text-kumo-success">
                                                             aktif
                                                         </span>
                                                     )}
                                                 </p>
-                                                <p className="truncate text-[10.5px] text-zinc-600">
+                                                <p className="truncate text-[10.5px] text-kumo-subtle">
                                                     {provider.baseUrl} · {provider.defaultModel ?? 'model bawaan'} ·{' '}
                                                     {provider.hasKey ? provider.keyPreview : 'tanpa key'}
                                                 </p>
                                             </div>
-                                            <button
+                                            <Button
+                                                variant="secondary"
+                                                size="xs"
                                                 type="button"
                                                 onClick={() => void testProvider(provider)}
-                                                className="rounded border border-white/10 px-2 py-0.5 text-[10.5px] text-zinc-400"
                                             >
                                                 Tes
-                                            </button>
+                                            </Button>
                                             {!provider.active && (
-                                                <button
+                                                <Button
+                                                    variant="secondary"
+                                                    size="xs"
                                                     type="button"
                                                     onClick={() => void useProvider(provider.id)}
-                                                    className="rounded border border-white/10 px-2 py-0.5 text-[10.5px] text-zinc-400"
                                                 >
                                                     Pakai
-                                                </button>
+                                                </Button>
                                             )}
-                                            <button
+                                            <Button
+                                                variant="secondary-destructive"
+                                                size="xs"
                                                 type="button"
-                                                onClick={() => void deleteProvider(provider.id)}
-                                                className="rounded border border-white/10 px-2 py-0.5 text-[10.5px] text-red-400"
+                                                onClick={() => setDeletingProvider(provider)}
                                             >
                                                 Hapus
-                                            </button>
+                                            </Button>
                                         </div>
                                     ))}
 
                                     <div className="grid gap-2 sm:grid-cols-2">
-                                        <input
-                                            value={form.label}
-                                            onChange={(event) => setForm({ ...form, label: event.target.value })}
-                                            placeholder="Nama provider"
-                                            className={inputClass}
-                                        />
-                                        <input
-                                            value={form.baseUrl}
-                                            onChange={(event) => setForm({ ...form, baseUrl: event.target.value })}
-                                            placeholder="https://api.example.com/v1"
-                                            className={inputClass}
-                                        />
-                                        <input
-                                            value={form.apiKey}
-                                            onChange={(event) => setForm({ ...form, apiKey: event.target.value })}
-                                            placeholder="API key (write-only)"
-                                            className={inputClass}
-                                        />
-                                        <input
-                                            value={form.defaultModel}
-                                            onChange={(event) => setForm({ ...form, defaultModel: event.target.value })}
-                                            placeholder="Model default (opsional)"
-                                            className={inputClass}
-                                        />
+                                        <Field label="Nama provider">
+                                            {({ id }) => (
+                                                <input
+                                                    id={id}
+                                                    value={form.label}
+                                                    onChange={(event) =>
+                                                        setForm({ ...form, label: event.target.value })
+                                                    }
+                                                    placeholder="Nama provider"
+                                                    className={inputClass}
+                                                />
+                                            )}
+                                        </Field>
+                                        <Field label="Base URL">
+                                            {({ id }) => (
+                                                <input
+                                                    id={id}
+                                                    value={form.baseUrl}
+                                                    onChange={(event) =>
+                                                        setForm({ ...form, baseUrl: event.target.value })
+                                                    }
+                                                    placeholder="https://api.example.com/v1"
+                                                    className={inputClass}
+                                                />
+                                            )}
+                                        </Field>
+                                        <Field label="API key">
+                                            {({ id }) => (
+                                                <input
+                                                    id={id}
+                                                    value={form.apiKey}
+                                                    onChange={(event) =>
+                                                        setForm({ ...form, apiKey: event.target.value })
+                                                    }
+                                                    placeholder="API key (write-only)"
+                                                    className={inputClass}
+                                                />
+                                            )}
+                                        </Field>
+                                        <Field label="Model default">
+                                            {({ id }) => (
+                                                <input
+                                                    id={id}
+                                                    value={form.defaultModel}
+                                                    onChange={(event) =>
+                                                        setForm({ ...form, defaultModel: event.target.value })
+                                                    }
+                                                    placeholder="Model default (opsional)"
+                                                    className={inputClass}
+                                                />
+                                            )}
+                                        </Field>
                                     </div>
                                     <div className="flex items-center justify-between">
-                                        <label className="flex items-center gap-1.5 text-[11.5px] text-zinc-400">
+                                        <label className="flex items-center gap-1.5 text-[11.5px] text-kumo-subtle">
                                             <input
                                                 type="checkbox"
                                                 checked={form.active}
@@ -754,25 +829,26 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                             />
                                             Jadikan aktif
                                         </label>
-                                        <button
+                                        <Button
+                                            variant="primary"
                                             type="button"
                                             onClick={() => void saveProvider()}
                                             disabled={!form.label.trim() || !form.baseUrl.trim()}
-                                            className="rounded-md bg-[#f6821f] px-3 py-1.5 text-[11.5px] font-medium text-[#07130d] disabled:opacity-50"
                                         >
                                             Simpan provider
-                                        </button>
+                                        </Button>
                                     </div>
                                 </div>
                             )}
 
                             <div ref={transcript} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
                                 {messages.length === 0 && (
-                                    <div className="rounded-lg border border-white/5 bg-black/20 px-3 py-2.5">
-                                        <p className="text-[12.5px] text-zinc-300">Tanyakan kondisi platform.</p>
-                                        <p className="mt-1 text-[11.5px] text-zinc-500">
+                                    <div className="rounded-lg bg-kumo-elevated px-3 py-2.5 ring ring-kumo-hairline">
+                                        <p className="text-[12.5px] text-kumo-default">Tanyakan kondisi platform.</p>
+                                        <p className="mt-1 text-[11.5px] text-kumo-subtle">
                                             Contoh: “deploy mana yang gagal hari ini”, “berapa user aktif”, “apakah
-                                            agent sehat”. Tool yang tersedia: {(status?.tools ?? []).join(', ') || '—'}.
+                                            agent sehat”. Tool yang tersedia:{' '}
+                                            {(status?.tools ?? []).join(', ') || 'belum ada'}.
                                         </p>
                                     </div>
                                 )}
@@ -780,8 +856,8 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                 {messages.map((message) =>
                                     message.role === 'user' ? (
                                         <div key={message.id} className="flex justify-end">
-                                            <div className="max-w-[80%] rounded-lg rounded-br-sm bg-[#f6821f]/15 px-3 py-2">
-                                                <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-zinc-100">
+                                            <div className="max-w-[80%] rounded-lg rounded-br-sm bg-kumo-brand/15 px-3 py-2">
+                                                <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-kumo-strong">
                                                     {messageText(message)}
                                                 </p>
                                             </div>
@@ -791,8 +867,8 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                             {message.parts.map((part, index) =>
                                                 part.type === 'text' ? (
                                                     <p
-                                                        key={index}
-                                                        className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-zinc-200"
+                                                        key={`${message.id}-${index}`}
+                                                        className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-kumo-default"
                                                     >
                                                         {part.text}
                                                     </p>
@@ -801,7 +877,13 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                                 ) : null,
                                             )}
                                             {message.parts.length === 0 && (
-                                                <p className="animate-pulse text-[12px] text-zinc-500">Berpikir…</p>
+                                                <p
+                                                    role="status"
+                                                    aria-live="polite"
+                                                    className="animate-pulse text-[12px] text-kumo-subtle motion-reduce:animate-none"
+                                                >
+                                                    Berpikir…
+                                                </p>
                                             )}
                                         </div>
                                     ),
@@ -809,7 +891,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                             </div>
 
                             <form
-                                className="flex items-end gap-2 border-t border-white/10 px-4 py-3"
+                                className="flex items-end gap-2 border-t border-kumo-line px-4 py-3"
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     void send();
@@ -826,20 +908,57 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     }}
                                     rows={2}
                                     placeholder="Tanya tentang deployment, user, insiden, atau kesehatan platform…"
-                                    className="min-h-[40px] flex-1 resize-y rounded-md border border-white/10 bg-black/40 px-2.5 py-2 text-[12.5px] text-zinc-100 outline-none focus:border-[#f6821f]"
+                                    className={`${inputClass} min-h-[40px] flex-1 resize-y`}
                                 />
-                                <button
+                                <Button
+                                    variant="primary"
                                     type="submit"
+                                    className="h-[40px]"
                                     disabled={busy || !prompt.trim()}
-                                    className="h-[40px] rounded-md bg-[#f6821f] px-3.5 text-[12.5px] font-medium text-[#07130d] disabled:opacity-50"
                                 >
                                     {busy ? '…' : 'Kirim'}
-                                </button>
+                                </Button>
                             </form>
                         </section>
                     </div>
                 )}
             </AdminShell>
+
+            {archiving && (
+                <ConfirmModal
+                    open
+                    onClose={() => setArchiving(null)}
+                    title="Arsipkan percakapan"
+                    description={archiving.title}
+                    confirmLabel="Arsipkan"
+                    onConfirm={() => {
+                        const id = archiving.id;
+                        setArchiving(null);
+                        void archiveConversation(id);
+                    }}
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Percakapan dihapus dari daftar. Riwayatnya tidak lagi muncul di samping.
+                    </p>
+                </ConfirmModal>
+            )}
+
+            {deletingProvider && (
+                <ConfirmModal
+                    open
+                    onClose={() => setDeletingProvider(null)}
+                    title="Hapus provider AI"
+                    description={deletingProvider.label}
+                    onConfirm={() => void confirmDeleteProvider()}
+                    processing={providerBusy}
+                    confirmLabel="Hapus provider"
+                >
+                    <p className="text-[12.5px] text-kumo-subtle">
+                        Provider beserta API key tersimpannya dihapus. Model dari provider ini tidak bisa dipakai lagi
+                        sampai ditambahkan ulang.
+                    </p>
+                </ConfirmModal>
+            )}
         </>
     );
 }
