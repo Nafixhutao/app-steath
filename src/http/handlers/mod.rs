@@ -22,4 +22,3 @@ pub mod settings;
 pub mod storage;
 pub mod usage;
 pub mod volumes;
-pub mod welcome;
