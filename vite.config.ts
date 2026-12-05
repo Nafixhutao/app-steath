@@ -1,6 +1,5 @@
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { wgslVitePlugin } from '@vgpu/wgsl/loader-vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
@@ -58,8 +57,25 @@ export default defineConfig({
         inertia(),
         react(),
         tailwindcss(),
-        wgslVitePlugin(),
     ]),
+    build: {
+        rollupOptions: {
+            output: {
+                // One stable framework chunk: React, ReactDOM and Inertia change
+                // only when dependencies are upgraded, so deploys that touch
+                // application code keep this file's hash (and the browser cache).
+                manualChunks: (id) => {
+                    if (!id.includes('/node_modules/')) {
+                        return;
+                    }
+
+                    if (/\/node_modules\/(react|react-dom|scheduler|@inertiajs)\//.test(id)) {
+                        return 'vendor';
+                    }
+                },
+            },
+        },
+    },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
