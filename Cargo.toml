@@ -20,7 +20,7 @@ tracing = "0.1"
 unicode-normalization = "0.1"
 url = "2"
 aes-gcm = "0.11"
-base64 = "0.22"
+base64 = "0.23"
 hex = "0.4"
 getrandom = "0.3"
 hickory-resolver = { version = "0.25", features = ["tokio"] }
