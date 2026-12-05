@@ -297,9 +297,12 @@ pub async fn add_domain(
 }
 
 async fn resolver() -> laravel::Result<TokioResolver> {
-    Ok(TokioResolver::builder_tokio()
+    // hickory-resolver 0.26 made `build()` fallible: reading the system config
+    // now reports its own error instead of panicking or silently defaulting.
+    TokioResolver::builder_tokio()
         .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?
-        .build())
+        .build()
+        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))
 }
 
 async fn check_dns(domain: &CustomDomain) -> Option<String> {
@@ -311,13 +314,16 @@ async fn check_dns(domain: &CustomDomain) -> Option<String> {
     let txt_name = format!("_stealth-verify.{}", domain.hostname);
     let txt = match resolver.txt_lookup(txt_name.clone()).await {
         Ok(records) => records
+            .answers()
             .iter()
-            .map(|record| {
-                record
-                    .txt_data()
-                    .iter()
-                    .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
-                    .collect::<String>()
+            .filter_map(|record| match &record.data {
+                hickory_resolver::proto::rr::RData::TXT(txt) => Some(
+                    txt.txt_data
+                        .iter()
+                        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
+                        .collect::<String>(),
+                ),
+                _ => None,
             })
             .collect::<Vec<_>>(),
         Err(_) => {

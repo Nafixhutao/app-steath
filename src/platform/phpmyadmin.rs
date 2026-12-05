@@ -329,7 +329,8 @@ fn dial() -> laravel::Result<(String, u16)> {
 async fn resolve(host: &str, port: u16) -> laravel::Result<SocketAddr> {
     let resolver = TokioResolver::builder_tokio()
         .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?
-        .build();
+        .build()
+        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?;
     let addresses = resolver
         .lookup_ip(host)
         .await
