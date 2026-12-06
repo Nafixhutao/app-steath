@@ -7,6 +7,13 @@
             "source": "miqdadbadjuber/anti-slop",
             "sourceType": "github"
         },
+        "code-review": {
+            "commit": "3e16bfae7f8810fc16e49adce5e7fe0773c79762",
+            "computedHash": "0754aabfc90c431bd4c6136283c4f950deaec881673747d2e4ea01c5d6081e39",
+            "skillPath": "skills/engineering/code-review/SKILL.md",
+            "source": "mattpocock/skills",
+            "sourceType": "github"
+        },
         "ui-sdk": {
             "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
             "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
