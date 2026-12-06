@@ -1,3 +1,4 @@
+import { Button } from '@cloudflare/kumo';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -292,13 +293,9 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                             Ingat saya di perangkat ini
                         </label>
 
-                        <button
-                            type="submit"
-                            className="mt-1 flex h-10 min-h-0 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border-0 bg-[#3ecf8e] px-4 py-0 text-[14px] leading-[20px] font-medium text-[#07130d] select-none transition-[background-color,box-shadow] duration-[120ms] ease-out hover:bg-[#33b87e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ecf8e] active:scale-[0.99] active:bg-[#33b87e] disabled:cursor-not-allowed disabled:bg-[#3ecf8e] disabled:opacity-50"
-                            disabled={processing}
-                        >
+                        <Button variant="primary" size="lg" type="submit" className="mt-1 w-full" disabled={processing}>
                             {processing ? 'Memproses…' : 'Masuk'}
-                        </button>
+                        </Button>
                     </form>
 
                     <p className="mx-0 mt-[20px] mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
