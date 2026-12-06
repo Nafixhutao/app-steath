@@ -83,7 +83,7 @@ function CheckMark() {
     return (
         <svg
             viewBox="0 0 24 24"
-            className="h-[13px] w-[13px] fill-none [stroke:#07130d] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:3]"
+            className="h-[13px] w-[13px] fill-none stroke-white [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:3]"
             aria-hidden="true"
         >
             <path d="m5 12 4 4L19 6" />
@@ -98,7 +98,7 @@ const providerButtonClass = [
     'bg-[#141615] text-[13px] font-medium text-[#e7e9e4]',
     'transition-[background-color,border-color,color,transform] duration-[160ms]',
     'hover:border-[#3e443e] hover:bg-[#1c1f1d] active:scale-[0.99]',
-    'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[#3ecf8e]',
+    'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
     'disabled:cursor-not-allowed disabled:border-[#2a2d2a] disabled:bg-[#141615] disabled:text-[#8b918a]',
 ].join(' ');
 
@@ -109,7 +109,7 @@ const inputClass = [
     'text-[13px] text-[#f6f7f4] outline-none',
     'transition-[border-color,box-shadow] duration-[160ms]',
     'placeholder:text-[#8b918a]',
-    'focus:border-[#3ecf8e] focus:shadow-[0_0_0_3px_rgba(62,207,142,0.14)]',
+    'focus:border-kumo-brand focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-kumo-brand)_18%,transparent)]',
 ].join(' ');
 
 /**
@@ -143,7 +143,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
             <main className="flex min-h-[100dvh] flex-col items-center bg-[#0d0e0e] px-[16px] py-[56px] font-[Geist,Inter,ui-sans-serif,system-ui,sans-serif] text-[#e7e9e4] max-[480px]:pt-[40px] max-[480px]:pb-[40px]">
                 <a
                     href="#login-content"
-                    className="fixed top-[16px] left-[16px] z-[10] translate-y-[-200%] rounded-[8px] bg-[#eaeaea] px-[12px] py-[8px] text-[#0d0e0e] focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[#3ecf8e]"
+                    className="fixed top-[16px] left-[16px] z-[10] translate-y-[-200%] rounded-[8px] bg-[#eaeaea] px-[12px] py-[8px] text-[#0d0e0e] focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]"
                 >
                     Lewati ke konten
                 </a>
@@ -259,7 +259,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                                 />
                                 <button
                                     type="button"
-                                    className="absolute top-1/2 right-[6px] flex h-[32px] w-[32px] -translate-y-1/2 items-center justify-center rounded-[8px] border-0 bg-transparent text-[#8b918a] hover:text-[#e7e9e4] focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[#3ecf8e] disabled:cursor-not-allowed"
+                                    className="absolute top-1/2 right-[6px] flex h-[32px] w-[32px] -translate-y-1/2 items-center justify-center rounded-[8px] border-0 bg-transparent text-[#8b918a] hover:text-[#e7e9e4] focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)] disabled:cursor-not-allowed"
                                     onClick={() => setShowPassword((visible) => !visible)}
                                     aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                                     aria-pressed={showPassword}
@@ -284,7 +284,9 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                             />
                             <span
                                 className={`flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[5px] border ${
-                                    rememberEmail ? 'border-[#3ecf8e] bg-[#3ecf8e]' : 'border-[#2a2d2a] bg-transparent'
+                                    rememberEmail
+                                        ? 'border-kumo-brand bg-kumo-brand'
+                                        : 'border-[#2a2d2a] bg-transparent'
                                 }`}
                                 aria-hidden="true"
                             >
@@ -293,7 +295,16 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                             Ingat saya di perangkat ini
                         </label>
 
-                        <Button variant="primary" size="lg" type="submit" className="mt-1 w-full" disabled={processing}>
+                        {/* `justify-center` is the fix, not decoration: Kumo's Button only
+                            sets `items-center`, so a full-width button leaves its label
+                            hugging the left edge instead of centring it. */}
+                        <Button
+                            variant="primary"
+                            size="lg"
+                            type="submit"
+                            className="mt-1 w-full justify-center"
+                            disabled={processing}
+                        >
                             {processing ? 'Memproses…' : 'Masuk'}
                         </Button>
                     </form>
@@ -302,7 +313,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                         Baru di Stealth?{' '}
                         <Link
                             href="/register"
-                            className="font-medium text-[#e7e9e4]! [text-decoration-color:#3f453f]! [text-underline-offset:2px]! hover:text-[#3ecf8e]! hover:[text-decoration-color:#3ecf8e]!"
+                            className="font-medium text-[#e7e9e4]! [text-decoration-color:#3f453f]! [text-underline-offset:2px]! hover:text-[var(--color-kumo-brand)]! hover:[text-decoration-color:var(--color-kumo-brand)]!"
                         >
                             Daftar
                         </Link>
@@ -311,7 +322,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                         Lupa kata sandi?{' '}
                         <Link
                             href="/forgot-password"
-                            className="font-medium text-[#e7e9e4]! [text-decoration-color:#3f453f]! [text-underline-offset:2px]! hover:text-[#3ecf8e]! hover:[text-decoration-color:#3ecf8e]!"
+                            className="font-medium text-[#e7e9e4]! [text-decoration-color:#3f453f]! [text-underline-offset:2px]! hover:text-[var(--color-kumo-brand)]! hover:[text-decoration-color:var(--color-kumo-brand)]!"
                         >
                             Atur ulang
                         </Link>
