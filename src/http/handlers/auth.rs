@@ -21,6 +21,10 @@ pub struct LoginInput {
     pub email: String,
     #[validate(required)]
     pub password: Password,
+    /// The "Ingat saya di perangkat ini" checkbox. Unchecked fields are absent
+    /// from the form body, so the default is a session-only login.
+    #[serde(default)]
+    pub remember: bool,
 }
 
 #[laravel::input]
@@ -202,10 +206,21 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<LoginInput>) -> laravel
 
     rate_limit::check(&key, limit).await??;
 
-    let user = match auth.attempt(&login.email, &login.password).await {
+    let user = match auth
+        .attempt(&login.email, &login.password)
+        .remember(login.remember)
+        .await
+    {
         Ok(user) => user,
         Err(error) => {
             rate_limit::hit(&key, limit).await?;
+
+            // The sign-in screen is Indonesian end to end, so a failed attempt
+            // answers in the same language instead of the guard's English copy.
+            if error.downcast_ref::<InvalidInput>().is_some() {
+                return Err(InvalidInput::new().with("email", "Email atau kata sandi salah.").into());
+            }
+
             return Err(error);
         }
     };
