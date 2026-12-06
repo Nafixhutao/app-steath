@@ -25,7 +25,7 @@ interface Props {
  * border and label carry the affordance. Hover adds a faint wash, not a fill. */
 const PROVIDER_CLASS = [
     'flex h-10 items-center justify-center gap-2 rounded-lg border border-[#2a2d2a]',
-    'bg-transparent text-[13px] font-medium text-[#e7e9e4]',
+    'bg-transparent text-[13px] font-medium text-white',
     'transition-[background-color,border-color,color,transform] duration-[160ms]',
     'hover:border-[#3e443e] hover:bg-white/5 active:scale-[0.99]',
     'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
