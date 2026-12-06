@@ -1,98 +1,128 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { AuthShell, authInputClass, authLinkClass } from '../../components/auth-layout';
-import { Button, Field } from '../../components/ui';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 
-export default function Register() {
+import {
+    AuthField,
+    AuthFooter,
+    AuthFormBody,
+    AuthNotice,
+    AuthPage,
+    AuthPasswordField,
+    AuthSubmit,
+    FOOTER_LINK_CLASS,
+} from '../../components/auth-page';
+
+interface Props {
+    status?: string | null;
+}
+
+/**
+ * Registration wears the sign-in screen's clothing: same canvas, column, mark,
+ * title treatment and field metrics, so moving from Masuk to Daftar feels like
+ * one form rather than two designs.
+ */
+export default function Register({ status }: Props) {
+    const [showPassword, setShowPassword] = useState(false);
+    const { data, setData, post, processing, errors, reset } = useForm({
+        username: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+    });
+
+    const submit = (event: React.FormEvent) => {
+        event.preventDefault();
+        post('/register', {
+            onFinish: () => reset('password', 'password_confirmation'),
+        });
+    };
+
     return (
         <>
-            <Head title="Daftar · Stealth" />
+            <Head title="Daftar · Stealth Hosting" />
 
-            <AuthShell
-                title="Daftar"
-                description="Kami membuat Organization pribadi untuk Anda secara otomatis."
-                footer={
-                    <>
+            <AuthPage headline="Daftar ke Stealth" contentId="register-content">
+                <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
+                    Kami membuat Organization pribadi untuk Anda secara otomatis.
+                </p>
+
+                {status && <AuthNotice message={status} />}
+
+                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                    <AuthField
+                        id="username"
+                        label="Nama pengguna"
+                        error={errors.username}
+                        input={{
+                            type: 'text',
+                            autoComplete: 'username',
+                            placeholder: 'namakamu',
+                            required: true,
+                            disabled: processing,
+                            value: data.username,
+                            onChange: (event) => setData('username', event.target.value),
+                        }}
+                    />
+
+                    <AuthField
+                        id="email"
+                        label="Email"
+                        error={errors.email}
+                        input={{
+                            type: 'email',
+                            autoComplete: 'email',
+                            placeholder: 'kamu@domain.com',
+                            required: true,
+                            disabled: processing,
+                            value: data.email,
+                            onChange: (event) => setData('email', event.target.value),
+                        }}
+                    />
+
+                    <AuthPasswordField
+                        id="password"
+                        label="Kata sandi"
+                        error={errors.password}
+                        reveal={showPassword}
+                        onToggle={() => setShowPassword((visible) => !visible)}
+                        input={{
+                            autoComplete: 'new-password',
+                            placeholder: '••••••••',
+                            required: true,
+                            disabled: processing,
+                            value: data.password,
+                            onChange: (event) => setData('password', event.target.value),
+                        }}
+                    />
+
+                    <AuthPasswordField
+                        id="password_confirmation"
+                        label="Ulangi kata sandi"
+                        error={errors.password_confirmation}
+                        reveal={showPassword}
+                        onToggle={() => setShowPassword((visible) => !visible)}
+                        input={{
+                            autoComplete: 'new-password',
+                            placeholder: '••••••••',
+                            required: true,
+                            disabled: processing,
+                            value: data.password_confirmation,
+                            onChange: (event) => setData('password_confirmation', event.target.value),
+                        }}
+                    />
+
+                    <AuthSubmit processing={processing} idle="Daftar" busy="Membuat akun…" />
+                </AuthFormBody>
+
+                <AuthFooter>
+                    <p className="mx-0 mb-0">
                         Sudah punya akun?{' '}
-                        <Link href="/login" className={authLinkClass}>
+                        <Link href="/login" className={FOOTER_LINK_CLASS}>
                             Masuk
                         </Link>
-                    </>
-                }
-            >
-                <Form action="/register" method="post" className="space-y-4">
-                    {({ errors, processing }) => (
-                        <>
-                            <Field label="Nama pengguna" error={errors.username}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="text"
-                                        name="username"
-                                        required
-                                        autoComplete="username"
-                                        placeholder="namakamu"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <Field label="Email" error={errors.email}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="email"
-                                        name="email"
-                                        required
-                                        autoComplete="email"
-                                        placeholder="kamu@domain.com"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <Field label="Password" error={errors.password}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="password"
-                                        name="password"
-                                        required
-                                        autoComplete="new-password"
-                                        placeholder="••••••••"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <Field label="Ulangi password" error={errors.password_confirmation}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="password"
-                                        name="password_confirmation"
-                                        required
-                                        autoComplete="new-password"
-                                        placeholder="••••••••"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <Button variant="primary" size="lg" type="submit" className="w-full" disabled={processing}>
-                                {processing ? 'Membuat akun…' : 'Daftar'}
-                            </Button>
-                        </>
-                    )}
-                </Form>
-            </AuthShell>
+                    </p>
+                </AuthFooter>
+            </AuthPage>
         </>
     );
 }

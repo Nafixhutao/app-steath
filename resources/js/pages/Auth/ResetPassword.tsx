@@ -1,85 +1,114 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { AuthShell, authInputClass, authLinkClass } from '../../components/auth-layout';
-import { Button, Field } from '../../components/ui';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+
+import {
+    AuthField,
+    AuthFooter,
+    AuthFormBody,
+    AuthPage,
+    AuthPasswordField,
+    AuthSubmit,
+    FOOTER_LINK_CLASS,
+} from '../../components/auth-page';
 
 interface Props {
     token: string;
     email: string;
 }
 
+interface FormData {
+    token: string;
+    email: string;
+    password: string;
+    password_confirmation: string;
+}
+
+/**
+ * The last step of recovery: same shell as sign-in, with the email shown but
+ * locked, because it is the account the link belongs to.
+ */
 export default function ResetPassword({ token, email }: Props) {
+    const [showPassword, setShowPassword] = useState(false);
+    const { data, setData, post, processing, errors, reset } = useForm<FormData>({
+        token,
+        email,
+        password: '',
+        password_confirmation: '',
+    });
+
+    const submit = (event: React.FormEvent) => {
+        event.preventDefault();
+        post('/reset-password', {
+            onFinish: () => reset('password', 'password_confirmation'),
+        });
+    };
+
     return (
         <>
-            <Head title="Password baru · Stealth" />
+            <Head title="Kata sandi baru · Stealth Hosting" />
 
-            <AuthShell
-                title="Password baru"
-                description="Tautan ini berlaku sekali dan kedaluwarsa dalam 60 menit."
-                footer={
-                    <Link href="/login" className={authLinkClass}>
-                        Kembali ke halaman masuk
-                    </Link>
-                }
-            >
-                <Form action="/reset-password" method="post" className="space-y-4">
-                    {({ errors, processing }) => (
-                        <>
-                            <input type="hidden" name="token" value={token} />
+            <AuthPage headline="Buat kata sandi baru" contentId="reset-content">
+                <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
+                    Tautan ini berlaku sekali dan kedaluwarsa dalam 60 menit.
+                </p>
 
-                            <Field label="Email" error={errors.email}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="email"
-                                        name="email"
-                                        readOnly
-                                        autoComplete="username"
-                                        defaultValue={email}
-                                        className={`${authInputClass} bg-kumo-elevated text-kumo-subtle focus:border-kumo-line focus:ring-0`}
-                                    />
-                                )}
-                            </Field>
+                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                    <input type="hidden" name="token" value={data.token} />
 
-                            <Field label="Password baru" error={errors.password}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="password"
-                                        name="password"
-                                        required
-                                        autoFocus
-                                        autoComplete="new-password"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
+                    <AuthField
+                        id="email"
+                        label="Email"
+                        error={errors.email}
+                        input={{
+                            type: 'email',
+                            autoComplete: 'username',
+                            readOnly: true,
+                            value: data.email,
+                            onChange: (event) => setData('email', event.target.value),
+                        }}
+                    />
 
-                            <Field label="Ulangi password" error={errors.password_confirmation}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="password"
-                                        name="password_confirmation"
-                                        required
-                                        autoComplete="new-password"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
+                    <AuthPasswordField
+                        id="password"
+                        label="Kata sandi baru"
+                        error={errors.password}
+                        reveal={showPassword}
+                        onToggle={() => setShowPassword((visible) => !visible)}
+                        input={{
+                            autoComplete: 'new-password',
+                            required: true,
+                            disabled: processing,
+                            value: data.password,
+                            onChange: (event) => setData('password', event.target.value),
+                        }}
+                    />
 
-                            <Button variant="primary" size="lg" type="submit" className="w-full" disabled={processing}>
-                                {processing ? 'Menyimpan…' : 'Simpan password'}
-                            </Button>
-                        </>
-                    )}
-                </Form>
-            </AuthShell>
+                    <AuthPasswordField
+                        id="password_confirmation"
+                        label="Ulangi kata sandi baru"
+                        error={errors.password_confirmation}
+                        reveal={showPassword}
+                        onToggle={() => setShowPassword((visible) => !visible)}
+                        input={{
+                            autoComplete: 'new-password',
+                            required: true,
+                            disabled: processing,
+                            value: data.password_confirmation,
+                            onChange: (event) => setData('password_confirmation', event.target.value),
+                        }}
+                    />
+
+                    <AuthSubmit processing={processing} idle="Simpan kata sandi" busy="Menyimpan…" />
+                </AuthFormBody>
+
+                <AuthFooter>
+                    <p className="mx-0 mb-0">
+                        <Link href="/login" className={FOOTER_LINK_CLASS}>
+                            Kembali ke halaman masuk
+                        </Link>
+                    </p>
+                </AuthFooter>
+            </AuthPage>
         </>
     );
 }

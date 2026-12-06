@@ -1,56 +1,72 @@
-import { Banner } from '@cloudflare/kumo';
-import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { AuthShell, authInputClass, authLinkClass } from '../../components/auth-layout';
-import { Button, Field } from '../../components/ui';
+import { Head, Link, useForm } from '@inertiajs/react';
 
-export default function ForgotPassword() {
-    const { status } = usePage<{ status?: string | null }>().props;
+import {
+    AuthField,
+    AuthFooter,
+    AuthFormBody,
+    AuthNotice,
+    AuthPage,
+    AuthSubmit,
+    FOOTER_LINK_CLASS,
+} from '../../components/auth-page';
+
+interface Props {
+    status?: string | null;
+}
+
+/**
+ * "Atur ulang" asks for one address, on the sign-in screen's canvas, so the
+ * recovery flow never drops the visitor into a differently styled page.
+ */
+export default function ForgotPassword({ status }: Props) {
+    const { data, setData, post, processing, errors } = useForm({
+        email: '',
+    });
+
+    const submit = (event: React.FormEvent) => {
+        event.preventDefault();
+        post('/forgot-password');
+    };
 
     return (
         <>
-            <Head title="Lupa password · Stealth" />
+            <Head title="Lupa kata sandi · Stealth Hosting" />
 
-            <AuthShell
-                title="Lupa password"
-                description="Masukkan email akun. Kalau terdaftar, kami mengirim tautan untuk membuat password baru."
-                footer={
-                    <>
-                        Ingat password?{' '}
-                        <Link href="/login" className={authLinkClass}>
+            <AuthPage headline="Atur ulang kata sandi" contentId="forgot-content">
+                <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
+                    Masukkan email akun. Kalau terdaftar, kami mengirim tautan untuk membuat kata sandi baru.
+                </p>
+
+                {status && <AuthNotice message={status} />}
+
+                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                    <AuthField
+                        id="email"
+                        label="Email"
+                        error={errors.email}
+                        input={{
+                            type: 'email',
+                            autoComplete: 'email',
+                            placeholder: 'kamu@domain.com',
+                            required: true,
+                            disabled: processing,
+                            value: data.email,
+                            onChange: (event) => setData('email', event.target.value),
+                        }}
+                    />
+
+                    <AuthSubmit processing={processing} idle="Kirim tautan" busy="Mengirim…" />
+                </AuthFormBody>
+
+                <AuthFooter>
+                    <p className="mx-0 mb-0">
+                        Ingat kata sandi?{' '}
+                        <Link href="/login" className={FOOTER_LINK_CLASS}>
                             Masuk
                         </Link>
-                    </>
-                }
-            >
-                {status && <Banner className="mb-4" size="sm" variant="default" description={status} />}
-
-                <Form action="/forgot-password" method="post" className="space-y-4">
-                    {({ errors, processing }) => (
-                        <>
-                            <Field label="Email" error={errors.email}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="email"
-                                        name="email"
-                                        required
-                                        autoFocus
-                                        autoComplete="email"
-                                        placeholder="kamu@domain.com"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <Button variant="primary" size="lg" type="submit" className="w-full" disabled={processing}>
-                                {processing ? 'Mengirim…' : 'Kirim tautan'}
-                            </Button>
-                        </>
-                    )}
-                </Form>
-            </AuthShell>
+                    </p>
+                </AuthFooter>
+            </AuthPage>
         </>
     );
 }
