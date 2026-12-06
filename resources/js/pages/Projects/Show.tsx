@@ -115,6 +115,14 @@ export default function ProjectShow({
     const toast = useToast();
 
     async function revealBucket(bucket: BucketSummary) {
+        if (bucketSecrets[bucket.id]) {
+            setBucketSecrets((current) => {
+                const next = { ...current };
+                delete next[bucket.id];
+                return next;
+            });
+            return;
+        }
         try {
             const response = await fetch(`/dashboard/projects/${project.id}/storage/${bucket.id}/secret`, {
                 headers: { Accept: 'application/json' },

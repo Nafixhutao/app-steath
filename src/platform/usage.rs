@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use serde::Serialize;
 
+use crate::platform::node_agent::{self, Reply};
+use crate::platform::nodes;
 use crate::platform::quota::Quotas;
 
 #[derive(Clone, Debug, Serialize)]
@@ -95,6 +99,127 @@ pub struct Totals {
     pub database_mb: Option<i32>,
 }
 
+#[derive(Debug, laravel::db::FromRow)]
+struct ServiceSnapshotRow {
+    #[db(rename = "serviceId")]
+    service_id: String,
+    #[db(rename = "cpuUsage")]
+    cpu_usage: f64,
+    #[db(rename = "memoryUsageMb")]
+    memory_usage_mb: i32,
+    #[db(rename = "volumeUsageMb")]
+    volume_usage_mb: i32,
+    #[db(rename = "capturedAt")]
+    captured_at: String,
+}
+
+#[derive(Debug, laravel::db::FromRow)]
+struct DatabaseSnapshotRow {
+    #[db(rename = "databaseId")]
+    database_id: String,
+    #[db(rename = "databaseUsageMb")]
+    database_usage_mb: i32,
+    #[db(rename = "capturedAt")]
+    captured_at: String,
+}
+
+/// Samples current Service and Database usage from healthy nodes into `usage_snapshot`.
+pub async fn collect_snapshots() -> laravel::Result<usize> {
+    let Some(node) = nodes::healthy().await? else {
+        return Ok(0);
+    };
+
+    let report = match node_agent::read_usage(&node).await {
+        Reply::Accepted(report) => report,
+        Reply::Refused(_) | Reply::Unreachable => return Ok(0),
+    };
+
+    let captured_at = &report.captured_at;
+    let mut stored = 0;
+
+    #[derive(laravel::db::FromRow)]
+    struct ServiceMeta {
+        #[db(rename = "organizationId")]
+        organization_id: String,
+        #[db(rename = "projectId")]
+        project_id: String,
+    }
+
+    for entry in &report.services {
+        let service_id = &entry.service_id;
+        let Some(meta) = db::query!(
+            r#"SELECT p."organizationId", s."projectId"
+               FROM "service" s
+               JOIN "project" p ON p."id" = s."projectId"
+               WHERE s."id" = {service_id}"#
+        )
+        .select_one_as::<ServiceMeta>()
+        .await?
+        else {
+            continue;
+        };
+
+        let organization_id = &meta.organization_id;
+        let project_id = &meta.project_id;
+        let cpu = entry.cpu_usage;
+        let memory_mb = entry.memory_usage_mb.max(0) as i32;
+        let volume_mb = entry.volume_usage_mb.max(0) as i32;
+
+        db::query!(
+            r#"INSERT INTO "usage_snapshot"
+                 ("organizationId", "projectId", "serviceId", "cpuUsage",
+                  "memoryUsageMb", "volumeUsageMb", "capturedAt")
+               VALUES ({organization_id}, {project_id}, {service_id},
+                       ({cpu}::float8)::numeric(8,4), {memory_mb}, {volume_mb},
+                       {captured_at}::timestamptz)"#
+        )
+        .insert()
+        .await?;
+        stored += 1;
+    }
+
+    #[derive(laravel::db::FromRow)]
+    struct DatabaseMeta {
+        id: String,
+        #[db(rename = "organizationId")]
+        organization_id: String,
+        #[db(rename = "projectId")]
+        project_id: String,
+    }
+
+    for entry in &report.databases {
+        let database_name = &entry.database_name;
+        let Some(meta) = db::query!(
+            r#"SELECT d."id", p."organizationId", d."projectId"
+               FROM "database" d
+               JOIN "project" p ON p."id" = d."projectId"
+               WHERE d."databaseName" = {database_name}"#
+        )
+        .select_one_as::<DatabaseMeta>()
+        .await?
+        else {
+            continue;
+        };
+
+        let database_id = &meta.id;
+        let organization_id = &meta.organization_id;
+        let project_id = &meta.project_id;
+        let usage_mb = entry.usage_mb.max(0) as i32;
+
+        db::query!(
+            r#"INSERT INTO "usage_snapshot"
+                 ("organizationId", "projectId", "databaseId", "databaseUsageMb", "capturedAt")
+               VALUES ({organization_id}, {project_id}, {database_id}, {usage_mb},
+                       {captured_at}::timestamptz)"#
+        )
+        .insert()
+        .await?;
+        stored += 1;
+    }
+
+    Ok(stored)
+}
+
 pub async fn organization_usage(organization_id: &str) -> laravel::Result<OrganizationUsage> {
     let projects = db::query!(
         r#"SELECT p."id", p."name",
@@ -127,11 +252,100 @@ pub async fn organization_usage(organization_id: &str) -> laravel::Result<Organi
     .select_as::<DatabaseUsageIndex>()
     .await?;
 
+    let service_snapshots = db::query!(
+        r#"SELECT DISTINCT ON ("serviceId")
+             "serviceId", ("cpuUsage"::float8) AS "cpuUsage",
+             "memoryUsageMb", "volumeUsageMb",
+             to_char("capturedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "capturedAt"
+           FROM "usage_snapshot"
+           WHERE "organizationId" = {organization_id} AND "serviceId" IS NOT NULL
+           ORDER BY "serviceId", "capturedAt" DESC"#
+    )
+    .select_as::<ServiceSnapshotRow>()
+    .await?;
+
+    let database_snapshots = db::query!(
+        r#"SELECT DISTINCT ON ("databaseId")
+             "databaseId", "databaseUsageMb",
+             to_char("capturedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "capturedAt"
+           FROM "usage_snapshot"
+           WHERE "organizationId" = {organization_id} AND "databaseId" IS NOT NULL
+           ORDER BY "databaseId", "capturedAt" DESC"#
+    )
+    .select_as::<DatabaseSnapshotRow>()
+    .await?;
+
+    let mut latest_captured_at: Option<String> = None;
+    for row in &service_snapshots {
+        if latest_captured_at
+            .as_ref()
+            .is_none_or(|current| row.captured_at > *current)
+        {
+            latest_captured_at = Some(row.captured_at.clone());
+        }
+    }
+    for row in &database_snapshots {
+        if latest_captured_at
+            .as_ref()
+            .is_none_or(|current| row.captured_at > *current)
+        {
+            latest_captured_at = Some(row.captured_at.clone());
+        }
+    }
+
+    let service_map: HashMap<String, ServiceSnapshotRow> = service_snapshots
+        .into_iter()
+        .map(|row| (row.service_id.clone(), row))
+        .collect();
+    let database_map: HashMap<String, DatabaseSnapshotRow> = database_snapshots
+        .into_iter()
+        .map(|row| (row.database_id.clone(), row))
+        .collect();
+
     let service_count = services.len() as i64;
     let database_count = databases.len() as i64;
 
+    let mut total_cpu = 0.0_f64;
+    let mut total_memory_mb = 0_i32;
+    let mut total_volume_mb = 0_i32;
+    let mut saw_service_usage = false;
+
+    let service_items: Vec<ServiceUsage> = services
+        .into_iter()
+        .map(|row| {
+            let mut item = ServiceUsage::from(row);
+            if let Some(snap) = service_map.get(&item.id) {
+                saw_service_usage = true;
+                total_cpu += snap.cpu_usage;
+                total_memory_mb = total_memory_mb.saturating_add(snap.memory_usage_mb);
+                total_volume_mb = total_volume_mb.saturating_add(snap.volume_usage_mb);
+                item.cpu_usage = Some(snap.cpu_usage);
+                item.memory_usage_mb = Some(snap.memory_usage_mb);
+                item.volume_usage_mb = Some(snap.volume_usage_mb);
+            }
+            item
+        })
+        .collect();
+
+    let mut total_database_mb = 0_i32;
+    let mut saw_database_usage = false;
+
+    let database_items: Vec<DatabaseUsage> = databases
+        .into_iter()
+        .map(|row| {
+            let mut item = DatabaseUsage::from(row);
+            if let Some(snap) = database_map.get(&item.id) {
+                saw_database_usage = true;
+                total_database_mb = total_database_mb.saturating_add(snap.database_usage_mb);
+                item.usage_mb = Some(snap.database_usage_mb);
+                item.over_quota = snap.database_usage_mb > item.storage_limit_mb;
+            }
+            item
+        })
+        .collect();
+
     Ok(OrganizationUsage {
-        captured_at: None,
+        captured_at: latest_captured_at,
         limits: Limits {
             projects_per_organization: Quotas::PROJECTS_PER_ORGANIZATION,
             services_per_project: Quotas::SERVICES_PER_PROJECT,
@@ -156,14 +370,14 @@ pub async fn organization_usage(organization_id: &str) -> laravel::Result<Organi
             databases: database_count,
         },
         totals: Totals {
-            cpu: None,
-            memory_mb: None,
-            volume_mb: None,
-            database_mb: None,
+            cpu: saw_service_usage.then_some(total_cpu),
+            memory_mb: saw_service_usage.then_some(total_memory_mb),
+            volume_mb: saw_service_usage.then_some(total_volume_mb),
+            database_mb: saw_database_usage.then_some(total_database_mb),
         },
         projects: projects.into_iter().map(Into::into).collect(),
-        services: services.into_iter().map(Into::into).collect(),
-        databases: databases.into_iter().map(Into::into).collect(),
+        services: service_items,
+        databases: database_items,
     })
 }
 

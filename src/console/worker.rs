@@ -4,13 +4,22 @@ use laravel::task;
 
 use crate::platform::{backups, deployments, jobs, restores};
 
+async fn fail_domain_row(job: &jobs::Job, message: &str) -> laravel::Result<()> {
+    match job.kind.as_str() {
+        "deployment.build" | "deployment.rollback" => deployments::fail_stale(job).await,
+        "backup" => backups::fail_stale(job, message).await,
+        "restore" => restores::fail_stale(job, message).await,
+        _ => Ok(()),
+    }
+}
+
 /// Claim and run deploy Jobs until stopped. This is the separate worker
 /// process: the Control Plane only enqueues, and only this loop touches the
 /// Node Agent for builds.
 #[command("worker", long_running)]
 pub async fn worker(console: &mut Console) -> laravel::Result<()> {
     for job in jobs::requeue_stale().await? {
-        deployments::fail_stale(&job).await?;
+        fail_domain_row(&job, "Worker berhenti sebelum percobaan terakhir selesai.").await?;
         console.warn(format!("Job {} habis percobaannya.", job.id));
     }
 
@@ -59,7 +68,7 @@ pub async fn worker(console: &mut Console) -> laravel::Result<()> {
                 if let Some(failed) = jobs::fail(&job.id, &message).await?
                     && failed.status == "failed"
                 {
-                    deployments::fail_stale(&failed).await?;
+                    fail_domain_row(&failed, &message).await?;
                 }
                 console.error(format!("{} gagal: {message}", job.kind));
             }

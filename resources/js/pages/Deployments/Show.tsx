@@ -59,7 +59,7 @@ export default function DeploymentShow({
     service,
     project,
     deployment,
-    can_deploy,
+    can_manage,
 }: {
     user: ConsoleUser;
     organization: ConsoleOrganization;
@@ -67,7 +67,7 @@ export default function DeploymentShow({
     service: ServiceSummary;
     project: ProjectSummary;
     deployment: DeploymentSummary;
-    can_deploy: boolean;
+    can_manage: boolean;
 }) {
     const isActive =
         deployment.status === 'queued' || deployment.status === 'building' || deployment.status === 'deploying';
@@ -89,7 +89,7 @@ export default function DeploymentShow({
                             <Dot status={deployment.status} />
                             {statusLabel(deployment.status)}
                         </span>
-                        {can_deploy && (deployment.status === 'queued' || deployment.status === 'building') && (
+                        {can_manage && (deployment.status === 'queued' || deployment.status === 'building') && (
                             <Form
                                 action={`/dashboard/services/${service.id}/deployments/${deployment.id}/cancel`}
                                 method="post"
@@ -106,7 +106,7 @@ export default function DeploymentShow({
                                 )}
                             </Form>
                         )}
-                        {can_deploy && !isActive && (
+                        {can_manage && !isActive && (
                             <Form
                                 action={`/dashboard/services/${service.id}/deployments/${deployment.id}/redeploy`}
                                 method="post"
@@ -118,7 +118,7 @@ export default function DeploymentShow({
                                 )}
                             </Form>
                         )}
-                        {can_deploy && !isActive && deployment.imageRef && (
+                        {can_manage && !isActive && deployment.imageRef && (
                             <Button variant="secondary" type="button" onClick={() => setRollbackOpen(true)}>
                                 Rollback
                             </Button>

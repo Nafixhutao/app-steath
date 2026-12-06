@@ -33,6 +33,8 @@ export default function LogStream({
         let stopped = false;
         let source: EventSource | null = null;
         let retry: ReturnType<typeof setTimeout> | null = null;
+        let sawSequence = false;
+        let replaceOnNext = false;
 
         const connect = () => {
             if (stopped) return;
@@ -48,10 +50,19 @@ export default function LogStream({
 
                 try {
                     const payload = JSON.parse(message.data) as { message?: string; sequence?: number };
-                    if (typeof payload.sequence === 'number') cursor.current = payload.sequence;
+                    if (typeof payload.sequence === 'number') {
+                        sawSequence = true;
+                        cursor.current = payload.sequence;
+                    }
                     line = payload.message ?? message.data;
                 } catch {
                     // A plain-text relay is still a valid line.
+                }
+
+                if (replaceOnNext) {
+                    replaceOnNext = false;
+                    setLines([line]);
+                    return;
                 }
 
                 setLines((current) => [...current.slice(-1999), line]);
@@ -62,6 +73,9 @@ export default function LogStream({
                 setState(live ? 'error' : 'closed');
 
                 if (live && !stopped) {
+                    // Without a sequence cursor, the server replays `tail` lines on
+                    // reconnect, so replace the buffer once the fresh snapshot arrives.
+                    if (!sawSequence) replaceOnNext = true;
                     retry = setTimeout(connect, 1500);
                 }
             });

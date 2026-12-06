@@ -425,6 +425,15 @@ async fn mark_failed(backup_id: &str, message: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Closes out a Backup whose worker Job failed or was orphaned mid-run.
+pub async fn fail_stale(job: &crate::platform::jobs::Job, message: &str) -> laravel::Result<()> {
+    if let Some(backup_id) = job.payload["backupId"].as_str() {
+        mark_failed(backup_id, message).await?;
+    }
+
+    Ok(())
+}
+
 /// Runs one queued Backup Job end to end and records the outcome on the Backup
 /// row. A failed Backup is visible in the dashboard and audited, because losing
 /// the recovery window silently is the dangerous case.
@@ -497,28 +506,36 @@ pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result
 
     // Always remove the staged artifact, even when storing the durable copy
     // fails; otherwise failed runs leak dump files on the node forever.
+    let staging = crate::platform::backup_storage::staging_path("backup", &backup_id);
     let result = async {
-        let bytes = match crate::platform::node_agent::download_backup(&node, &backup_id).await {
-            crate::platform::node_agent::ByteReply::Accepted(bytes) => bytes,
-            crate::platform::node_agent::ByteReply::Refused(status) => {
-                return Err(laravel::Error::msg(format!(
-                    "Node Agent tidak menyerahkan Backup ({status})."
-                )));
-            }
-            crate::platform::node_agent::ByteReply::Unreachable => {
-                return Err(laravel::Error::msg(
-                    "Node Agent tidak bisa dihubungi saat mengunduh Backup.",
-                ));
-            }
-        };
+        let (size, sha256_hex) =
+            match crate::platform::node_agent::download_backup_to_file(&node, &backup_id, &staging).await {
+                crate::platform::node_agent::DownloadFileOutcome::Saved { size_bytes, sha256_hex } => {
+                    (size_bytes, sha256_hex)
+                }
+                crate::platform::node_agent::DownloadFileOutcome::Refused(status) => {
+                    return Err(laravel::Error::msg(format!(
+                        "Node Agent tidak menyerahkan Backup ({status})."
+                    )));
+                }
+                crate::platform::node_agent::DownloadFileOutcome::Unreachable => {
+                    return Err(laravel::Error::msg(
+                        "Node Agent tidak bisa dihubungi saat mengunduh Backup.",
+                    ));
+                }
+                crate::platform::node_agent::DownloadFileOutcome::Io(message) => {
+                    return Err(laravel::Error::msg(format!(
+                        "Gagal menulis file sementara Backup: {message}"
+                    )));
+                }
+            };
 
         let storage_key = backup_storage_key(&backup);
-        crate::platform::backup_storage::put(&storage_key, &bytes).await?;
+        crate::platform::backup_storage::put_file(&storage_key, &staging, &sha256_hex).await?;
         let provider = crate::platform::backup_storage::Config::from_env()
             .provider()
             .as_str()
             .to_owned();
-        let size = bytes.len() as i64;
 
         db::query!(
             r#"UPDATE "backup"
@@ -534,6 +551,7 @@ pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result
     }
     .await;
 
+    let _ = tokio::fs::remove_file(&staging).await;
     let _ = crate::platform::node_agent::discard_backup(&node, &backup_id).await;
 
     match result {
@@ -568,6 +586,64 @@ async fn record_failure(backup: &StoredBackup, message: &str) {
         )
         .await;
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct BackupDownloadMeta {
+    pub id: String,
+    pub target_type: String,
+    pub storage_key: String,
+    pub provider: crate::platform::backup_storage::Provider,
+}
+
+/// Returns download metadata for one completed, tenant-owned Backup in `organization_id`.
+pub async fn get_download_meta(organization_id: &str, backup_id: &str) -> laravel::Result<BackupDownloadMeta> {
+    #[derive(laravel::db::FromRow)]
+    struct Row {
+        id: String,
+        #[db(rename = "targetType")]
+        target_type: String,
+        status: String,
+        #[db(rename = "storageKey")]
+        storage_key: Option<String>,
+        #[db(rename = "storageProvider")]
+        storage_provider: Option<String>,
+    }
+
+    let row = db::query!(
+        r#"SELECT "id", "targetType", "status", "storageKey", "storageProvider"
+           FROM "backup"
+           WHERE "id" = {backup_id} AND "organizationId" = {organization_id}"#
+    )
+    .select_one_as::<Row>()
+    .await?
+    .ok_or_else(|| laravel::abort_with(laravel::http::StatusCode::NOT_FOUND, "Backup tidak ditemukan."))?;
+
+    if row.status != "completed" {
+        return Err(laravel::abort_with(
+            laravel::http::StatusCode::CONFLICT,
+            "Backup belum selesai sehingga belum bisa diunduh.",
+        ));
+    }
+
+    let Some(storage_key) = row.storage_key else {
+        return Err(laravel::abort_with(
+            laravel::http::StatusCode::NOT_FOUND,
+            "Artefak Backup tidak tersedia.",
+        ));
+    };
+
+    let provider = match row.storage_provider.as_deref() {
+        Some("s3") => crate::platform::backup_storage::Provider::S3,
+        _ => crate::platform::backup_storage::Provider::Local,
+    };
+
+    Ok(BackupDownloadMeta {
+        id: row.id,
+        target_type: row.target_type,
+        storage_key,
+        provider,
+    })
 }
 
 /// Deletes Backups whose seven days are up, object first so a failed removal can

@@ -41,6 +41,17 @@ pub struct AutoDeployForm {
     pub auto_deploy: Option<String>,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct ServiceConfigForm {
+    #[validate(required)]
+    pub repo_url: String,
+    pub branch: Option<String>,
+    pub dockerfile_path: Option<String>,
+    pub container_port: Option<i32>,
+    pub health_path: Option<String>,
+}
+
 pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
@@ -125,6 +136,31 @@ pub async fn update_auto_deploy(
     let enabled = matches!(input.auto_deploy.as_deref(), Some("on" | "1" | "true" | "yes"));
 
     services::set_auto_deploy(&context.organization.id, &service_id, &user.id, enabled).await?;
+
+    Ok(Redirect::to(format!("/dashboard/services/{service_id}")))
+}
+
+pub async fn update_config(
+    user: Authenticated<User>,
+    session: Session,
+    Params(service_id): Params<String>,
+    input: ValidRequest<ServiceConfigForm>,
+) -> laravel::Result<Redirect> {
+    let user = &*user;
+    let context = organization_context::require(user, &session).await?;
+    require_manage(&context.member)?;
+
+    services::update_config(
+        &context.organization.id,
+        &service_id,
+        &user.id,
+        &input.repo_url,
+        input.branch.as_deref(),
+        input.dockerfile_path.as_deref(),
+        input.container_port,
+        input.health_path.as_deref(),
+    )
+    .await?;
 
     Ok(Redirect::to(format!("/dashboard/services/{service_id}")))
 }

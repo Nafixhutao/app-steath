@@ -332,9 +332,27 @@ pub async fn run_restore_job(job: &jobs::Job) -> laravel::Result<(String, String
             stop_for_restore(&node, &row.organization_id, &service.id).await?;
         }
 
-        let bytes = backup_storage::get(&key, provider).await?;
+        let staging = match provider {
+            backup_storage::Provider::Local => None,
+            backup_storage::Provider::S3 => {
+                let path = backup_storage::staging_path("restore", &restore_id);
+                backup_storage::download_to_file(&key, provider, &path).await?;
+                Some(path)
+            }
+        };
 
-        match node_agent::send_restore(&node, &restore_id, &row.target_type, &row.target_id, bytes).await {
+        let source_path = match &staging {
+            Some(path) => path.clone(),
+            None => backup_storage::local_file_path(&key)?,
+        };
+
+        let reply =
+            node_agent::send_restore_file(&node, &restore_id, &row.target_type, &row.target_id, &source_path).await;
+        if let Some(path) = staging {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+
+        match reply {
             node_agent::Reply::Accepted(_) => Ok(()),
             node_agent::Reply::Refused(status) => Err(laravel::Error::msg(format!(
                 "Node Agent tidak bisa memulihkan Backup ({status})."
@@ -446,4 +464,13 @@ pub async fn recover_stale_restores() -> laravel::Result<usize> {
     .await?;
 
     Ok(pending)
+}
+
+/// Closes out a Restore whose worker Job failed or exhausted retries.
+pub async fn fail_stale(job: &jobs::Job, message: &str) -> laravel::Result<()> {
+    if let Some(restore_id) = job.payload["restoreId"].as_str() {
+        mark_failed(restore_id, message).await?;
+    }
+
+    Ok(())
 }

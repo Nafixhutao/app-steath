@@ -1,4 +1,6 @@
+use laravel::auth::social;
 use laravel::auth::{Auth, Authenticated};
+use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
@@ -47,7 +49,147 @@ pub struct RegisterInput {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
-    inertia::render("Auth/Login", props! {})
+    let social = &laravel::config().social;
+    let mut oauth_providers = Vec::new();
+    if social.client("google").is_some() {
+        oauth_providers.push("google");
+    }
+    if social.client("github").is_some() {
+        oauth_providers.push("github");
+    }
+
+    inertia::render("Auth/Login", props! { oauth_providers })
+}
+
+pub async fn social_redirect(Params(provider): Params<social::Provider>) -> laravel::Result<Redirect> {
+    if !matches!(provider.as_str(), "google" | "github") {
+        laravel::abort!(404);
+    }
+
+    social::redirect(provider)
+}
+
+pub async fn social_callback(
+    auth: Auth<User>,
+    Params(provider): Params<social::Provider>,
+) -> laravel::Result<Redirect> {
+    let provider_name = provider.as_str().to_owned();
+    if !matches!(provider_name.as_str(), "google" | "github") {
+        laravel::abort!(404);
+    }
+
+    let profile = match social::user(provider).await {
+        Ok(profile) => profile,
+        Err(social::Error::Denied | social::Error::InvalidState) => {
+            return Ok(Redirect::to("/login").with("status", "Login OAuth dibatalkan atau sesi login kedaluwarsa."));
+        }
+        Err(error) => return Err(error.into()),
+    };
+
+    let account_id = profile.id.clone();
+    let existing_user_id = db::query!(
+        r#"SELECT "userId" FROM "account"
+           WHERE "providerId" = {provider_name} AND "accountId" = {account_id}
+           LIMIT 1"#
+    )
+    .scalar::<String>()
+    .await?;
+
+    let user = if let Some(user_id) = existing_user_id {
+        User::find(user_id).await?.or_abort(404)?
+    } else {
+        let Some(verified_email) = profile
+            .verified_email()
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(str::to_lowercase)
+        else {
+            return Ok(
+                Redirect::to("/login").with("status", "Akun OAuth ini tidak memiliki alamat email terverifikasi.")
+            );
+        };
+
+        let existing_by_email = User::first_where(User::email.eq(&verified_email)).await?;
+        let user = if let Some(mut existing) = existing_by_email {
+            if !existing.email_verified {
+                laravel::model::update!(existing { email_verified: true }).await?;
+            }
+            existing
+        } else {
+            let username =
+                unique_oauth_username(profile.nickname.as_deref(), profile.name.as_deref(), &verified_email).await?;
+            let display_name = profile
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(&username)
+                .to_owned();
+            let admin = platform_admin::is_platform_admin(&verified_email);
+            let avatar = profile.avatar.clone();
+            let created_id = str::uuid().to_string();
+
+            db::query!(
+                r#"INSERT INTO "user"
+                     ("id", "name", "email", "emailVerified", "image", "createdAt", "updatedAt",
+                      "username", "displayUsername", "platformAdmin")
+                   VALUES ({created_id}, {display_name}, {verified_email}, true, {avatar}, now(), now(),
+                           {username}, {username}, {admin})"#
+            )
+            .statement()
+            .await?;
+
+            User::find(created_id).await?.or_abort(500)?
+        };
+
+        let user_id = user.id.clone();
+        let row_id = str::uuid().to_string();
+        db::query!(
+            r#"INSERT INTO "account"
+                 ("id", "accountId", "providerId", "userId", "createdAt", "updatedAt")
+               VALUES ({row_id}, {account_id}, {provider_name}, {user_id}, now(), now())"#
+        )
+        .statement()
+        .await?;
+
+        user
+    };
+
+    auth.login(&user).await?;
+
+    Ok(Redirect::to(landing_path(&user)))
+}
+
+async fn unique_oauth_username(nickname: Option<&str>, name: Option<&str>, email: &str) -> laravel::Result<String> {
+    let raw = nickname
+        .or(name)
+        .unwrap_or_else(|| email.split('@').next().unwrap_or("user"));
+    let base: String = raw
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(22)
+        .collect();
+    let base = if base.len() < 3 { "user".to_owned() } else { base };
+
+    let mut candidate = base.clone();
+    for attempt in 0..8 {
+        let taken = db::query!(r#"SELECT 1 FROM "user" WHERE "username" = {candidate} LIMIT 1"#)
+            .scalar::<i32>()
+            .await?
+            .is_some();
+        if !taken {
+            return Ok(candidate);
+        }
+        let suffix = str::random(4).to_ascii_lowercase();
+        candidate = format!("{base}-{suffix}");
+        let _ = attempt;
+    }
+
+    Ok(format!("user-{}", str::random(8).to_ascii_lowercase()))
 }
 
 pub async fn show_register() -> Page {

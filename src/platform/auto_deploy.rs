@@ -91,7 +91,10 @@ async fn check_one(candidate: Candidate) -> laravel::Result<Counts> {
         ..Counts::default()
     };
 
-    let sha = match head_sha(&candidate.repo_url, &candidate.branch).await {
+    let (repo_url, branches) = resolve_repo_candidates(&candidate.repo_url, &candidate.branch);
+    let display_branch = branches.first().map(String::as_str).unwrap_or(&candidate.branch);
+
+    let sha = match head_sha(&repo_url, &branches).await {
         Ok(Some(sha)) => sha,
         // A branch that does not exist is a configuration the user can still
         // fix; logging it every minute would flood the scheduler output.
@@ -103,7 +106,7 @@ async fn check_one(candidate: Candidate) -> laravel::Result<Counts> {
             counts.failed += 1;
             tracing::warn!(
                 service = %candidate.service_id,
-                branch = %candidate.branch,
+                branch = %display_branch,
                 %error,
                 "auto deploy: could not read the branch head"
             );
@@ -141,12 +144,34 @@ async fn check_one(candidate: Candidate) -> laravel::Result<Counts> {
     Ok(counts)
 }
 
-/// Reads the head SHA of one branch. `Ok(None)` means the branch is missing.
-async fn head_sha(repo_url: &str, branch: &str) -> laravel::Result<Option<String>> {
-    let reference = format!("refs/heads/{branch}");
+/// Reads the head SHA of the matching branch. When a GitHub browser URL embeds
+/// a slash-containing ref alongside a subpath, checks candidate refs from
+/// longest to shortest and picks the longest matching head ref.
+async fn head_sha(repo_url: &str, candidate_branches: &[String]) -> laravel::Result<Option<String>> {
+    crate::platform::services::ensure_public_repo_url(repo_url).await?;
+    let mut references = Vec::with_capacity(candidate_branches.len());
+    for candidate in candidate_branches {
+        let valid = crate::platform::services::validate_branch(Some(candidate))?;
+        references.push(format!("refs/heads/{valid}"));
+    }
+
     let mut command = tokio::process::Command::new("git");
     command
-        .args(["-c", "credential.helper=", "ls-remote", "--heads", repo_url, &reference])
+        .args([
+            "-c",
+            "credential.helper=",
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
+            "ls-remote",
+            "--heads",
+            "--",
+            repo_url,
+        ])
+        .args(&references)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ASKPASS", "/bin/false")
         .stdin(Stdio::null())
@@ -165,7 +190,32 @@ async fn head_sha(repo_url: &str, branch: &str) -> laravel::Result<Option<String
         return Err(laravel::Error::msg(format!("git ls-remote gagal: {}", message.trim())));
     }
 
-    Ok(parse_head(&String::from_utf8_lossy(&output.stdout)))
+    Ok(pick_longest_head(&String::from_utf8_lossy(&output.stdout), &references))
+}
+
+fn pick_longest_head(stdout: &str, preferred_refs: &[String]) -> Option<String> {
+    if preferred_refs.len() <= 1 {
+        return parse_head(stdout);
+    }
+
+    let parsed: Vec<(String, String)> = stdout
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let sha = parts.next()?;
+            let ref_name = parts.next()?;
+            (sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .then(|| (sha.to_ascii_lowercase(), ref_name.to_owned()))
+        })
+        .collect();
+
+    for preferred in preferred_refs {
+        if let Some((sha, _)) = parsed.iter().find(|(_, ref_name)| ref_name == preferred) {
+            return Some(sha.clone());
+        }
+    }
+
+    parse_head(stdout)
 }
 
 /// `git ls-remote --heads` prints `<sha>\t<ref>` per matching ref. Anything that
@@ -190,6 +240,73 @@ async fn claim(service_id: &str, sha: &str) -> laravel::Result<bool> {
     Ok(updated == 1)
 }
 
+/// Normalizes a GitHub `/tree/<branch>/<subdir>` or `/blob/...` browser URL into
+/// the bare HTTPS clone URL and candidate branches (preserving configured
+/// slash-containing branches and ranking longest URL prefixes first).
+fn resolve_repo_candidates(raw_url: &str, branch: &str) -> (String, Vec<String>) {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+
+    let Ok(parsed) = url::Url::parse(trimmed) else {
+        return (raw_url.to_owned(), vec![branch.to_owned()]);
+    };
+    let Some(host) = parsed.host_str() else {
+        return (raw_url.to_owned(), vec![branch.to_owned()]);
+    };
+
+    let segments: Vec<&str> = parsed
+        .path()
+        .trim_matches('/')
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+
+    let host = host.to_ascii_lowercase();
+    if !matches!(host.as_str(), "github.com" | "www.github.com")
+        || segments.len() < 4
+        || !matches!(segments[2], "blob" | "tree")
+    {
+        return (raw_url.to_owned(), vec![branch.to_owned()]);
+    }
+
+    let mut clone = parsed.clone();
+    clone.set_path(&format!("/{}/{}.git", segments[0], segments[1]));
+    clone.set_query(None);
+    clone.set_fragment(None);
+    if !matches!(clone.scheme(), "https" | "http") {
+        let _ = clone.set_scheme("https");
+    }
+
+    let tail = &segments[3..];
+    let branch_segs: Vec<&str> = branch.split('/').filter(|segment| !segment.is_empty()).collect();
+    if !branch_segs.is_empty() && tail.len() >= branch_segs.len() && tail[..branch_segs.len()] == branch_segs[..] {
+        return (
+            clone.to_string().trim_end_matches('/').to_owned(),
+            vec![branch.to_owned()],
+        );
+    }
+
+    let max_end = if segments[2] == "blob" && tail.len() > 1 {
+        tail.len() - 1
+    } else {
+        tail.len()
+    };
+
+    let mut candidates = Vec::with_capacity(max_end);
+    for end in (1..=max_end).rev() {
+        candidates.push(tail[..end].join("/"));
+    }
+
+    (clone.to_string().trim_end_matches('/').to_owned(), candidates)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn normalize_repo_request(raw_url: &str, branch: &str) -> (String, String) {
+    let (repo, candidates) = resolve_repo_candidates(raw_url, branch);
+    let chosen = candidates.into_iter().next().unwrap_or_else(|| branch.to_owned());
+    (repo, chosen)
+}
+
 /// Forgets a claim when the Deployment never started, so the next pass retries.
 async fn release(service_id: &str, sha: &str) -> laravel::Result<()> {
     db::query!(
@@ -204,7 +321,37 @@ async fn release(service_id: &str, sha: &str) -> laravel::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_head;
+    use super::{normalize_repo_request, parse_head, pick_longest_head, resolve_repo_candidates};
+
+    #[test]
+    fn normalizes_github_subfolder_urls_for_ls_remote() {
+        let (repo, candidates) = resolve_repo_candidates("https://github.com/example/app/tree/main/apps/web", "old");
+        assert_eq!(repo, "https://github.com/example/app.git");
+        assert!(candidates.contains(&"main".to_owned()));
+
+        let (plain_repo, plain_branch) = normalize_repo_request("https://github.com/example/app.git", "release");
+        assert_eq!(plain_repo, "https://github.com/example/app.git");
+        assert_eq!(plain_branch, "release");
+    }
+
+    #[test]
+    fn preserves_slash_containing_branch_names() {
+        let (repo, branch) =
+            normalize_repo_request("https://github.com/example/app/tree/feature/fix/src", "feature/fix");
+        assert_eq!(repo, "https://github.com/example/app.git");
+        assert_eq!(branch, "feature/fix");
+
+        let (_, candidates) = resolve_repo_candidates("https://github.com/example/app/tree/feature/fix/src", "main");
+        assert_eq!(candidates, vec!["feature/fix/src", "feature/fix", "feature"]);
+
+        let stdout = "1111111111111111111111111111111111111111\trefs/heads/feature\n\
+                      2222222222222222222222222222222222222222\trefs/heads/feature/fix\n";
+        let preferred: Vec<String> = candidates.into_iter().map(|c| format!("refs/heads/{c}")).collect();
+        assert_eq!(
+            pick_longest_head(stdout, &preferred).as_deref(),
+            Some("2222222222222222222222222222222222222222")
+        );
+    }
 
     #[test]
     fn reads_the_first_full_sha() {

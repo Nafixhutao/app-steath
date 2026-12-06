@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Dot, Modal, inputClass, statusLabel } from '../../components/ui';
+import { ConfirmModal, Dot, Field, Modal, inputClass, statusLabel } from '../../components/ui';
 import LogStream from '../../components/log-stream';
 
 interface ProjectSummary {
@@ -99,6 +99,7 @@ export default function ServiceShow({
     can_deploy: boolean;
 }) {
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const [editOpen, setEditOpen] = useState(false);
     const [volumeDeleteOpen, setVolumeDeleteOpen] = useState(false);
 
     usePoll(10000, { only: ['service', 'deployments', 'volume'] });
@@ -145,9 +146,16 @@ export default function ServiceShow({
 
                 <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
                     <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Konfigurasi
-                        </h2>
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
+                                Konfigurasi
+                            </h2>
+                            {can_manage && (
+                                <Button variant="secondary" size="sm" type="button" onClick={() => setEditOpen(true)}>
+                                    Edit
+                                </Button>
+                            )}
+                        </div>
                         <dl className="mt-4 grid grid-cols-[140px_1fr] gap-x-4 gap-y-2.5 text-[12.5px]">
                             <Row label="Repository">
                                 <span className="font-mono break-all">
@@ -268,7 +276,7 @@ export default function ServiceShow({
                                             {formatTime(deployment.createdAt)}
                                         </span>
                                     </Link>
-                                    {can_deploy &&
+                                    {can_manage &&
                                         (deployment.status === 'queued' || deployment.status === 'building') && (
                                             <Form
                                                 action={`/dashboard/services/${service.id}/deployments/${deployment.id}/cancel`}
@@ -448,6 +456,110 @@ export default function ServiceShow({
                     </section>
                 )}
             </ConsoleShell>
+
+            {can_manage && editOpen && (
+                <Form
+                    action={`/dashboard/services/${service.id}/config`}
+                    method="patch"
+                    onSuccess={() => setEditOpen(false)}
+                >
+                    {({ errors, processing }) => (
+                        <Modal
+                            open
+                            onClose={() => setEditOpen(false)}
+                            title="Edit Konfigurasi Service"
+                            footer={
+                                <>
+                                    <Button
+                                        variant="secondary"
+                                        type="button"
+                                        onClick={() => setEditOpen(false)}
+                                        disabled={processing}
+                                    >
+                                        Batal
+                                    </Button>
+                                    <Button variant="primary" type="submit" disabled={processing}>
+                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            }
+                        >
+                            <div className="grid gap-3.5">
+                                <Field label="Repository HTTPS" error={errors.repo_url}>
+                                    {({ id, describedBy, invalid }) => (
+                                        <input
+                                            id={id}
+                                            aria-describedby={describedBy}
+                                            aria-invalid={invalid}
+                                            name="repo_url"
+                                            type="url"
+                                            required
+                                            defaultValue={service.repoUrl}
+                                            className={`${inputClass} w-full font-mono`}
+                                        />
+                                    )}
+                                </Field>
+                                <div className="grid gap-3.5 sm:grid-cols-2">
+                                    <Field label="Branch" error={errors.branch}>
+                                        {({ id, describedBy, invalid }) => (
+                                            <input
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                aria-invalid={invalid}
+                                                name="branch"
+                                                defaultValue={service.branch}
+                                                className={`${inputClass} w-full font-mono`}
+                                            />
+                                        )}
+                                    </Field>
+                                    <Field label="Port container" error={errors.container_port}>
+                                        {({ id, describedBy, invalid }) => (
+                                            <input
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                aria-invalid={invalid}
+                                                name="container_port"
+                                                type="number"
+                                                min={1}
+                                                max={65535}
+                                                defaultValue={service.containerPort}
+                                                className={`${inputClass} w-full tabular-nums`}
+                                            />
+                                        )}
+                                    </Field>
+                                </div>
+                                <div className="grid gap-3.5 sm:grid-cols-2">
+                                    <Field label="Dockerfile path" error={errors.dockerfile_path}>
+                                        {({ id, describedBy, invalid }) => (
+                                            <input
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                aria-invalid={invalid}
+                                                name="dockerfile_path"
+                                                defaultValue={service.dockerfilePath}
+                                                className={`${inputClass} w-full font-mono`}
+                                            />
+                                        )}
+                                    </Field>
+                                    <Field label="Health path" error={errors.health_path}>
+                                        {({ id, describedBy, invalid }) => (
+                                            <input
+                                                id={id}
+                                                aria-describedby={describedBy}
+                                                aria-invalid={invalid}
+                                                name="health_path"
+                                                placeholder="/health"
+                                                defaultValue={service.healthPath ?? ''}
+                                                className={`${inputClass} w-full font-mono`}
+                                            />
+                                        )}
+                                    </Field>
+                                </div>
+                            </div>
+                        </Modal>
+                    )}
+                </Form>
+            )}
 
             {deleteOpen && (
                 <Form

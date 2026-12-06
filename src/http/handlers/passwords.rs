@@ -4,6 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::models::User;
+use crate::platform::mailer;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -39,7 +40,21 @@ pub async fn send_reset_link(
     passwords: Passwords<User>,
     Valid(form): Valid<ForgotPassword>,
 ) -> laravel::Result<Redirect> {
-    passwords.send_reset_link(&form.email).await?;
+    if mailer::has_enabled_provider().await? {
+        let email = form.email.clone();
+        passwords
+            .send_reset_link_with(&form.email, async move |user, token| {
+                let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://localhost".to_owned());
+                let mut reset_url = url::Url::parse(&format!("{}/reset-password/{token}", base.trim_end_matches('/')))
+                    .map_err(|error| laravel::Error::msg(error.to_string()))?;
+                reset_url.query_pairs_mut().append_pair("email", &email);
+                mailer::enqueue_password_reset(&user.email, reset_url.as_str()).await?;
+                Ok(())
+            })
+            .await?;
+    } else {
+        passwords.send_reset_link(&form.email).await?;
+    }
 
     Ok(Redirect::back().with("status", "Kalau email itu punya akun, tautan reset sudah dikirim."))
 }

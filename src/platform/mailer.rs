@@ -78,6 +78,36 @@ pub async fn enqueue_invitation(
     .await
 }
 
+/// True when the Admin Console has at least one enabled email provider in `email_provider`.
+pub async fn has_enabled_provider() -> laravel::Result<bool> {
+    let exists = db::query!(r#"SELECT EXISTS(SELECT 1 FROM "email_provider" WHERE "enabled" = true) AS "enabled""#)
+        .scalar::<bool>()
+        .await?;
+    Ok(exists.unwrap_or(false))
+}
+
+/// Enqueues a password reset link through the platform `email_outbox` so Admin Console
+/// mail providers deliver password resets alongside invitations.
+pub async fn enqueue_password_reset(to: &str, reset_url: &str) -> laravel::Result<String> {
+    let escaped_url = html_escape(reset_url);
+
+    enqueue(&MailInput {
+        to: to.to_owned(),
+        subject: "Reset password akun Stealth".to_owned(),
+        html: format!(
+            "<p>Kami menerima permintaan untuk mengatur ulang password akun Stealth Anda.</p>\
+             <p><a href=\"{escaped_url}\">Atur ulang password</a></p>\
+             <p>Tautan ini berlaku selama 60 menit. Abaikan email ini jika Anda tidak memintanya.</p>"
+        ),
+        text: format!(
+            "Kami menerima permintaan untuk mengatur ulang password akun Stealth Anda.\n\
+             Buka tautan berikut untuk melanjutkan: {reset_url}\n\
+             Tautan berlaku selama 60 menit."
+        ),
+    })
+    .await
+}
+
 fn html_escape(value: &str) -> String {
     value
         .replace('&', "&amp;")

@@ -1,6 +1,9 @@
 use laravel::http::client::{self, PendingRequest};
 use laravel::prelude::*;
+use laravel::stream::StreamExt;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
 
 use crate::models::Node;
 use crate::platform::nodes;
@@ -128,6 +131,16 @@ pub async fn read_build(node: &Node, build_id: &str) -> Reply<Build> {
     send(
         request(node)
             .get("/v1/builds/{buildId}")
+            .url_parameters([("buildId", build_id)]),
+    )
+    .await
+}
+
+/// Cancels an active Build on the Node Agent without deleting service containers.
+pub async fn cancel_build(node: &Node, build_id: &str) -> Reply<Build> {
+    send(
+        request(node)
+            .delete("/v1/builds/{buildId}")
             .url_parameters([("buildId", build_id)]),
     )
     .await
@@ -446,9 +459,74 @@ pub enum ByteReply {
     Unreachable,
 }
 
+/// Result of streaming a Backup artifact directly to a file on disk.
+pub enum DownloadFileOutcome {
+    Saved { size_bytes: i64, sha256_hex: String },
+    Refused(u16),
+    Unreachable,
+    Io(String),
+}
+
 /// Asks the node to produce the artifact and stage it in its work directory.
 pub async fn create_backup(node: &Node, input: &BackupRequest) -> Reply<BackupArtifact> {
     send(request(node).post("/v1/backups").timeout(30.minutes()).json(input)).await
+}
+
+/// Streams the staged artifact straight into `dest` so the worker never holds a
+/// whole dump or tarball in memory.
+pub async fn download_backup_to_file(node: &Node, backup_id: &str, dest: &std::path::Path) -> DownloadFileOutcome {
+    let response = match request(node)
+        .get("/v1/backups/{backupId}/content")
+        .url_parameters([("backupId", backup_id)])
+        .timeout(30.minutes())
+        .stream()
+        .await
+    {
+        Ok(response) => response,
+        Err(_) => return DownloadFileOutcome::Unreachable,
+    };
+
+    if !response.successful() {
+        return DownloadFileOutcome::Refused(response.status().as_u16());
+    }
+
+    if let Some(parent) = dest.parent()
+        && let Err(error) = tokio::fs::create_dir_all(parent).await
+    {
+        return DownloadFileOutcome::Io(error.to_string());
+    }
+
+    let mut file = match tokio::fs::File::create(dest).await {
+        Ok(file) => file,
+        Err(error) => return DownloadFileOutcome::Io(error.to_string()),
+    };
+
+    let mut hasher = Sha256::new();
+    let mut size_bytes: i64 = 0;
+    let mut chunks = response.chunks();
+
+    while let Some(chunk) = chunks.next().await {
+        let Ok(chunk) = chunk else {
+            let _ = tokio::fs::remove_file(dest).await;
+            return DownloadFileOutcome::Unreachable;
+        };
+        hasher.update(&chunk);
+        size_bytes += chunk.len() as i64;
+        if let Err(error) = file.write_all(&chunk).await {
+            let _ = tokio::fs::remove_file(dest).await;
+            return DownloadFileOutcome::Io(error.to_string());
+        }
+    }
+
+    if let Err(error) = file.flush().await {
+        let _ = tokio::fs::remove_file(dest).await;
+        return DownloadFileOutcome::Io(error.to_string());
+    }
+
+    DownloadFileOutcome::Saved {
+        size_bytes,
+        sha256_hex: hex::encode(hasher.finalize()),
+    }
 }
 
 /// Downloads the staged artifact. A 404 means the agent no longer has it.
@@ -472,6 +550,25 @@ pub async fn discard_backup(node: &Node, backup_id: &str) -> Reply<BackupRemoval
         request(node)
             .delete("/v1/backups/{backupId}")
             .url_parameters([("backupId", backup_id)]),
+    )
+    .await
+}
+
+/// Streams an artifact file from disk to the node for a Restore.
+pub async fn send_restore_file(
+    node: &Node,
+    restore_id: &str,
+    target_type: &str,
+    target_id: &str,
+    path: &std::path::Path,
+) -> Reply<RestoreResult> {
+    send(
+        request(node)
+            .post("/v1/restores/{restoreId}")
+            .url_parameters([("restoreId", restore_id)])
+            .query([("targetType", target_type), ("targetId", target_id)])
+            .timeout(30.minutes())
+            .body_file(path, "application/octet-stream"),
     )
     .await
 }
@@ -612,4 +709,65 @@ pub async fn remove_service(node: &Node, service_id: &str) -> Reply<serde_json::
             .url_parameters([("serviceId", service_id)]),
     )
     .await
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceUsageSample {
+    pub service_id: String,
+    pub cpu_usage: f64,
+    pub memory_usage_mb: i64,
+    pub volume_usage_mb: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseUsageSample {
+    pub database_name: String,
+    pub usage_mb: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageReport {
+    pub captured_at: String,
+    #[serde(default)]
+    pub services: Vec<ServiceUsageSample>,
+    #[serde(default)]
+    pub databases: Vec<DatabaseUsageSample>,
+}
+
+/// Reads per-Service and per-Database usage from the Node Agent.
+pub async fn read_usage(node: &Node) -> Reply<UsageReport> {
+    send(request(node).get("/v1/usage")).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRequest {
+    pub deployment_id: String,
+    pub image_ref: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanFinding {
+    pub scanner: String,
+    pub severity: String,
+    pub title: String,
+    #[serde(default)]
+    pub details: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    pub deployment_id: String,
+    #[serde(default)]
+    pub findings: Vec<ScanFinding>,
+}
+
+/// Scans a built image for vulnerabilities, secrets, misconfigurations, and malware.
+pub async fn scan_image(node: &Node, input: &ScanRequest) -> Reply<ScanReport> {
+    send(request(node).post("/v1/scans").timeout(10.minutes()).json(input)).await
 }

@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import AdminShell, { formatTime, type AdminUser } from '../../components/admin-shell';
-import { Button, ConfirmModal, Field, inputClass } from '../../components/ui';
+import { Button, ConfirmModal, Field, csrfToken, inputClass } from '../../components/ui';
 
 interface ModelInfo {
     id: string;
@@ -111,11 +111,6 @@ type StreamEvent =
           message_id: string;
       }
     | { type: 'error'; code: string; message: string };
-
-function csrfToken(): string {
-    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : '';
-}
 
 function requestHeaders(): Record<string, string> {
     return { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() };

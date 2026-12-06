@@ -4,7 +4,7 @@ use laravel::errors::Status;
 use laravel::model::create;
 
 use crate::models::Member;
-use crate::platform::audit;
+use crate::platform::{audit, projects};
 
 const MAX_NAME_LENGTH: usize = 100;
 
@@ -110,7 +110,20 @@ pub async fn delete(
             .statement()
             .await?;
 
+        #[derive(laravel::db::FromRow)]
+        struct ProjectIdRow {
+            id: String,
+        }
+
         let id = &organization_id;
+        let project_ids = db::query!(r#"SELECT "id" FROM "project" WHERE "organizationId" = {id}"#)
+            .select_as::<ProjectIdRow>()
+            .await?
+            .into_iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>();
+        let resources = projects::snapshot_node_resources(&project_ids).await?;
+
         db::query!(
             r#"UPDATE "session" SET "activeOrganizationId" = NULL
                WHERE "activeOrganizationId" = {id}"#
@@ -127,12 +140,18 @@ pub async fn delete(
             .delete()
             .await?;
 
-        Ok(DeletedOrganization {
-            id: organization_id,
-            name: organization.name,
-        })
+        Ok((
+            DeletedOrganization {
+                id: organization_id,
+                name: organization.name,
+            },
+            resources,
+        ))
     })
     .await?;
+
+    let (deleted, resources) = deleted;
+    projects::cleanup_node_resources(resources).await?;
 
     // The Organization's audit trail cascades with it, so one platform record
     // keeps who deleted it and what it was called.

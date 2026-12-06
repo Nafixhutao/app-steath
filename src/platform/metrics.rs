@@ -165,8 +165,14 @@ pub async fn prune() -> laravel::Result<u64> {
     )
     .delete()
     .await?;
+    let usage = db::query!(
+        r#"DELETE FROM "usage_snapshot"
+           WHERE "capturedAt" < now() - interval '24 hours'"#
+    )
+    .delete()
+    .await?;
 
-    Ok(host + database + cache)
+    Ok(host + database + cache + usage)
 }
 
 /// Redis INFO is `key:value` per line; blank or section lines are ignored.

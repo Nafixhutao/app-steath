@@ -251,15 +251,16 @@ pub async fn events(
     }))
 }
 
-/// A public clone URL: HTTPS only, because the runtime clones with no credential.
+/// A public clone URL: HTTPS only, public host, and at least one path segment.
 fn is_public_https(value: &str) -> bool {
-    let rest = match value.strip_prefix("https://") {
-        Some(rest) => rest,
-        None => return false,
+    let Ok(normalized) = crate::platform::services::validate_repo_url(value) else {
+        return false;
     };
-    let mut parts = rest.split('/');
-    let host = parts.next().unwrap_or_default();
-    let path_parts = parts.filter(|part| !part.is_empty()).count();
+    let Ok(parsed) = url::Url::parse(&normalized) else {
+        return false;
+    };
 
-    !host.is_empty() && !host.contains(char::is_whitespace) && path_parts > 0
+    parsed
+        .path_segments()
+        .is_some_and(|mut segments| segments.any(|part| !part.is_empty()))
 }

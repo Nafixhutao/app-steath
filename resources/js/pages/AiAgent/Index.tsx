@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, inputClass } from '../../components/ui';
+import { ConfirmModal, csrfToken, inputClass } from '../../components/ui';
 
 interface AgentSession {
     id: string;
@@ -44,11 +44,6 @@ interface AgentInfo {
     codexVersion: string;
     activeSessions: number;
     maxSessions: number;
-}
-
-function csrfToken(): string {
-    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : '';
 }
 
 async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {

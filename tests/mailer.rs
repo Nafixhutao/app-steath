@@ -224,3 +224,24 @@ async fn an_invitation_queues_its_email(app: Application) -> laravel::Result<()>
 
     Ok(())
 }
+
+#[laravel::test]
+async fn password_reset_enqueues_to_outbox_when_provider_is_enabled(app: Application) -> laravel::Result<()> {
+    let user = owner("reset@example.com").await?;
+    provider("resend", true, 1, Some("re_test"), None).await?;
+
+    app.post("/forgot-password")
+        .from("/forgot-password")
+        .form([("email", user.email.as_str())])
+        .await
+        .assert_redirect_back();
+
+    let to = "reset@example.com";
+    let queued =
+        db::query!(r#"SELECT "subject" FROM "email_outbox" WHERE "toEmail" = {to} ORDER BY "createdAt" DESC LIMIT 1"#)
+            .scalar::<String>()
+            .await?;
+    assert_eq!(queued.as_deref(), Some("Reset password akun Stealth"));
+
+    Ok(())
+}

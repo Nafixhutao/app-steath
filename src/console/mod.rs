@@ -3,7 +3,7 @@ mod worker;
 
 use laravel::schedule::{self, Schedule};
 
-use crate::platform::{auto_deploy, backups, mailer, metrics, restores};
+use crate::platform::{auto_deploy, backups, mailer, metrics, restores, usage};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -98,6 +98,9 @@ fn schedule(schedule: &mut Schedule) {
                 Ok(true) => {}
                 Ok(false) => {}
                 Err(error) => tracing::error!(%error, "could not sample the admin Redis metrics"),
+            }
+            if let Err(error) = usage::collect_snapshots().await {
+                tracing::error!(%error, "could not collect organization usage snapshots");
             }
         })
         .every_minute()

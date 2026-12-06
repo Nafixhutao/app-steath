@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     abuse, admin, agent, assistant, auth, backups, caddy, dashboard, databases, deployments, domains,
     environment_variables, invitations, members, organizations, passwords, phpmyadmin, projects, services, settings,
-    storage, usage, volumes,
+    status, storage, usage, volumes,
 };
 
 pub fn routes(route: &mut Router) {
@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     // network and authenticates with `AGENT_ASK_TOKEN`, not a session.
     route.get("/api/internal/caddy/ask", caddy::ask);
 
+    route.get("/status", status::show);
     route.get("/abuse-report", abuse::show);
     route.get("/invite/{invitationId}", invitations::show);
     route.post("/abuse-report", abuse::store);
@@ -27,6 +28,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route.post("/login", auth::store);
+        route.get("/auth/{provider}", auth::social_redirect);
+        route.get("/auth/{provider}/callback", auth::social_callback);
         route.get("/register", auth::show_register);
         route.post("/register", auth::register);
         route.get("/forgot-password", passwords::show_forgot_password);
@@ -40,6 +43,7 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard", dashboard::show);
         route.get("/dashboard/databases", databases::index);
         route.get("/dashboard/backups", backups::index);
+        route.get("/dashboard/backups/{backupId}/download", backups::download);
         route.post("/dashboard/backups/{backupId}/restore", backups::restore);
         route.get("/dashboard/domains", domains::index);
         route.post("/dashboard/domains", domains::store_organization);
@@ -135,6 +139,7 @@ pub fn routes(route: &mut Router) {
             environment_variables::reveal,
         );
         route.patch("/dashboard/services/{serviceId}", services::update_auto_deploy);
+        route.patch("/dashboard/services/{serviceId}/config", services::update_config);
         route.delete("/dashboard/services/{serviceId}", services::destroy);
         route.post("/dashboard/organizations/switch", projects::switch_organization);
         route.get("/admin", admin::show);

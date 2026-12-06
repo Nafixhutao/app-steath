@@ -41,7 +41,7 @@ npm run dev            # server + queue worker + Vite
 
 `.env` di akar repo adalah satu-satunya berkas environment. Di mesin dev isinya berasal dari `.env.example`; di server produksi berkas itu sudah berisi rahasia nyata, jadi jangan ditimpa.
 
-`npm run dev` menjalankan tiga proses: `cargo run` di port 8000, `queue:work`, dan Vite. Untuk menjalankan terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
+`npm run dev` menjalankan tiga proses: `cargo run` di port 8000, `worker`, dan Vite. Untuk menjalankan terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
 
 ## Perintah penting
 

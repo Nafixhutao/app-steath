@@ -13,6 +13,24 @@ use crate::platform::organization_context;
 use crate::platform::projects;
 use crate::platform::services;
 
+async fn load_service_deployment(
+    organization_id: &str,
+    service_id: &str,
+    deployment_id: &str,
+) -> laravel::Result<(services::ServiceSummary, deployments::DeploymentSummary)> {
+    let service = services::get(organization_id, service_id).await?;
+    let deployment = deployments::get(organization_id, deployment_id).await?;
+
+    if deployment.service_id != service.id {
+        return Err(laravel::abort_with(
+            laravel::http::StatusCode::NOT_FOUND,
+            "Deployment tidak ditemukan pada Service ini.",
+        ));
+    }
+
+    Ok((service, deployment))
+}
+
 pub async fn show(
     user: Authenticated<User>,
     session: Session,
@@ -20,9 +38,8 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
-    let service = services::get(&context.organization.id, &service_id).await?;
+    let (service, deployment) = load_service_deployment(&context.organization.id, &service_id, &deployment_id).await?;
     let project = projects::get(&context.organization.id, &service.project_id).await?;
-    let deployment = deployments::get(&context.organization.id, &deployment_id).await?;
 
     Ok(inertia::render(
         "Deployments/Show",
@@ -33,6 +50,7 @@ pub async fn show(
             service,
             project,
             deployment,
+            can_manage => allows(&context.member.role, Capability::Manage),
             can_deploy => allows(&context.member.role, Capability::Use),
         },
     ))
@@ -60,6 +78,7 @@ pub async fn cancel(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     require_manage(&context.member)?;
+    load_service_deployment(&context.organization.id, &service_id, &deployment_id).await?;
 
     deployments::cancel(&context.organization.id, &deployment_id, &user.id).await?;
 
@@ -76,6 +95,7 @@ pub async fn redeploy(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     require_manage(&context.member)?;
+    load_service_deployment(&context.organization.id, &service_id, &deployment_id).await?;
 
     let deployment = deployments::redeploy(&context.organization.id, &deployment_id, &user.id).await?;
 
@@ -94,6 +114,7 @@ pub async fn rollback(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     require_manage(&context.member)?;
+    load_service_deployment(&context.organization.id, &service_id, &deployment_id).await?;
 
     let deployment = deployments::rollback(&context.organization.id, &deployment_id, &user.id).await?;
 
@@ -109,9 +130,26 @@ pub struct LogQuery {
     pub after: i64,
 }
 
-/// Relays the Node Agent's build log (NDJSON) as SSE events. The `after`
-/// cursor lets EventSource reconnect after a dropped connection without
-/// duplicating or losing a line.
+#[derive(laravel::db::FromRow)]
+struct StoredBuildLog {
+    sequence: i32,
+    message: String,
+}
+
+async fn stored_build_logs(deployment_id: &str, after: i64) -> laravel::Result<Vec<StoredBuildLog>> {
+    laravel::db::query!(
+        r#"SELECT "sequence", "message"
+           FROM "build_log"
+           WHERE "deploymentId" = {deployment_id} AND "sequence" > {after}
+           ORDER BY "sequence""#
+    )
+    .select_as::<StoredBuildLog>()
+    .await
+}
+
+/// Relays the Node Agent's build log (NDJSON) as SSE events, falling back to
+/// persisted `build_log` rows once a build has finished. The `after` cursor lets
+/// EventSource reconnect without duplicating or losing a line.
 pub async fn logs(
     user: Authenticated<User>,
     session: Session,
@@ -120,14 +158,24 @@ pub async fn logs(
 ) -> laravel::Result<EventStream> {
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
-    let service = services::get(&context.organization.id, &service_id).await?;
-    let deployment = deployments::get(&context.organization.id, &deployment_id).await?;
+    let (_, deployment) = load_service_deployment(&context.organization.id, &service_id, &deployment_id).await?;
 
-    if deployment.service_id != service.id {
-        return Err(laravel::abort_with(
-            laravel::http::StatusCode::NOT_FOUND,
-            "Deployment tidak ditemukan pada Service ini.",
-        ));
+    let is_active = matches!(deployment.status.as_str(), "queued" | "building" | "deploying");
+    if !is_active {
+        let stored = stored_build_logs(&deployment_id, query.after).await?;
+        if !stored.is_empty() {
+            return Ok(EventStream::channel(async move |sse| {
+                for row in stored {
+                    let payload = serde_json::json!({
+                        "sequence": row.sequence,
+                        "message": row.message,
+                    })
+                    .to_string();
+                    sse.send(Event::new("build", payload)).await?;
+                }
+                Ok(())
+            }));
+        }
     }
 
     let node = nodes::require_healthy().await?;
@@ -148,6 +196,11 @@ pub async fn logs(
                     sse.send(Event::new("build", line)).await?;
                 }
             }
+        }
+
+        let trailing = String::from_utf8_lossy(&buffer).trim().to_owned();
+        if !trailing.is_empty() {
+            sse.send(Event::new("build", trailing)).await?;
         }
 
         Ok(())

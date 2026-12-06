@@ -142,5 +142,56 @@ async fn usage_reports_counts_and_limits(app: Application) -> laravel::Result<()
         .equals("usage.counts.services.used", 0)
         .has_count("usage.projects", 1);
 
+    // Collecting usage snapshots from the Node Agent populates Service usage metrics.
+    app.post(format!(
+        "/dashboard/projects/{}/services",
+        app::models::Project::first_where(app::models::Project::name.eq("Alpha"))
+            .await?
+            .expect("project exists")
+            .id
+    ))
+    .acting_as(&owner)
+    .form([("name", "api"), ("repo_url", "https://github.com/acme/api")])
+    .await
+    .assert_status(302);
+
+    let service = app::models::Service::first_where(app::models::Service::name.eq("api"))
+        .await?
+        .expect("service exists");
+
+    create!(app::models::Node {
+        id: laravel::str::uuid().to_string(),
+        name: "node-1",
+        base_url: "http://agent:8081".to_owned(),
+        token_hash: "hash".to_owned(),
+        status: "healthy".to_owned(),
+        last_seen_at: Some(laravel::time::Timestamp::now()),
+        capacity: serde_json::json!({}),
+    })
+    .await?;
+
+    let _http = laravel::http::client::fake().with("*", move |_: &laravel::http::client::Request| {
+        serde_json::json!({
+            "capturedAt": "2026-12-06T00:00:00Z",
+            "services": [{
+                "serviceId": service.id,
+                "cpuUsage": 0.25,
+                "memoryUsageMb": 128,
+                "volumeUsageMb": 64
+            }],
+            "databases": []
+        })
+    });
+
+    assert_eq!(app::platform::usage::collect_snapshots().await?, 1);
+
+    app.get("/dashboard/usage")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Usage/Index")
+        .equals("usage.totals.memoryMb", 128)
+        .equals("usage.services.0.memoryUsageMb", 128);
+
     Ok(())
 }
