@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Dot, statusLabel } from '../../components/ui';
+import { Card, ConfirmModal, Dot, SectionLabel, statusLabel } from '../../components/ui';
 import LogStream from '../../components/log-stream';
 
 interface ServiceSummary {
@@ -146,7 +146,7 @@ export default function DeploymentShow({
                     <Banner className="mb-4" variant="error" description={deployment.errorMessage} />
                 )}
 
-                <section className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                <Card as="section" padding="lg">
                     <dl className="grid grid-cols-[160px_1fr] gap-x-4 gap-y-3 text-[12.5px]">
                         <dt className="text-kumo-subtle">Status</dt>
                         <dd className="text-kumo-default">{statusLabel(deployment.status)}</dd>
@@ -165,13 +165,11 @@ export default function DeploymentShow({
                         <dt className="text-kumo-subtle">Durasi</dt>
                         <dd className="text-kumo-default tabular-nums">{duration(deployment)}</dd>
                     </dl>
-                </section>
+                </Card>
 
                 <section className="mt-4">
                     <div className="mb-3">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Log build
-                        </h2>
+                        <SectionLabel>Log build</SectionLabel>
                         <p className="mt-1 text-[12px] text-kumo-subtle">
                             Diputar ulang dari awal lalu berlanjut selama build berjalan.
                         </p>

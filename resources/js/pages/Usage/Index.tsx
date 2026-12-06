@@ -5,7 +5,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { statusLabel } from '../../components/ui';
+import { Card, SectionLabel, statusLabel } from '../../components/ui';
 
 interface Count {
     used: number;
@@ -119,25 +119,23 @@ export default function UsageIndex({
                 }
             >
                 <section className="grid gap-3 sm:grid-cols-3">
-                    <Card
+                    <StatCard
                         label="Project"
                         value={`${usage.counts.projects.used} / ${usage.counts.projects.limit}`}
                         used={usage.counts.projects.used}
                         limit={usage.counts.projects.limit}
                     />
-                    <Card
+                    <StatCard
                         label="Service"
                         value={`${usage.counts.services.used} / ${usage.counts.services.limit}`}
                         used={usage.counts.services.used}
                         limit={usage.counts.services.limit}
                     />
-                    <Card label="Database" value={`${usage.counts.databases}`} />
+                    <StatCard label="Database" value={`${usage.counts.databases}`} />
                 </section>
 
-                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                    <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                        Batas Resource
-                    </h2>
+                <Card as="section" padding="lg" className="mt-4">
+                    <SectionLabel>Batas Resource</SectionLabel>
                     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[12px] sm:grid-cols-5">
                         <Limit label="Project / Org" value={usage.limits.projectsPerOrganization} />
                         <Limit label="Service / Project" value={usage.limits.servicesPerProject} />
@@ -149,12 +147,10 @@ export default function UsageIndex({
                         <Limit label="Build / Node" value={usage.limits.buildConcurrencyPerNode} />
                         <Limit label="Log" value={`${usage.limits.logRetentionDays} hari`} />
                     </dl>
-                </section>
+                </Card>
 
-                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                        Project
-                    </h2>
+                <Card as="section" className="mt-4 overflow-hidden">
+                    <SectionLabel className="px-4 pt-4">Project</SectionLabel>
                     <div className="mt-2">
                         {usage.projects.map((project) => (
                             <div
@@ -177,12 +173,10 @@ export default function UsageIndex({
                             <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Project.</p>
                         )}
                     </div>
-                </section>
+                </Card>
 
-                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                        Service
-                    </h2>
+                <Card as="section" className="mt-4 overflow-hidden">
+                    <SectionLabel className="px-4 pt-4">Service</SectionLabel>
                     <div className="mt-2">
                         {usage.services.map((service) => (
                             <div
@@ -209,12 +203,10 @@ export default function UsageIndex({
                             <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Service.</p>
                         )}
                     </div>
-                </section>
+                </Card>
 
-                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
-                    <h2 className="px-4 pt-4 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                        Database
-                    </h2>
+                <Card as="section" className="mt-4 overflow-hidden">
+                    <SectionLabel className="px-4 pt-4">Database</SectionLabel>
                     <div className="mt-2">
                         {usage.databases.map((database) => (
                             <div
@@ -237,19 +229,19 @@ export default function UsageIndex({
                             <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Database.</p>
                         )}
                     </div>
-                </section>
+                </Card>
             </ConsoleShell>
         </>
     );
 }
 
-function Card({ label, value, used, limit }: { label: string; value: string; used?: number; limit?: number }) {
+function StatCard({ label, value, used, limit }: { label: string; value: string; used?: number; limit?: number }) {
     return (
-        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-4">
+        <Card padding="md">
             <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">{label}</p>
             <p className="mt-1 text-[20px] font-semibold tabular-nums">{value}</p>
             {used !== undefined && limit !== undefined && <Meter used={used} limit={limit} />}
-        </div>
+        </Card>
     );
 }
 

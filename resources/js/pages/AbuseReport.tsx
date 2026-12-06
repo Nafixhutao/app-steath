@@ -1,6 +1,6 @@
 import { Banner } from '@cloudflare/kumo';
 import { Form, Head, usePage } from '@inertiajs/react';
-import { Button, Field, inputClass } from '../components/ui';
+import { Button, Card, Field, inputClass } from '../components/ui';
 
 export default function AbuseReport() {
     const page = usePage();
@@ -11,7 +11,7 @@ export default function AbuseReport() {
             <Head title="Laporkan penyalahgunaan" />
 
             <main className="flex min-h-[100dvh] items-center justify-center bg-kumo-canvas px-4 py-14 text-kumo-strong">
-                <section className="w-full max-w-[560px] rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-6 sm:p-7">
+                <Card as="section" className="w-full max-w-[560px] p-6 sm:p-7">
                     <h1 className="text-[22px] font-semibold tracking-tight">Laporkan penyalahgunaan</h1>
                     <p className="mt-1 text-[13px] leading-relaxed text-kumo-subtle">
                         Laporkan Service yang mungkin melanggar aturan platform. Sertakan detail yang cukup untuk
@@ -125,7 +125,7 @@ export default function AbuseReport() {
                             </>
                         )}
                     </Form>
-                </section>
+                </Card>
             </main>
         </>
     );

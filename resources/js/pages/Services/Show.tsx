@@ -7,7 +7,21 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Dot, Field, Modal, inputClass, statusLabel } from '../../components/ui';
+import {
+    Card,
+    CardDescription,
+    CardTitle,
+    ConfirmModal,
+    DangerCard,
+    Dot,
+    Field,
+    FieldError,
+    FieldLabel,
+    Modal,
+    SectionLabel,
+    inputClass,
+    statusLabel,
+} from '../../components/ui';
 import LogStream from '../../components/log-stream';
 
 interface ProjectSummary {
@@ -145,11 +159,9 @@ export default function ServiceShow({
                 </div>
 
                 <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <Card padding="lg">
                         <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                                Konfigurasi
-                            </h2>
+                            <SectionLabel>Konfigurasi</SectionLabel>
                             {can_manage && (
                                 <Button variant="secondary" size="sm" type="button" onClick={() => setEditOpen(true)}>
                                     Edit
@@ -186,12 +198,10 @@ export default function ServiceShow({
                                 </a>
                             </Row>
                         </dl>
-                    </div>
+                    </Card>
 
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Deploy saat push
-                        </h2>
+                    <Card padding="lg">
+                        <SectionLabel>Deploy saat push</SectionLabel>
                         <p className="mt-1 text-[12px] text-kumo-subtle">
                             Setiap push ke <span className="font-mono">{service.branch}</span> memulai Deployment baru.
                         </p>
@@ -229,14 +239,12 @@ export default function ServiceShow({
                                 {service.autoDeploy ? 'Aktif' : 'Nonaktif'}
                             </p>
                         )}
-                    </div>
+                    </Card>
                 </section>
 
-                <section className="mt-4 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="mt-4 overflow-hidden">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Deployment
-                        </h2>
+                        <SectionLabel>Deployment</SectionLabel>
                         <div className="flex items-center gap-3">
                             <span className="text-[12px] text-kumo-subtle">{deployments.length} riwayat</span>
                             {can_deploy && service.status !== 'suspended' && (
@@ -298,14 +306,12 @@ export default function ServiceShow({
                             ))}
                         </div>
                     )}
-                </section>
+                </Card>
 
-                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                <Card as="section" padding="lg" className="mt-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                                Environment Variable
-                            </h2>
+                            <SectionLabel>Environment Variable</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
                                 Nilai disegel dan hanya dibuka saat diminta.
                             </p>
@@ -318,14 +324,12 @@ export default function ServiceShow({
                             Kelola
                         </LinkButton>
                     </div>
-                </section>
+                </Card>
 
-                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                <Card as="section" padding="lg" className="mt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                                Volume
-                            </h2>
+                            <SectionLabel>Volume</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
                                 Data persisten yang tetap ada di antara Deployment.
                             </p>
@@ -349,9 +353,7 @@ export default function ServiceShow({
                                 {({ errors, processing }) => (
                                     <>
                                         <label className="block">
-                                            <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                                Mount path
-                                            </span>
+                                            <FieldLabel>Mount path</FieldLabel>
                                             <input
                                                 name="mount_path"
                                                 required
@@ -361,18 +363,11 @@ export default function ServiceShow({
                                                 className={`${inputClass} w-[200px] font-mono`}
                                             />
                                             {errors.mount_path && (
-                                                <span
-                                                    id="volume-mount-error"
-                                                    className="mt-1 block text-[11.5px] text-kumo-danger"
-                                                >
-                                                    {errors.mount_path}
-                                                </span>
+                                                <FieldError id="volume-mount-error">{errors.mount_path}</FieldError>
                                             )}
                                         </label>
                                         <label className="block">
-                                            <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                                Ukuran (MB)
-                                            </span>
+                                            <FieldLabel>Ukuran (MB)</FieldLabel>
                                             <input
                                                 name="size_mb"
                                                 type="number"
@@ -412,14 +407,12 @@ export default function ServiceShow({
                             )}
                         </div>
                     )}
-                </section>
+                </Card>
 
-                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                <Card as="section" padding="lg" className="mt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                                Log runtime
-                            </h2>
+                            <SectionLabel>Log runtime</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
                                 Keluaran container terbaru, diperbarui saat Service berjalan.
                             </p>
@@ -428,7 +421,7 @@ export default function ServiceShow({
                     <div className="mt-3">
                         <LogStream url={`/dashboard/services/${service.id}/logs`} empty="Belum ada log container." />
                     </div>
-                </section>
+                </Card>
 
                 {service.needsRedeploy && (
                     <Banner
@@ -440,11 +433,11 @@ export default function ServiceShow({
                 )}
 
                 {can_manage && (
-                    <section className="mt-8 rounded-lg bg-kumo-danger-tint p-5 ring ring-kumo-danger/25">
-                        <h2 className="text-[13px] font-semibold text-kumo-danger">Area berbahaya</h2>
-                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                    <DangerCard className="mt-8">
+                        <CardTitle tone="danger">Area berbahaya</CardTitle>
+                        <CardDescription>
                             Menghapus Service menghapus container, Volume, Domain, dan Environment Variable-nya.
-                        </p>
+                        </CardDescription>
                         <Button
                             variant="secondary-destructive"
                             type="button"
@@ -453,7 +446,7 @@ export default function ServiceShow({
                         >
                             Hapus Service
                         </Button>
-                    </section>
+                    </DangerCard>
                 )}
             </ConsoleShell>
 

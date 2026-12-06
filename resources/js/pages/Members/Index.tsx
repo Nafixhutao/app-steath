@@ -8,7 +8,15 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, inputClass } from '../../components/ui';
+import {
+    Card,
+    CardDescription,
+    CardTitle,
+    ConfirmModal,
+    FieldError,
+    FieldLabel,
+    inputClass,
+} from '../../components/ui';
 import { useToast } from '../../components/toast';
 
 interface InvitationSummary {
@@ -71,12 +79,12 @@ export default function MembersIndex({
                 description={`${members.length} anggota di ${organization.name}`}
             >
                 {can_manage && (
-                    <section className="mb-6 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold text-kumo-default">Undang anggota</h2>
-                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                    <Card as="section" padding="lg" className="mb-6">
+                        <CardTitle>Undang anggota</CardTitle>
+                        <CardDescription>
                             Undangan berlaku 7 hari. Email dikirim lewat konfigurasi mail platform; tautannya juga bisa
                             disalin dari daftar di bawah.
-                        </p>
+                        </CardDescription>
                         <Form
                             action="/dashboard/members/invite"
                             method="post"
@@ -85,9 +93,7 @@ export default function MembersIndex({
                             {({ errors, processing }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                            Email
-                                        </span>
+                                        <FieldLabel>Email</FieldLabel>
                                         <input
                                             name="email"
                                             type="email"
@@ -98,18 +104,11 @@ export default function MembersIndex({
                                             className={`${inputClass} w-[260px]`}
                                         />
                                         {errors.email && (
-                                            <span
-                                                id="invite-email-error"
-                                                className="mt-1 block text-[11.5px] text-kumo-danger"
-                                            >
-                                                {errors.email}
-                                            </span>
+                                            <FieldError id="invite-email-error">{errors.email}</FieldError>
                                         )}
                                     </label>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                            Role
-                                        </span>
+                                        <FieldLabel>Role</FieldLabel>
                                         <select name="role" defaultValue="member" className={inputClass}>
                                             <option value="member">Member</option>
                                             <option value="admin">Admin</option>
@@ -121,11 +120,11 @@ export default function MembersIndex({
                                 </>
                             )}
                         </Form>
-                    </section>
+                    </Card>
                 )}
 
                 {invitations.length > 0 && (
-                    <section className="mb-6 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card as="section" className="mb-6 overflow-hidden">
                         <div className="border-b border-kumo-line px-4 py-2.5 text-[11.5px] text-kumo-subtle">
                             Undangan menunggu
                         </div>
@@ -170,10 +169,10 @@ export default function MembersIndex({
                                 </div>
                             );
                         })}
-                    </section>
+                    </Card>
                 )}
 
-                <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="overflow-hidden">
                     {members.map((entry) => {
                         const isOwner = entry.role.split(',').some((r) => r.trim() === 'owner');
                         const isSelf = entry.userId === user.id;
@@ -237,7 +236,7 @@ export default function MembersIndex({
                             </div>
                         );
                     })}
-                </section>
+                </Card>
             </ConsoleShell>
 
             {cancelling && (

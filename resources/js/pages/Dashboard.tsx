@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../components/console-shell';
-import { Dot, Empty, statusLabel } from '../components/ui';
+import { Card, Dot, Empty, statusLabel } from '../components/ui';
 
 interface Count {
     used: number;
@@ -66,11 +66,11 @@ function formatTime(value: string | null): string {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
     return (
-        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-4 py-3.5">
+        <Card className="px-4 py-3.5">
             <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">{label}</p>
             <p className="mt-1 text-[22px] font-semibold tracking-tight text-kumo-strong tabular-nums">{value}</p>
             {hint && <p className="mt-0.5 text-[11.5px] text-kumo-subtle">{hint}</p>}
-        </div>
+        </Card>
     );
 }
 
@@ -171,7 +171,7 @@ export default function Dashboard({
                 </div>
 
                 <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                    <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card as="section" className="overflow-hidden">
                         <div className="flex items-center justify-between border-b border-kumo-line px-5 py-3">
                             <h2 className="text-[13.5px] font-medium text-kumo-default">Deployment terakhir</h2>
                             <Link
@@ -222,9 +222,9 @@ export default function Dashboard({
                                 })}
                             </div>
                         )}
-                    </section>
+                    </Card>
 
-                    <section className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <Card as="section" padding="lg">
                         <h2 className="text-[13.5px] font-medium text-kumo-default">Kapasitas</h2>
                         <p className="mt-0.5 text-[11.5px] text-kumo-subtle">Pemakaian terakhir dari Node Agent.</p>
 
@@ -256,7 +256,7 @@ export default function Dashboard({
                                 unit="MB"
                             />
                         </div>
-                    </section>
+                    </Card>
                 </div>
 
                 <section className="mt-6">
@@ -276,7 +276,7 @@ export default function Dashboard({
                     </div>
 
                     {projects.length === 0 ? (
-                        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <Card>
                             <Empty
                                 title="Belum ada Project"
                                 hint="Mulai dengan membuat Project, lalu tambahkan Service dari repository Git."
@@ -288,7 +288,7 @@ export default function Dashboard({
                                     ) : undefined
                                 }
                             />
-                        </div>
+                        </Card>
                     ) : (
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {projects.map((project) => (

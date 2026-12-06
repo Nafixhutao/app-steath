@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Empty, Field, Modal, csrfToken, inputClass } from '../../components/ui';
+import { Card, ConfirmModal, csrfToken, Empty, Field, inputClass, Modal } from '../../components/ui';
 import { Plus } from '@phosphor-icons/react';
 
 interface ServiceSummary {
@@ -113,7 +113,7 @@ export default function EnvironmentVariablesIndex({
                     />
                 )}
 
-                <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="overflow-hidden">
                     {variables.length === 0 ? (
                         <Empty
                             title="Belum ada Environment Variable"
@@ -163,7 +163,7 @@ export default function EnvironmentVariablesIndex({
                             </div>
                         ))
                     )}
-                </section>
+                </Card>
 
                 {revealError && <p className="mt-3 text-[12px] text-kumo-danger">{revealError}</p>}
             </ConsoleShell>

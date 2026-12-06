@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import AdminShell, { formatTime, type AdminUser } from '../../components/admin-shell';
-import { Button, ConfirmModal, Field, csrfToken, inputClass } from '../../components/ui';
+import { Button, Card, ConfirmModal, csrfToken, Field, inputClass } from '../../components/ui';
 
 interface ModelInfo {
     id: string;
@@ -208,7 +208,7 @@ function ContextMeter({ usage, model }: { usage: Usage | null; model: ModelInfo 
     const percent = usage.budgetTokens > 0 ? Math.min(100, (spent / usage.budgetTokens) * 100) : 0;
 
     return (
-        <div className="shrink-0 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-3 py-2">
+        <Card className="shrink-0 px-3 py-2">
             <div className="flex items-baseline justify-between text-[11px] text-kumo-subtle">
                 <span>Budget hari ini</span>
                 <span className="tabular-nums text-kumo-subtle">
@@ -225,7 +225,7 @@ function ContextMeter({ usage, model }: { usage: Usage | null; model: ModelInfo 
                 {usage.requests.toLocaleString('id-ID')} permintaan
                 {model ? ` · ${Math.round(model.contextWindow / 1000)}k context` : ''}
             </p>
-        </div>
+        </Card>
     );
 }
 
@@ -579,13 +579,13 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                 }
             >
                 {!enabled ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <Card padding="lg">
                         <p className="text-[13px] text-kumo-default">Console Assistant belum diaktifkan.</p>
                         <p className="mt-1 text-[12.5px] text-kumo-subtle">
                             Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> pada deployment
                             ini.
                         </p>
-                    </div>
+                    </Card>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                         <aside className="space-y-3">
@@ -646,7 +646,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                             </div>
                         </aside>
 
-                        <section className="flex min-h-[600px] flex-col rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <Card as="section" className="flex min-h-[600px] flex-col">
                             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-kumo-line px-4 py-2.5">
                                 <label htmlFor="ai-chat-model" className="sr-only">
                                     Model
@@ -914,7 +914,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     {busy ? '…' : 'Kirim'}
                                 </Button>
                             </form>
-                        </section>
+                        </Card>
                     </div>
                 )}
             </AdminShell>

@@ -8,7 +8,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { Empty, Modal, inputClass } from '../../components/ui';
+import { Card, Empty, inputClass, Modal } from '../../components/ui';
 
 /** Search fields sit inline, so they take a fixed width instead of `w-full`. */
 const searchClass = inputClass.replace('w-full', 'w-[240px]');
@@ -95,7 +95,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                 )}
 
                 {projects.length === 0 ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card>
                         <Empty
                             title="Belum ada Project"
                             hint="Satu Project menampung Service, Database, dan Domain untuk satu aplikasi."
@@ -107,11 +107,11 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                 ) : undefined
                             }
                         />
-                    </div>
+                    </Card>
                 ) : filtered.length === 0 ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-6 py-10 text-center text-[13px] text-kumo-subtle">
+                    <Card className="px-6 py-10 text-center text-[13px] text-kumo-subtle">
                         Tidak ada Project yang cocok dengan “{search}”.
-                    </div>
+                    </Card>
                 ) : (
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
                         {filtered.map((project) => (
