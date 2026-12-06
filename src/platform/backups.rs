@@ -425,6 +425,15 @@ async fn mark_failed(backup_id: &str, message: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Closes out a Backup whose worker Job failed or was orphaned mid-run.
+pub async fn fail_stale(job: &crate::platform::jobs::Job, message: &str) -> laravel::Result<()> {
+    if let Some(backup_id) = job.payload["backupId"].as_str() {
+        mark_failed(backup_id, message).await?;
+    }
+
+    Ok(())
+}
+
 /// Runs one queued Backup Job end to end and records the outcome on the Backup
 /// row. A failed Backup is visible in the dashboard and audited, because losing
 /// the recovery window silently is the dangerous case.

@@ -447,3 +447,12 @@ pub async fn recover_stale_restores() -> laravel::Result<usize> {
 
     Ok(pending)
 }
+
+/// Closes out a Restore whose worker Job failed or exhausted retries.
+pub async fn fail_stale(job: &jobs::Job, message: &str) -> laravel::Result<()> {
+    if let Some(restore_id) = job.payload["restoreId"].as_str() {
+        mark_failed(restore_id, message).await?;
+    }
+
+    Ok(())
+}

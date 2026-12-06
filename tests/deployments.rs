@@ -166,18 +166,30 @@ async fn the_worker_builds_and_starts_the_image(app: Application) -> laravel::Re
         let url = request.url();
 
         if url.ends_with("/v1/deployments") {
-            json!({ "deploymentId": "ignored", "status": "running" })
+            client::response().json(json!({ "deploymentId": "ignored", "status": "running" }))
+        } else if url.contains("/logs") {
+            client::response().body("{\"sequence\":1,\"message\":\"Step 1: built image\"}\n")
+        } else if url.ends_with("/v1/scans") {
+            client::response().json(json!({
+                "deploymentId": "ignored",
+                "findings": [{
+                    "scanner": "trivy",
+                    "severity": "high",
+                    "title": "CVE-2026-0001",
+                    "details": { "kind": "vulnerability" }
+                }]
+            }))
         } else if url.contains("/v1/builds/") {
-            json!({
+            client::response().json(json!({
                 "buildId": "ignored",
                 "status": "succeeded",
                 "imageRef": "stealth/service:1",
                 "commitSha": "0123456789abcdef"
-            })
+            }))
         } else if url.ends_with("/v1/builds") {
-            json!({ "buildId": "ignored", "status": "running" })
+            client::response().json(json!({ "buildId": "ignored", "status": "running" }))
         } else {
-            json!({})
+            client::response().json(json!({}))
         }
     });
 
@@ -200,7 +212,26 @@ async fn the_worker_builds_and_starts_the_image(app: Application) -> laravel::Re
         "running"
     );
 
-    http.assert_sent_count(3);
+    let deployment_id = deployment.id.clone();
+    assert_eq!(
+        laravel::db::query!(r#"SELECT count(*)::bigint FROM "build_log" WHERE "deploymentId" = {deployment_id}"#)
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0),
+        1
+    );
+    let deployment_id = deployment.id;
+    assert_eq!(
+        laravel::db::query!(
+            r#"SELECT count(*)::bigint FROM "scan_finding" WHERE "deploymentId" = {deployment_id} AND "urgent" = true"#
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0),
+        1
+    );
+
+    http.assert_sent_count(5);
 
     Ok(())
 }
@@ -369,4 +400,218 @@ async fn redeploys_the_same_commit_as_the_previous_deployment(app: Application) 
     assert_eq!(job.payload["deploymentId"].as_str(), Some(redeploy.id.as_str()));
 
     Ok(())
+}
+
+#[laravel::test]
+async fn cancelled_build_does_not_deploy_to_node_agent(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    node().await?;
+    let (service, _) = service(&app, &owner).await?;
+
+    app.post(format!("/dashboard/services/{}/deployments", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_status(302);
+
+    let deployment = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service.id))
+        .await?
+        .expect("the Deployment exists");
+    let deployment_id = deployment.id.clone();
+
+    let job = jobs::claim().await?.expect("the Build Job is claimable");
+    let poll_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let deployed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let scanned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let polls = poll_count.clone();
+    let deployed_flag = deployed.clone();
+    let scanned_flag = scanned.clone();
+    let _http = client::fake().with("*", move |request: &client::Request| {
+        let url = request.url();
+        if url.ends_with("/v1/deployments") {
+            deployed_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if url.ends_with("/v1/scans") {
+            scanned_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if url.contains("/logs") {
+            return client::response().body("");
+        }
+        if url.contains("/v1/builds/") && request.method().as_str() == "GET" {
+            let n = polls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == 0 {
+                client::response().json(json!({ "buildId": deployment_id, "status": "running" }))
+            } else {
+                client::response().json(json!({
+                    "buildId": deployment_id,
+                    "status": "succeeded",
+                    "imageRef": "stealth/service:1",
+                    "commitSha": "0123456789abcdef"
+                }))
+            }
+        } else {
+            client::response().json(json!({ "buildId": deployment_id, "status": "running" }))
+        }
+    });
+
+    let cancel_id = deployment.id.clone();
+    let (build_result, cancel_result) = tokio::join!(deployments::run_build_job(&job), async move {
+        // Yield until `wait_for_build` is sleeping between poll #1 and poll #2.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        laravel::db::query!(
+            r#"UPDATE "deployment" SET "status" = 'cancelled', "finishedAt" = now()
+               WHERE "id" = {cancel_id} AND "status" = 'building'"#
+        )
+        .update()
+        .await
+    });
+    cancel_result?;
+
+    let (status, _) = build_result?;
+    assert_eq!(status, "cancelled");
+    assert!(!deployed.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(!scanned.load(std::sync::atomic::Ordering::SeqCst));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejects_mismatched_service_id_and_member_mutations(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    let member_user = owner_with_email("member@example.com").await?;
+    let (service_a, project) = service(&app, &owner).await?;
+
+    let organization_id = project.organization_id.clone();
+    create!(app::models::Member {
+        id: laravel::str::uuid().to_string(),
+        organization_id: organization_id.clone(),
+        user_id: member_user.id.clone(),
+        role: "member".to_owned(),
+    })
+    .await?;
+
+    app.post(format!("/dashboard/projects/{}/services", project.id))
+        .acting_as(&owner)
+        .form([("name", "web"), ("repo_url", "https://github.com/acme/web")])
+        .await
+        .assert_status(302);
+    let service_b = Service::query()
+        .filter(Service::project_id.eq(&project.id))
+        .filter(Service::id.ne(&service_a.id))
+        .first()
+        .await?
+        .expect("second Service exists");
+
+    node().await?;
+    app.post(format!("/dashboard/services/{}/deployments", service_a.id))
+        .acting_as(&owner)
+        .await
+        .assert_status(302);
+    let deployment = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service_a.id))
+        .await?
+        .expect("Deployment exists");
+
+    // Wrong service_id in path must return 404.
+    app.get(format!(
+        "/dashboard/services/{}/deployments/{}",
+        service_b.id, deployment.id
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(404);
+
+    let session = serde_json::json!({ "active_organization_id": organization_id });
+    app.get(format!(
+        "/dashboard/services/{}/deployments/{}",
+        service_a.id, deployment.id
+    ))
+    .acting_as(&member_user)
+    .with_session(session.clone())
+    .await
+    .assert_inertia()
+    .equals("can_manage", false);
+
+    app.post(format!(
+        "/dashboard/services/{}/deployments/{}/cancel",
+        service_a.id, deployment.id
+    ))
+    .acting_as(&member_user)
+    .with_session(session)
+    .await
+    .assert_status(403);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn suspends_mid_build_without_deploying_and_replays_persisted_logs(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    node().await?;
+    let (service, _) = service(&app, &owner).await?;
+
+    app.post(format!("/dashboard/services/{}/deployments", service.id))
+        .acting_as(&owner)
+        .await
+        .assert_status(302);
+
+    let deployment = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service.id))
+        .await?
+        .expect("the Deployment exists");
+    let deployment_id = deployment.id.clone();
+
+    let service_id = service.id.clone();
+    laravel::db::query!(
+        r#"UPDATE "service" SET "suspendedFromStatus" = 'deploying', "status" = 'suspended' WHERE "id" = {service_id}"#
+    )
+    .update()
+    .await?;
+
+    let deployed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let deployed_flag = deployed.clone();
+    let _http = client::fake().with("*", move |request: &client::Request| {
+        let url = request.url();
+        if url.ends_with("/v1/deployments") {
+            deployed_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if url.contains("/logs") {
+            client::response().body("{\"sequence\":1,\"message\":\"persisted line\"}\n")
+        } else if url.contains("/v1/builds/") {
+            client::response().json(json!({
+                "buildId": deployment_id,
+                "status": "succeeded",
+                "imageRef": "stealth/service:1",
+                "commitSha": "0123456789abcdef"
+            }))
+        } else {
+            client::response().json(json!({ "buildId": deployment_id, "status": "running" }))
+        }
+    });
+
+    let job = jobs::claim().await?.expect("the Build Job is claimable");
+    let (status, _) = deployments::run_build_job(&job).await?;
+    assert_eq!(status, "failed");
+    assert!(!deployed.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(
+        Service::find(service.id.clone())
+            .await?
+            .expect("the Service exists")
+            .status,
+        "suspended"
+    );
+
+    // Persisted build logs remain readable even without a live agent stream.
+    let response = app
+        .get(format!(
+            "/dashboard/services/{}/deployments/{}/logs",
+            service.id, deployment.id
+        ))
+        .acting_as(&owner)
+        .await;
+    response.assert_status(200);
+    response.assert_see("persisted line");
+
+    Ok(())
+}
+
+async fn owner_with_email(email: &str) -> laravel::Result<User> {
+    owner(email).await
 }

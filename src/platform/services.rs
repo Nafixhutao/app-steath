@@ -87,6 +87,45 @@ pub fn validate_name(value: &str) -> laravel::Result<String> {
     Ok(name.to_owned())
 }
 
+fn is_public_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    let is_cgnat = octets[0] == 100 && (octets[1] & 0xc0) == 64;
+    !ip.is_loopback()
+        && !ip.is_private()
+        && !ip.is_link_local()
+        && !ip.is_unspecified()
+        && !ip.is_broadcast()
+        && !ip.is_multicast()
+        && !ip.is_documentation()
+        && !is_cgnat
+}
+
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => is_public_ipv4(v4),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ipv4(mapped);
+            }
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && !v6.is_multicast()
+                && !v6.is_unique_local()
+                && !v6.is_unicast_link_local()
+        }
+    }
+}
+
+fn is_public_domain(domain: &str) -> bool {
+    let normalized = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    !normalized.is_empty()
+        && normalized != "localhost"
+        && !normalized.ends_with(".localhost")
+        && !normalized.ends_with(".local")
+        && !normalized.ends_with(".internal")
+        && normalized.contains('.')
+}
+
 pub fn validate_repo_url(value: &str) -> laravel::Result<String> {
     let raw = value.trim();
     if raw.is_empty() {
@@ -102,8 +141,13 @@ pub fn validate_repo_url(value: &str) -> laravel::Result<String> {
         return Err(invalid("URL repository tidak boleh memuat kredensial."));
     }
 
-    let host = url.host_str().unwrap_or_default().to_lowercase();
-    if host.is_empty() || host == "localhost" || host.ends_with(".localhost") || host == "127.0.0.1" || host == "::1" {
+    let public_host = match url.host() {
+        Some(url::Host::Domain(domain)) => is_public_domain(domain),
+        Some(url::Host::Ipv4(ip)) => is_public_ip(std::net::IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => is_public_ip(std::net::IpAddr::V6(ip)),
+        None => false,
+    };
+    if !public_host {
         return Err(invalid("URL repository harus menunjuk host publik."));
     }
 

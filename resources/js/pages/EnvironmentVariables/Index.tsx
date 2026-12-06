@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Empty, Field, Modal, inputClass } from '../../components/ui';
+import { ConfirmModal, Empty, Field, Modal, csrfToken, inputClass } from '../../components/ui';
 import { Plus } from '@phosphor-icons/react';
 
 interface ServiceSummary {
@@ -57,7 +57,10 @@ export default function EnvironmentVariablesIndex({
         setRevealError(null);
         const response = await fetch(`/dashboard/services/${service.id}/environment-variables/${variable.id}/reveal`, {
             method: 'POST',
-            headers: { Accept: 'application/json' },
+            headers: {
+                Accept: 'application/json',
+                'X-XSRF-TOKEN': csrfToken(),
+            },
         });
         if (!response.ok) {
             setRevealError('Nilai tidak bisa dibuka. Coba lagi.');

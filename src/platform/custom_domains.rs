@@ -413,10 +413,9 @@ pub async fn verify_domain(
 
     match routed {
         node_agent::Reply::Accepted(state) if state.routed => {}
-        node_agent::Reply::Accepted(_) => {}
         node_agent::Reply::Refused(404) => return Err(ServiceNotRunning.into()),
         node_agent::Reply::Refused(409) => return Err(ServiceNotRunning.into()),
-        node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => {
+        node_agent::Reply::Accepted(_) | node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => {
             let failure = "The Node Agent could not route the hostname. Coba lagi saat node sehat.";
             persist_verification(&domain, "failed", "failed", Some(failure), None).await?;
             audit::record(

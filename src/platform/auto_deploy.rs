@@ -91,7 +91,9 @@ async fn check_one(candidate: Candidate) -> laravel::Result<Counts> {
         ..Counts::default()
     };
 
-    let sha = match head_sha(&candidate.repo_url, &candidate.branch).await {
+    let (repo_url, branch) = normalize_repo_request(&candidate.repo_url, &candidate.branch);
+
+    let sha = match head_sha(&repo_url, &branch).await {
         Ok(Some(sha)) => sha,
         // A branch that does not exist is a configuration the user can still
         // fix; logging it every minute would flood the scheduler output.
@@ -103,7 +105,7 @@ async fn check_one(candidate: Candidate) -> laravel::Result<Counts> {
             counts.failed += 1;
             tracing::warn!(
                 service = %candidate.service_id,
-                branch = %candidate.branch,
+                branch = %branch,
                 %error,
                 "auto deploy: could not read the branch head"
             );
@@ -190,6 +192,48 @@ async fn claim(service_id: &str, sha: &str) -> laravel::Result<bool> {
     Ok(updated == 1)
 }
 
+/// Normalizes a GitHub `/tree/<branch>/<subdir>` or `/blob/...` browser URL into
+/// the bare HTTPS clone URL and branch that `git ls-remote` requires.
+fn normalize_repo_request(raw_url: &str, branch: &str) -> (String, String) {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+
+    let Ok(parsed) = url::Url::parse(trimmed) else {
+        return (raw_url.to_owned(), branch.to_owned());
+    };
+    let Some(host) = parsed.host_str() else {
+        return (raw_url.to_owned(), branch.to_owned());
+    };
+
+    let segments: Vec<&str> = parsed
+        .path()
+        .trim_matches('/')
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+
+    let host = host.to_ascii_lowercase();
+    if !matches!(host.as_str(), "github.com" | "www.github.com")
+        || segments.len() < 4
+        || !matches!(segments[2], "blob" | "tree")
+    {
+        return (raw_url.to_owned(), branch.to_owned());
+    }
+
+    let mut clone = parsed.clone();
+    clone.set_path(&format!("/{}/{}.git", segments[0], segments[1]));
+    clone.set_query(None);
+    clone.set_fragment(None);
+    if !matches!(clone.scheme(), "https" | "http") {
+        let _ = clone.set_scheme("https");
+    }
+
+    (
+        clone.to_string().trim_end_matches('/').to_owned(),
+        segments[3].to_owned(),
+    )
+}
+
 /// Forgets a claim when the Deployment never started, so the next pass retries.
 async fn release(service_id: &str, sha: &str) -> laravel::Result<()> {
     db::query!(
@@ -204,7 +248,18 @@ async fn release(service_id: &str, sha: &str) -> laravel::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_head;
+    use super::{normalize_repo_request, parse_head};
+
+    #[test]
+    fn normalizes_github_subfolder_urls_for_ls_remote() {
+        let (repo, branch) = normalize_repo_request("https://github.com/example/app/tree/main/apps/web", "old");
+        assert_eq!(repo, "https://github.com/example/app.git");
+        assert_eq!(branch, "main");
+
+        let (plain_repo, plain_branch) = normalize_repo_request("https://github.com/example/app.git", "release");
+        assert_eq!(plain_repo, "https://github.com/example/app.git");
+        assert_eq!(plain_branch, "release");
+    }
 
     #[test]
     fn reads_the_first_full_sha() {

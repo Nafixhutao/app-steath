@@ -102,41 +102,53 @@ pub async fn create_invitation(
     let email = normalize_email(email)?;
     let role = normalize_role(role)?;
 
-    let existing = db::query!(
-        r#"SELECT 1 FROM "member" m JOIN "user" u ON u."id" = m."userId"
-           WHERE m."organizationId" = {organization_id} AND lower(u."email") = {email}
-           LIMIT 1"#
-    )
-    .scalar::<i32>()
-    .await?;
-    if existing.is_some() {
-        return Err(AlreadyMember.into());
-    }
+    let org_id = organization_id.to_owned();
+    let actor_id = actor_user_id.to_owned();
+    let invite_email = email.clone();
+    let invite_role = role.clone();
 
-    let pending = db::query!(
-        r#"SELECT 1 FROM "invitation"
-           WHERE "organizationId" = {organization_id}
-             AND lower("email") = {email} AND "status" = 'pending'
-           LIMIT 1"#
-    )
-    .scalar::<i32>()
-    .await?;
-    if pending.is_some() {
-        return Err(AlreadyInvited.into());
-    }
+    let invitation = db::transaction(async move |_| {
+        db::query!(r#"SELECT pg_advisory_xact_lock(hashtext({org_id}))"#)
+            .statement()
+            .await?;
 
-    let id = str::uuid().to_string();
-    let days = INVITATION_DAYS;
-    let invitation = db::query!(
-        r#"INSERT INTO "invitation"
-             ("id", "organizationId", "email", "role", "status", "expiresAt", "createdAt", "inviterId")
-           VALUES ({id}, {organization_id}, {email}, {role}, 'pending',
-                   now() + make_interval(days => {days}), now(), {actor_user_id})
-           RETURNING *"#
-    )
-    .insert_returning_as::<Invitation>()
-    .await?
-    .ok_or_else(|| laravel::Error::msg("Undangan tidak tersimpan."))?;
+        let existing = db::query!(
+            r#"SELECT 1 FROM "member" m JOIN "user" u ON u."id" = m."userId"
+               WHERE m."organizationId" = {org_id} AND lower(u."email") = {invite_email}
+               LIMIT 1"#
+        )
+        .scalar::<i32>()
+        .await?;
+        if existing.is_some() {
+            return Err(AlreadyMember.into());
+        }
+
+        let pending = db::query!(
+            r#"SELECT 1 FROM "invitation"
+               WHERE "organizationId" = {org_id}
+                 AND lower("email") = {invite_email} AND "status" = 'pending'
+               LIMIT 1"#
+        )
+        .scalar::<i32>()
+        .await?;
+        if pending.is_some() {
+            return Err(AlreadyInvited.into());
+        }
+
+        let id = str::uuid().to_string();
+        let days = INVITATION_DAYS;
+        db::query!(
+            r#"INSERT INTO "invitation"
+                 ("id", "organizationId", "email", "role", "status", "expiresAt", "createdAt", "inviterId")
+               VALUES ({id}, {org_id}, {invite_email}, {invite_role}, 'pending',
+                       now() + make_interval(days => {days}), now(), {actor_id})
+               RETURNING *"#
+        )
+        .insert_returning_as::<Invitation>()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("Undangan tidak tersimpan."))
+    })
+    .await?;
 
     audit::record(
         "invitation.created",
@@ -293,6 +305,15 @@ pub async fn accept(invitation_id: &str, user: &User) -> laravel::Result<(String
         }
         if invitation.email.to_lowercase() != email {
             return Err(WrongEmail.into());
+        }
+
+        let existing_member = Member::query()
+            .filter(Member::organization_id.eq(&invitation.organization_id))
+            .filter(Member::user_id.eq(&user_id))
+            .first()
+            .await?;
+        if existing_member.is_some() {
+            return Err(AlreadyMember.into());
         }
 
         let role = invitation

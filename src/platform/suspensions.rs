@@ -123,8 +123,10 @@ pub async fn suspend_service(service_id: &str) -> laravel::Result<()> {
 /// Restores one Service to the status it had before suspension. An
 /// Organization-level restore passes `organization_override`, because the
 /// Organization itself is still marked suspended until every Service is back.
+/// The row stays locked for the entire Agent call so a concurrent suspension or
+/// failed Agent call cannot leave the DB and router out of sync.
 pub async fn unsuspend_service(service_id: &str, organization_override: bool) -> laravel::Result<()> {
-    let previous = db::transaction(async move |_| {
+    db::transaction(async move |_| {
         #[derive(laravel::db::FromRow)]
         struct State {
             #[db(rename = "suspendedFromStatus")]
@@ -157,23 +159,50 @@ pub async fn unsuspend_service(service_id: &str, organization_override: bool) ->
             }
         }
 
-        Ok(previous)
+        let target_status = if previous == "deploying" {
+            let active = db::query!(
+                r#"SELECT 1 FROM "deployment"
+                   WHERE "serviceId" = {service_id}
+                     AND "status" IN ('queued', 'building', 'deploying')
+                   LIMIT 1"#
+            )
+            .scalar::<i32>()
+            .await?;
+            if active.is_some() {
+                "deploying".to_owned()
+            } else {
+                let running = db::query!(
+                    r#"SELECT 1 FROM "deployment"
+                       WHERE "serviceId" = {service_id} AND "status" = 'running'
+                       LIMIT 1"#
+                )
+                .scalar::<i32>()
+                .await?;
+                if running.is_some() {
+                    "running".to_owned()
+                } else {
+                    "not_deployed".to_owned()
+                }
+            }
+        } else {
+            previous
+        };
+
+        let node = nodes::require_healthy().await?;
+        apply_agent(node_agent::unsuspend_service(&node, service_id, target_status == "running").await).await?;
+
+        db::query!(
+            r#"UPDATE "service"
+               SET "status" = {target_status}, "suspendedFromStatus" = NULL,
+                   "organizationSuspended" = false
+               WHERE "id" = {service_id}"#
+        )
+        .update()
+        .await?;
+
+        Ok(())
     })
-    .await?;
-
-    let node = nodes::require_healthy().await?;
-    apply_agent(node_agent::unsuspend_service(&node, service_id, previous == "running").await).await?;
-
-    db::query!(
-        r#"UPDATE "service"
-           SET "status" = {previous}, "suspendedFromStatus" = NULL,
-               "organizationSuspended" = false
-           WHERE "id" = {service_id}"#
-    )
-    .update()
-    .await?;
-
-    Ok(())
+    .await
 }
 
 /// Suspends every Service in an Organization. A Service already suspended on

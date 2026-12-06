@@ -1,5 +1,7 @@
 use laravel::db::{self, col};
 use laravel::prelude::*;
+use laravel::str;
+use laravel::stream::StreamExt;
 use serde::Serialize;
 
 use crate::models::{Deployment, Service};
@@ -558,6 +560,8 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
         }
     };
 
+    persist_build_logs(&node, &deployment_id).await;
+
     if build.status == "cancelled" {
         mark_cancelled(&deployment_id).await?;
         return Ok(("cancelled".into(), String::new()));
@@ -574,13 +578,25 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
 
     let commit_sha = build.commit_sha.or(details.commit_sha.clone()).unwrap_or_default();
 
-    db::query!(
+    let transitioned = db::query!(
         r#"UPDATE "deployment"
            SET "status" = 'deploying', "imageRef" = {image_ref}, "commitSha" = {commit_sha}
            WHERE "id" = {deployment_id} AND "status" = 'building'"#
     )
     .update()
     .await?;
+
+    if transitioned == 0 {
+        return Ok(("cancelled".into(), String::new()));
+    }
+
+    if service_status(&details.service_id).await.ok().as_deref() == Some("suspended") {
+        let message = "Service ditangguhkan saat Build berjalan.";
+        mark_failed(&deployment_id, message).await?;
+        return Ok(("failed".into(), message.into()));
+    }
+
+    scan_and_store_findings(&node, &deployment_id, &image_ref).await;
 
     run_runtime(&node, &details, &image_ref, &deployment_id).await
 }
@@ -654,12 +670,154 @@ async fn wait_for_build(node: &crate::models::Node, build_id: &str) -> Option<no
     None
 }
 
+async fn persist_build_logs(node: &crate::models::Node, deployment_id: &str) {
+    let last_sequence = db::query!(
+        r#"SELECT COALESCE(MAX("sequence"), 0)::bigint FROM "build_log" WHERE "deploymentId" = {deployment_id}"#
+    )
+    .scalar::<i64>()
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(0);
+
+    let upstream = match node_agent::open_build_logs(node, deployment_id, last_sequence).await {
+        Ok(upstream) => upstream,
+        Err(error) => {
+            tracing::debug!(deployment = %deployment_id, %error, "build log stream unavailable for persistence");
+            return;
+        }
+    };
+
+    let mut chunks = upstream.chunks();
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+
+    while let Some(chunk) = chunks.next().await {
+        let Ok(chunk) = chunk else {
+            break;
+        };
+        buffer.extend_from_slice(&chunk);
+
+        while let Some(position) = buffer.iter().position(|byte| *byte == b'\n') {
+            let line = String::from_utf8_lossy(&buffer[..position]).trim().to_owned();
+            buffer.drain(..=position);
+            if !line.is_empty() {
+                lines.push(line);
+            }
+        }
+    }
+
+    let trailing = String::from_utf8_lossy(&buffer).trim().to_owned();
+    if !trailing.is_empty() {
+        lines.push(trailing);
+    }
+
+    for line in lines {
+        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        let Some(sequence) = parsed.get("sequence").and_then(serde_json::Value::as_i64) else {
+            continue;
+        };
+        let Ok(sequence) = i32::try_from(sequence) else {
+            continue;
+        };
+        let Some(message) = parsed.get("message").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+
+        if let Err(error) = db::query!(
+            r#"INSERT INTO "build_log" ("deploymentId", "sequence", "message")
+               VALUES ({deployment_id}, {sequence}, {message})
+               ON CONFLICT ("deploymentId", "sequence") DO NOTHING"#
+        )
+        .statement()
+        .await
+        {
+            tracing::warn!(deployment = %deployment_id, %error, "could not store build log line");
+            break;
+        }
+    }
+}
+
+fn normalize_scanner(scanner: &str) -> &str {
+    match scanner.trim().to_ascii_lowercase().as_str() {
+        "clamav" => "clamav",
+        _ => "trivy",
+    }
+}
+
+fn normalize_severity(severity: &str) -> &str {
+    match severity.trim().to_ascii_lowercase().as_str() {
+        "critical" => "critical",
+        "high" => "high",
+        "medium" => "medium",
+        "low" => "low",
+        "info" => "info",
+        _ => "unknown",
+    }
+}
+
+/// Scans a newly built image via the Node Agent and stores findings in `scan_finding`.
+/// Scanning is advisory: an unreachable scanner is logged rather than blocking deploy.
+async fn scan_and_store_findings(node: &crate::models::Node, deployment_id: &str, image_ref: &str) {
+    let report = match node_agent::scan_image(
+        node,
+        &node_agent::ScanRequest {
+            deployment_id: deployment_id.to_owned(),
+            image_ref: image_ref.to_owned(),
+        },
+    )
+    .await
+    {
+        node_agent::Reply::Accepted(report) => report,
+        node_agent::Reply::Refused(status) => {
+            tracing::warn!(deployment = %deployment_id, status, "image scan refused by agent");
+            return;
+        }
+        node_agent::Reply::Unreachable => {
+            tracing::warn!(deployment = %deployment_id, "image scan unreachable on agent");
+            return;
+        }
+    };
+
+    for finding in report.findings {
+        let id = str::uuid().to_string();
+        let scanner = normalize_scanner(&finding.scanner);
+        let severity = normalize_severity(&finding.severity);
+        let details = finding.details.unwrap_or_default();
+        let is_secret = details.get("kind").and_then(serde_json::Value::as_str) == Some("secret");
+        let urgent = scanner == "clamav" || matches!(severity, "critical" | "high") || is_secret;
+        let title = if finding.title.trim().is_empty() {
+            "Temuan keamanan".to_owned()
+        } else {
+            finding.title
+        };
+        let details_json = serde_json::Value::Object(details).to_string();
+
+        if let Err(error) = db::query!(
+            r#"INSERT INTO "scan_finding" ("id", "deploymentId", "scanner", "severity", "title", "details", "urgent")
+               VALUES ({id}, {deployment_id}, {scanner}, {severity}, {title}, {details_json}::jsonb, {urgent})"#
+        )
+        .statement()
+        .await
+        {
+            tracing::warn!(deployment = %deployment_id, %error, "could not store scan finding");
+        }
+    }
+}
+
 async fn run_runtime(
     node: &crate::models::Node,
     details: &BuildDetails,
     image_ref: &str,
     deployment_id: &str,
 ) -> laravel::Result<(String, String)> {
+    if service_status(&details.service_id).await.ok().as_deref() == Some("suspended") {
+        let message = "Service ditangguhkan dan tidak bisa di-deploy.";
+        mark_failed(deployment_id, message).await?;
+        return Ok(("failed".into(), message.into()));
+    }
     let mut variables = environment_variables::decrypt_all(&details.service_id)
         .await?
         .into_iter()

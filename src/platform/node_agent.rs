@@ -613,3 +613,64 @@ pub async fn remove_service(node: &Node, service_id: &str) -> Reply<serde_json::
     )
     .await
 }
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceUsageSample {
+    pub service_id: String,
+    pub cpu_usage: f64,
+    pub memory_usage_mb: i64,
+    pub volume_usage_mb: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseUsageSample {
+    pub database_name: String,
+    pub usage_mb: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageReport {
+    pub captured_at: String,
+    #[serde(default)]
+    pub services: Vec<ServiceUsageSample>,
+    #[serde(default)]
+    pub databases: Vec<DatabaseUsageSample>,
+}
+
+/// Reads per-Service and per-Database usage from the Node Agent.
+pub async fn read_usage(node: &Node) -> Reply<UsageReport> {
+    send(request(node).get("/v1/usage")).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRequest {
+    pub deployment_id: String,
+    pub image_ref: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanFinding {
+    pub scanner: String,
+    pub severity: String,
+    pub title: String,
+    #[serde(default)]
+    pub details: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    pub deployment_id: String,
+    #[serde(default)]
+    pub findings: Vec<ScanFinding>,
+}
+
+/// Scans a built image for vulnerabilities, secrets, misconfigurations, and malware.
+pub async fn scan_image(node: &Node, input: &ScanRequest) -> Reply<ScanReport> {
+    send(request(node).post("/v1/scans").timeout(10.minutes()).json(input)).await
+}

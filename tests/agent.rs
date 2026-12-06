@@ -170,12 +170,20 @@ async fn proxies_session_calls_to_the_signed_runtime(app: Application) -> larave
         .await
         .assert_status(200);
 
-    // A repository URL that isn't a public HTTPS clone is refused before any call.
-    app.post("/dashboard/ai-agent/sessions")
-        .acting_as(&user)
-        .json(json!({ "repoUrl": "git@github.com:acme/api.git" }))
-        .await
-        .assert_status(422);
+    // Repository URLs that are not public HTTPS clones are refused before any call.
+    for bad_url in [
+        "git@github.com:acme/api.git",
+        "https://127.0.0.1/acme/api",
+        "https://[::1]/acme/api",
+        "https://169.254.169.254/acme/api",
+        "https://user:pass@github.com/acme/api",
+    ] {
+        app.post("/dashboard/ai-agent/sessions")
+            .acting_as(&user)
+            .json(json!({ "repoUrl": bad_url }))
+            .await
+            .assert_status(422);
+    }
 
     unsafe {
         std::env::remove_var("AI_AGENT_RUNTIME_URL");

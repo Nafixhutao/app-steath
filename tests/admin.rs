@@ -297,3 +297,38 @@ async fn suspends_every_service_when_the_organization_is_suspended(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn unsuspend_resolves_stale_deploying_status_when_no_deployment_is_active(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = user("admin@example.com", true).await?;
+    let owner = user("owner@example.com", false).await?;
+    healthy_node().await?;
+    let (service, _) = running_service(&app, &owner).await?;
+
+    let service_id = service.id.clone();
+    laravel::db::query!(r#"UPDATE "service" SET "status" = 'deploying' WHERE "id" = {service_id}"#)
+        .update()
+        .await?;
+
+    let _http = client::fake().with("*", |_: &client::Request| json!({ "serviceId": "ignored" }));
+
+    app.post(format!("/admin/suspensions/services/{}", service.id))
+        .acting_as(&admin)
+        .form([("action", "suspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    app.post(format!("/admin/suspensions/services/{}", service.id))
+        .acting_as(&admin)
+        .form([("action", "unsuspend")])
+        .await
+        .assert_redirect_to("/admin/abuse-reports");
+
+    let restored = Service::find(service.id).await?.expect("the Service exists");
+    assert_eq!(restored.status, "not_deployed");
+    assert_eq!(restored.suspended_from_status, None);
+
+    Ok(())
+}

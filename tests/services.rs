@@ -123,17 +123,20 @@ async fn rejects_repository_urls_that_are_not_public_https(app: Application) -> 
     let project = project(&app, &owner).await?;
     let path = format!("/dashboard/projects/{}/services", project.id);
 
-    app.post(path.clone())
-        .acting_as(&owner)
-        .form([("name", "satu"), ("repo_url", "http://github.com/acme/app")])
-        .await
-        .assert_status(422);
-
-    app.post(path)
-        .acting_as(&owner)
-        .form([("name", "satu"), ("repo_url", "https://localhost/app")])
-        .await
-        .assert_status(422);
+    for bad_url in [
+        "http://github.com/acme/app",
+        "https://localhost/app",
+        "https://[::1]/app",
+        "https://169.254.169.254/latest",
+        "https://10.0.0.1/acme/app",
+        "https://agent:8081/acme/app",
+    ] {
+        app.post(path.clone())
+            .acting_as(&owner)
+            .form([("name", "satu"), ("repo_url", bad_url)])
+            .await
+            .assert_status(422);
+    }
 
     assert_eq!(Service::query().count().await?, 0);
 

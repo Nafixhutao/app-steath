@@ -331,14 +331,6 @@ CREATE TABLE public.abuse_report (
     CONSTRAINT abuse_report_category_values CHECK ((category = ANY (ARRAY['malware'::text, 'phishing'::text, 'spam'::text, 'copyright'::text, 'other'::text]))),
     CONSTRAINT abuse_report_status_values CHECK ((status = ANY (ARRAY['new'::text, 'triaged'::text, 'resolved'::text, 'dismissed'::text])))
 );
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN id SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN "targetUrl" SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN category SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN description SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN "reporterEmail" SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN status SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN "createdAt" SET (pg_attver=388850664);
-ALTER TABLE ONLY public.abuse_report ALTER COLUMN "updatedAt" SET (pg_attver=388850664);
 
 
 --
@@ -350,9 +342,6 @@ CREATE TABLE public.abuse_report_rate_limit (
     "windowStartedAt" timestamp with time zone NOT NULL,
     count integer NOT NULL
 );
-ALTER TABLE ONLY public.abuse_report_rate_limit ALTER COLUMN "ipHash" SET (pg_attver=388875600);
-ALTER TABLE ONLY public.abuse_report_rate_limit ALTER COLUMN "windowStartedAt" SET (pg_attver=388875600);
-ALTER TABLE ONLY public.abuse_report_rate_limit ALTER COLUMN count SET (pg_attver=388875600);
 
 
 --
@@ -374,19 +363,6 @@ CREATE TABLE public.account (
     "createdAt" timestamp with time zone NOT NULL,
     "updatedAt" timestamp with time zone NOT NULL
 );
-ALTER TABLE ONLY public.account ALTER COLUMN id SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "accountId" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "providerId" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "userId" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "accessToken" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "refreshToken" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "idToken" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "accessTokenExpiresAt" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "refreshTokenExpiresAt" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN scope SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN password SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "createdAt" SET (pg_attver=388886928);
-ALTER TABLE ONLY public.account ALTER COLUMN "updatedAt" SET (pg_attver=388886928);
 
 
 --
@@ -402,13 +378,6 @@ CREATE TABLE public.admin_assistant_conversation (
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
     "archivedAt" timestamp with time zone
 );
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN id SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN "adminUserId" SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN title SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN model SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN "createdAt" SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN "updatedAt" SET (pg_attver=388907600);
-ALTER TABLE ONLY public.admin_assistant_conversation ALTER COLUMN "archivedAt" SET (pg_attver=388907600);
 
 
 --
@@ -423,12 +392,6 @@ CREATE TABLE public.admin_assistant_message (
     metadata jsonb,
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN id SET (pg_attver=388923272);
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN "conversationId" SET (pg_attver=388923272);
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN role SET (pg_attver=388923272);
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN parts SET (pg_attver=388923272);
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN metadata SET (pg_attver=388923272);
-ALTER TABLE ONLY public.admin_assistant_message ALTER COLUMN "createdAt" SET (pg_attver=388923272);
 
 
 --
@@ -442,11 +405,6 @@ CREATE TABLE public.admin_assistant_model_speed (
     samples integer DEFAULT 0 NOT NULL,
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.admin_assistant_model_speed ALTER COLUMN model SET (pg_attver=388936536);
-ALTER TABLE ONLY public.admin_assistant_model_speed ALTER COLUMN tokens SET (pg_attver=388936536);
-ALTER TABLE ONLY public.admin_assistant_model_speed ALTER COLUMN "decodeMs" SET (pg_attver=388936536);
-ALTER TABLE ONLY public.admin_assistant_model_speed ALTER COLUMN samples SET (pg_attver=388936536);
-ALTER TABLE ONLY public.admin_assistant_model_speed ALTER COLUMN "updatedAt" SET (pg_attver=388936536);
 
 
 --
@@ -460,11 +418,6 @@ CREATE TABLE public.admin_assistant_usage (
     "promptTokens" bigint DEFAULT 0 NOT NULL,
     "completionTokens" bigint DEFAULT 0 NOT NULL
 );
-ALTER TABLE ONLY public.admin_assistant_usage ALTER COLUMN "adminUserId" SET (pg_attver=388951712);
-ALTER TABLE ONLY public.admin_assistant_usage ALTER COLUMN day SET (pg_attver=388951712);
-ALTER TABLE ONLY public.admin_assistant_usage ALTER COLUMN requests SET (pg_attver=388951712);
-ALTER TABLE ONLY public.admin_assistant_usage ALTER COLUMN "promptTokens" SET (pg_attver=388951712);
-ALTER TABLE ONLY public.admin_assistant_usage ALTER COLUMN "completionTokens" SET (pg_attver=388951712);
 
 
 --
@@ -485,18 +438,6 @@ CREATE TABLE public.admin_db_metric (
     "uptimeSeconds" numeric(12,2) NOT NULL,
     "capturedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN id SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN connections SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "maxConnections" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "activeQueries" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "cacheHitRatioKnown" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "cacheHitRatioPercent" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "transactionsPerSec" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "queryLatencyMs" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "replicationStandbys" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "databaseSizeBytes" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "uptimeSeconds" SET (pg_attver=388966296);
-ALTER TABLE ONLY public.admin_db_metric ALTER COLUMN "capturedAt" SET (pg_attver=388966296);
 
 
 --
@@ -517,16 +458,6 @@ CREATE TABLE public.admin_incident (
     CONSTRAINT admin_incident_severity_check CHECK ((severity = ANY (ARRAY['info'::text, 'warning'::text, 'critical'::text]))),
     CONSTRAINT admin_incident_status_check CHECK ((status = ANY (ARRAY['investigating'::text, 'identified'::text, 'monitoring'::text, 'resolved'::text])))
 );
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN id SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN title SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN severity SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN status SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN services SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN "startedAt" SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN "resolvedAt" SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN "createdByAccountId" SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN "createdAt" SET (pg_attver=388983000);
-ALTER TABLE ONLY public.admin_incident ALTER COLUMN "updatedAt" SET (pg_attver=388983000);
 
 
 --
@@ -542,12 +473,6 @@ CREATE TABLE public.admin_incident_event (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT admin_incident_event_kind_check CHECK ((kind = ANY (ARRAY['alert'::text, 'deployment'::text, 'restart'::text, 'backup'::text, 'configuration'::text, 'monitor'::text, 'note'::text])))
 );
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN id SET (pg_attver=389003280);
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN "incidentId" SET (pg_attver=389003280);
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN kind SET (pg_attver=389003280);
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN message SET (pg_attver=389003280);
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN "actorAccountId" SET (pg_attver=389003280);
-ALTER TABLE ONLY public.admin_incident_event ALTER COLUMN "createdAt" SET (pg_attver=389003280);
 
 
 --
@@ -567,17 +492,6 @@ CREATE TABLE public.admin_redis_metric (
     "uptimeSeconds" numeric(12,2) NOT NULL,
     "capturedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN id SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN connections SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "maxClients" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "opsPerSec" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "hitRateKnown" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "hitRatePercent" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "memoryUsedBytes" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "memoryMaxBytes" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN keys SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "uptimeSeconds" SET (pg_attver=389020120);
-ALTER TABLE ONLY public.admin_redis_metric ALTER COLUMN "capturedAt" SET (pg_attver=389020120);
 
 
 --
@@ -594,14 +508,6 @@ CREATE TABLE public.assistant_provider (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN id SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN label SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN "baseUrl" SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN "apiKeyEncrypted" SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN "defaultModel" SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN active SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN "createdAt" SET (pg_attver=389035840);
-ALTER TABLE ONLY public.assistant_provider ALTER COLUMN "updatedAt" SET (pg_attver=389035840);
 
 
 --
@@ -618,13 +524,6 @@ CREATE TABLE public.audit_event (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT audit_event_platform_actor_required CHECK ((("organizationId" IS NOT NULL) OR (("actorUserId" IS NOT NULL) AND (action ~~ 'platform.%'::text))))
 );
-ALTER TABLE ONLY public.audit_event ALTER COLUMN id SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN "organizationId" SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN "actorUserId" SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN "targetUserId" SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN action SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN details SET (pg_attver=389051976);
-ALTER TABLE ONLY public.audit_event ALTER COLUMN "createdAt" SET (pg_attver=389051976);
 
 
 --
@@ -669,19 +568,6 @@ CREATE TABLE public.backup (
     CONSTRAINT "backup_storageProvider_check" CHECK (("storageProvider" = ANY (ARRAY['s3'::text, 'local'::text]))),
     CONSTRAINT backup_target_type_values CHECK (("targetType" = ANY (ARRAY['database'::text, 'volume'::text, 'platform'::text])))
 );
-ALTER TABLE ONLY public.backup ALTER COLUMN id SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "organizationId" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "projectId" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "targetType" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "targetId" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN status SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "storageKey" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "storageProvider" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "sizeBytes" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "errorMessage" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "createdAt" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "updatedAt" SET (pg_attver=389074656);
-ALTER TABLE ONLY public.backup ALTER COLUMN "expiresAt" SET (pg_attver=389074656);
 
 
 --
@@ -694,10 +580,6 @@ CREATE TABLE public.build_log (
     message text NOT NULL,
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.build_log ALTER COLUMN "deploymentId" SET (pg_attver=389100512);
-ALTER TABLE ONLY public.build_log ALTER COLUMN sequence SET (pg_attver=389100512);
-ALTER TABLE ONLY public.build_log ALTER COLUMN message SET (pg_attver=389100512);
-ALTER TABLE ONLY public.build_log ALTER COLUMN "createdAt" SET (pg_attver=389100512);
 
 
 --
@@ -709,9 +591,6 @@ CREATE TABLE public.cache (
     value text NOT NULL,
     expiration timestamp(6) without time zone NOT NULL
 );
-ALTER TABLE ONLY public.cache ALTER COLUMN key SET (pg_attver=505835232);
-ALTER TABLE ONLY public.cache ALTER COLUMN value SET (pg_attver=505835232);
-ALTER TABLE ONLY public.cache ALTER COLUMN expiration SET (pg_attver=505835232);
 
 
 --
@@ -723,9 +602,6 @@ CREATE TABLE public.cache_locks (
     owner character varying(255) NOT NULL,
     expiration timestamp(6) without time zone NOT NULL
 );
-ALTER TABLE ONLY public.cache_locks ALTER COLUMN key SET (pg_attver=505850008);
-ALTER TABLE ONLY public.cache_locks ALTER COLUMN owner SET (pg_attver=505850008);
-ALTER TABLE ONLY public.cache_locks ALTER COLUMN expiration SET (pg_attver=505850008);
 
 
 --
@@ -746,16 +622,6 @@ CREATE TABLE public.custom_domain (
     CONSTRAINT "custom_domain_certificateStatus_check" CHECK (("certificateStatus" = ANY (ARRAY['pending'::text, 'issued'::text, 'failed'::text]))),
     CONSTRAINT custom_domain_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'failed'::text])))
 );
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN id SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "serviceId" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN hostname SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN status SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "verificationToken" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "certificateStatus" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "verifiedAt" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "lastError" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "createdAt" SET (pg_attver=389116904);
-ALTER TABLE ONLY public.custom_domain ALTER COLUMN "updatedAt" SET (pg_attver=389116904);
 
 
 --
@@ -780,18 +646,6 @@ CREATE TABLE public.database (
     CONSTRAINT "database_storageLimitMb_check" CHECK ((("storageLimitMb" > 0) AND ("storageLimitMb" <= 1024))),
     CONSTRAINT database_version_check CHECK ((((engine = 'postgres'::text) AND (version = '16'::text)) OR ((engine = 'mysql'::text) AND (version = '8'::text))))
 );
-ALTER TABLE ONLY public.database ALTER COLUMN id SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "projectId" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN engine SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN version SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "databaseName" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN username SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "encryptedPassword" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "storageLimitMb" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN status SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "createdAt" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "updatedAt" SET (pg_attver=389137688);
-ALTER TABLE ONLY public.database ALTER COLUMN "phpMyAdminHostname" SET (pg_attver=389137688);
 
 
 --
@@ -807,11 +661,6 @@ CREATE TABLE public.database_proxy (
     CONSTRAINT database_proxy_allowlist_check CHECK ((cardinality(allowlist) > 0)),
     CONSTRAINT database_proxy_port_check CHECK (((port >= 20000) AND (port <= 29999)))
 );
-ALTER TABLE ONLY public.database_proxy ALTER COLUMN "databaseId" SET (pg_attver=389172008);
-ALTER TABLE ONLY public.database_proxy ALTER COLUMN port SET (pg_attver=389172008);
-ALTER TABLE ONLY public.database_proxy ALTER COLUMN allowlist SET (pg_attver=389172008);
-ALTER TABLE ONLY public.database_proxy ALTER COLUMN "createdAt" SET (pg_attver=389172008);
-ALTER TABLE ONLY public.database_proxy ALTER COLUMN "updatedAt" SET (pg_attver=389172008);
 
 
 --
@@ -834,19 +683,6 @@ CREATE TABLE public.deployment (
     "envRevision" integer DEFAULT 0 NOT NULL,
     CONSTRAINT deployment_status_values CHECK ((status = ANY (ARRAY['queued'::text, 'building'::text, 'deploying'::text, 'running'::text, 'failed'::text, 'cancelled'::text])))
 );
-ALTER TABLE ONLY public.deployment ALTER COLUMN id SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "serviceId" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN status SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "commitSha" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "imageRef" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "buildLogKey" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "runtimeLogKey" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "errorMessage" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "createdBy" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "startedAt" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "finishedAt" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "createdAt" SET (pg_attver=389189192);
-ALTER TABLE ONLY public.deployment ALTER COLUMN "envRevision" SET (pg_attver=389189192);
 
 
 --
@@ -871,20 +707,6 @@ CREATE TABLE public.email_outbox (
     CONSTRAINT email_outbox_provider_check CHECK ((provider = ANY (ARRAY['resend'::text, 'mailjet'::text]))),
     CONSTRAINT email_outbox_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'sending'::text, 'sent'::text, 'failed'::text])))
 );
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN id SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "toEmail" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN subject SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN html SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN text SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN status SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN provider SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "providerMessageId" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN attempts SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "nextAttemptAt" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "lastError" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "sentAt" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "createdAt" SET (pg_attver=389208856);
-ALTER TABLE ONLY public.email_outbox ALTER COLUMN "updatedAt" SET (pg_attver=389208856);
 
 
 --
@@ -914,23 +736,6 @@ CREATE TABLE public.email_provider (
     CONSTRAINT email_provider_priority_check CHECK (((priority >= 1) AND (priority <= 9))),
     CONSTRAINT email_provider_provider_check CHECK ((provider = ANY (ARRAY['resend'::text, 'mailjet'::text])))
 );
-ALTER TABLE ONLY public.email_provider ALTER COLUMN provider SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN enabled SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN priority SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "apiKeyEncrypted" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "apiSecretEncrypted" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "fromEmail" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "fromName" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "monthlyLimit" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "dailyLimit" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "usedMonth" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "usedDay" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "quotaMonth" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "quotaDay" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "lastError" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "lastTestedAt" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "createdAt" SET (pg_attver=389232824);
-ALTER TABLE ONLY public.email_provider ALTER COLUMN "updatedAt" SET (pg_attver=389232824);
 
 
 --
@@ -946,13 +751,6 @@ CREATE TABLE public.environment_variable (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN id SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN "serviceId" SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN key SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN "valueCiphertext" SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN "createdBy" SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN "createdAt" SET (pg_attver=389264224);
-ALTER TABLE ONLY public.environment_variable ALTER COLUMN "updatedAt" SET (pg_attver=389264224);
 
 
 --
@@ -968,13 +766,6 @@ CREATE TABLE public.failed_jobs (
     error text NOT NULL,
     failed_at timestamp(6) without time zone NOT NULL
 );
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN id SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN job_id SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN connection SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN queue SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN payload SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN error SET (pg_attver=505893232);
-ALTER TABLE ONLY public.failed_jobs ALTER COLUMN failed_at SET (pg_attver=505893232);
 
 
 --
@@ -1010,14 +801,6 @@ CREATE TABLE public.invitation (
     "createdAt" timestamp with time zone NOT NULL,
     "inviterId" text NOT NULL
 );
-ALTER TABLE ONLY public.invitation ALTER COLUMN id SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN "organizationId" SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN email SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN role SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN status SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN "expiresAt" SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN "createdAt" SET (pg_attver=389279480);
-ALTER TABLE ONLY public.invitation ALTER COLUMN "inviterId" SET (pg_attver=389279480);
 
 
 --
@@ -1037,16 +820,6 @@ CREATE TABLE public.job (
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT job_status_values CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text])))
 );
-ALTER TABLE ONLY public.job ALTER COLUMN id SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN type SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN payload SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN status SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN attempts SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN "runAt" SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN "lockedAt" SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN "lastError" SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN "createdAt" SET (pg_attver=389298664);
-ALTER TABLE ONLY public.job ALTER COLUMN "updatedAt" SET (pg_attver=389298664);
 
 
 --
@@ -1058,9 +831,6 @@ CREATE TABLE public.job_batch_jobs (
     job_id character varying(36) NOT NULL,
     status character varying(16) NOT NULL
 );
-ALTER TABLE ONLY public.job_batch_jobs ALTER COLUMN batch_id SET (pg_attver=505929616);
-ALTER TABLE ONLY public.job_batch_jobs ALTER COLUMN job_id SET (pg_attver=505929616);
-ALTER TABLE ONLY public.job_batch_jobs ALTER COLUMN status SET (pg_attver=505929616);
 
 
 --
@@ -1078,15 +848,6 @@ CREATE TABLE public.job_batches (
     cancelled_at timestamp(6) without time zone,
     finished_at timestamp(6) without time zone
 );
-ALTER TABLE ONLY public.job_batches ALTER COLUMN id SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN name SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN total_jobs SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN pending_jobs SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN failed_jobs SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN options SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN created_at SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN cancelled_at SET (pg_attver=505914792);
-ALTER TABLE ONLY public.job_batches ALTER COLUMN finished_at SET (pg_attver=505914792);
 
 
 --
@@ -1102,13 +863,6 @@ CREATE TABLE public.jobs (
     available_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL
 );
-ALTER TABLE ONLY public.jobs ALTER COLUMN id SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN queue SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN payload SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN attempts SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN reserved_at SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN available_at SET (pg_attver=505871608);
-ALTER TABLE ONLY public.jobs ALTER COLUMN created_at SET (pg_attver=505871608);
 
 
 --
@@ -1141,11 +895,6 @@ CREATE TABLE public.member (
     role text DEFAULT 'member'::text NOT NULL,
     "createdAt" timestamp with time zone NOT NULL
 );
-ALTER TABLE ONLY public.member ALTER COLUMN id SET (pg_attver=389319072);
-ALTER TABLE ONLY public.member ALTER COLUMN "organizationId" SET (pg_attver=389319072);
-ALTER TABLE ONLY public.member ALTER COLUMN "userId" SET (pg_attver=389319072);
-ALTER TABLE ONLY public.member ALTER COLUMN role SET (pg_attver=389319072);
-ALTER TABLE ONLY public.member ALTER COLUMN "createdAt" SET (pg_attver=389319072);
 
 
 --
@@ -1157,9 +906,6 @@ CREATE TABLE public.migrations (
     migration character varying(255) NOT NULL,
     batch integer NOT NULL
 );
-ALTER TABLE ONLY public.migrations ALTER COLUMN id SET (pg_attver=505805416);
-ALTER TABLE ONLY public.migrations ALTER COLUMN migration SET (pg_attver=505805416);
-ALTER TABLE ONLY public.migrations ALTER COLUMN batch SET (pg_attver=505805416);
 
 
 --
@@ -1197,14 +943,6 @@ CREATE TABLE public.node (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT node_status_values CHECK ((status = ANY (ARRAY['unknown'::text, 'healthy'::text, 'unhealthy'::text])))
 );
-ALTER TABLE ONLY public.node ALTER COLUMN id SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN name SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN "baseUrl" SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN "tokenHash" SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN status SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN "lastSeenAt" SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN capacity SET (pg_attver=389332664);
-ALTER TABLE ONLY public.node ALTER COLUMN "createdAt" SET (pg_attver=389332664);
 
 
 --
@@ -1221,14 +959,6 @@ CREATE TABLE public.node_host_metric (
     "storageTotalMb" integer NOT NULL,
     "capturedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN id SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "nodeId" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "cpuPercent" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "memoryUsedMb" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "memoryTotalMb" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "storageUsedMb" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "storageTotalMb" SET (pg_attver=389350072);
-ALTER TABLE ONLY public.node_host_metric ALTER COLUMN "capturedAt" SET (pg_attver=389350072);
 
 
 --
@@ -1242,11 +972,6 @@ CREATE TABLE public.oauth_provider_config (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.oauth_provider_config ALTER COLUMN provider SET (pg_attver=389364952);
-ALTER TABLE ONLY public.oauth_provider_config ALTER COLUMN "clientId" SET (pg_attver=389364952);
-ALTER TABLE ONLY public.oauth_provider_config ALTER COLUMN "clientSecret" SET (pg_attver=389364952);
-ALTER TABLE ONLY public.oauth_provider_config ALTER COLUMN "createdAt" SET (pg_attver=389364952);
-ALTER TABLE ONLY public.oauth_provider_config ALTER COLUMN "updatedAt" SET (pg_attver=389364952);
 
 
 --
@@ -1262,13 +987,6 @@ CREATE TABLE public.organization (
     metadata text,
     "suspendedAt" timestamp with time zone
 );
-ALTER TABLE ONLY public.organization ALTER COLUMN id SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN name SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN slug SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN logo SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN "createdAt" SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN metadata SET (pg_attver=389378568);
-ALTER TABLE ONLY public.organization ALTER COLUMN "suspendedAt" SET (pg_attver=389378568);
 
 
 --
@@ -1280,9 +998,6 @@ CREATE TABLE public.platform_schema_migrations (
     applied_at timestamp with time zone DEFAULT now() NOT NULL,
     checksum text
 );
-ALTER TABLE ONLY public.platform_schema_migrations ALTER COLUMN id SET (pg_attver=389392304);
-ALTER TABLE ONLY public.platform_schema_migrations ALTER COLUMN applied_at SET (pg_attver=389392304);
-ALTER TABLE ONLY public.platform_schema_migrations ALTER COLUMN checksum SET (pg_attver=389392304);
 
 
 --
@@ -1297,12 +1012,6 @@ CREATE TABLE public.project (
     "createdAt" timestamp with time zone DEFAULT now() NOT NULL,
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.project ALTER COLUMN id SET (pg_attver=389404408);
-ALTER TABLE ONLY public.project ALTER COLUMN "organizationId" SET (pg_attver=389404408);
-ALTER TABLE ONLY public.project ALTER COLUMN name SET (pg_attver=389404408);
-ALTER TABLE ONLY public.project ALTER COLUMN slug SET (pg_attver=389404408);
-ALTER TABLE ONLY public.project ALTER COLUMN "createdAt" SET (pg_attver=389404408);
-ALTER TABLE ONLY public.project ALTER COLUMN "updatedAt" SET (pg_attver=389404408);
 
 
 --
@@ -1326,19 +1035,6 @@ CREATE TABLE public.restore (
     CONSTRAINT restore_status_values CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'completed'::text, 'failed'::text]))),
     CONSTRAINT restore_target_type_values CHECK (("targetType" = ANY (ARRAY['database'::text, 'volume'::text])))
 );
-ALTER TABLE ONLY public.restore ALTER COLUMN id SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "organizationId" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "projectId" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "backupId" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "targetType" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "targetId" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN status SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "errorMessage" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "createdBy" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "createdAt" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "startedAt" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "finishedAt" SET (pg_attver=389418664);
-ALTER TABLE ONLY public.restore ALTER COLUMN "updatedAt" SET (pg_attver=389418664);
 
 
 --
@@ -1357,14 +1053,6 @@ CREATE TABLE public.scan_finding (
     CONSTRAINT scan_finding_scanner_values CHECK ((scanner = ANY (ARRAY['trivy'::text, 'clamav'::text]))),
     CONSTRAINT scan_finding_severity_values CHECK ((severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'info'::text, 'unknown'::text])))
 );
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN id SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN "deploymentId" SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN scanner SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN severity SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN title SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN details SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN urgent SET (pg_attver=389444224);
-ALTER TABLE ONLY public.scan_finding ALTER COLUMN "createdAt" SET (pg_attver=389444224);
 
 
 --
@@ -1398,28 +1086,6 @@ CREATE TABLE public.service (
     CONSTRAINT service_status_values CHECK ((status = ANY (ARRAY['not_deployed'::text, 'deploying'::text, 'running'::text, 'stopped'::text, 'failed'::text, 'suspended'::text]))),
     CONSTRAINT service_suspended_from_status_values CHECK ((("suspendedFromStatus" IS NULL) OR ("suspendedFromStatus" = ANY (ARRAY['running'::text, 'stopped'::text, 'not_deployed'::text, 'failed'::text, 'deploying'::text]))))
 );
-ALTER TABLE ONLY public.service ALTER COLUMN id SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "projectId" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN name SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN slug SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "repoUrl" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN branch SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "dockerfilePath" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "containerPort" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "healthPath" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN status SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "platformHostname" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "cpuLimit" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "memoryLimitMb" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "createdAt" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "updatedAt" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "envRevision" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "suspendedFromStatus" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "organizationSuspended" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "autoDeploy" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "lastAutoDeploySha" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "previewOfServiceId" SET (pg_attver=389463904);
-ALTER TABLE ONLY public.service ALTER COLUMN "previewExpiresAt" SET (pg_attver=389463904);
 
 
 --
@@ -1431,8 +1097,6 @@ CREATE TABLE public.service_env_dependency (
     "dependsOnServiceId" text NOT NULL,
     CONSTRAINT service_env_dependency_not_self CHECK (("serviceId" <> "dependsOnServiceId"))
 );
-ALTER TABLE ONLY public.service_env_dependency ALTER COLUMN "serviceId" SET (pg_attver=389503888);
-ALTER TABLE ONLY public.service_env_dependency ALTER COLUMN "dependsOnServiceId" SET (pg_attver=389503888);
 
 
 --
@@ -1450,15 +1114,6 @@ CREATE TABLE public.session (
     "userId" text NOT NULL,
     "activeOrganizationId" text
 );
-ALTER TABLE ONLY public.session ALTER COLUMN id SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "expiresAt" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN token SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "createdAt" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "updatedAt" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "ipAddress" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "userAgent" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "userId" SET (pg_attver=389516880);
-ALTER TABLE ONLY public.session ALTER COLUMN "activeOrganizationId" SET (pg_attver=389516880);
 
 
 --
@@ -1473,12 +1128,6 @@ CREATE TABLE public.sessions (
     payload text NOT NULL,
     last_activity timestamp(6) without time zone NOT NULL
 );
-ALTER TABLE ONLY public.sessions ALTER COLUMN id SET (pg_attver=505815568);
-ALTER TABLE ONLY public.sessions ALTER COLUMN user_id SET (pg_attver=505815568);
-ALTER TABLE ONLY public.sessions ALTER COLUMN ip_address SET (pg_attver=505815568);
-ALTER TABLE ONLY public.sessions ALTER COLUMN user_agent SET (pg_attver=505815568);
-ALTER TABLE ONLY public.sessions ALTER COLUMN payload SET (pg_attver=505815568);
-ALTER TABLE ONLY public.sessions ALTER COLUMN last_activity SET (pg_attver=505815568);
 
 
 --
@@ -1500,17 +1149,6 @@ CREATE TABLE public.storage_bucket (
     CONSTRAINT "storage_bucket_quotaMb_check" CHECK ((("quotaMb" > 0) AND ("quotaMb" <= 1024))),
     CONSTRAINT storage_bucket_status_check CHECK ((status = ANY (ARRAY['provisioning'::text, 'ready'::text, 'failed'::text])))
 );
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN id SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "projectId" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN name SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "objectName" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "accessKey" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "encryptedSecretKey" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN public SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "quotaMb" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN status SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "createdAt" SET (pg_attver=389531576);
-ALTER TABLE ONLY public.storage_bucket ALTER COLUMN "updatedAt" SET (pg_attver=389531576);
 
 
 --
@@ -1529,16 +1167,6 @@ CREATE TABLE public.usage_snapshot (
     "databaseUsageMb" integer DEFAULT 0 NOT NULL,
     "capturedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN id SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "organizationId" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "projectId" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "serviceId" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "databaseId" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "cpuUsage" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "memoryUsageMb" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "volumeUsageMb" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "databaseUsageMb" SET (pg_attver=389554328);
-ALTER TABLE ONLY public.usage_snapshot ALTER COLUMN "capturedAt" SET (pg_attver=389554328);
 
 
 --
@@ -1559,18 +1187,6 @@ CREATE TABLE public."user" (
     password text,
     remember_token character varying(100)
 );
-ALTER TABLE ONLY public."user" ALTER COLUMN id SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN name SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN email SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN "emailVerified" SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN image SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN "createdAt" SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN "updatedAt" SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN username SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN "displayUsername" SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN "platformAdmin" SET (pg_attver=389572880);
-ALTER TABLE ONLY public."user" ALTER COLUMN password SET (pg_attver=535515160);
-ALTER TABLE ONLY public."user" ALTER COLUMN remember_token SET (pg_attver=535542112);
 
 
 --
@@ -1585,12 +1201,6 @@ CREATE TABLE public.verification (
     "createdAt" timestamp with time zone NOT NULL,
     "updatedAt" timestamp with time zone NOT NULL
 );
-ALTER TABLE ONLY public.verification ALTER COLUMN id SET (pg_attver=389589040);
-ALTER TABLE ONLY public.verification ALTER COLUMN identifier SET (pg_attver=389589040);
-ALTER TABLE ONLY public.verification ALTER COLUMN value SET (pg_attver=389589040);
-ALTER TABLE ONLY public.verification ALTER COLUMN "expiresAt" SET (pg_attver=389589040);
-ALTER TABLE ONLY public.verification ALTER COLUMN "createdAt" SET (pg_attver=389589040);
-ALTER TABLE ONLY public.verification ALTER COLUMN "updatedAt" SET (pg_attver=389589040);
 
 
 --
@@ -1607,13 +1217,6 @@ CREATE TABLE public.volume (
     "updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "volume_sizeMb_check" CHECK ((("sizeMb" > 0) AND ("sizeMb" <= 1024)))
 );
-ALTER TABLE ONLY public.volume ALTER COLUMN id SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "serviceId" SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "dockerVolumeName" SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "mountPath" SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "sizeMb" SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "createdAt" SET (pg_attver=389603576);
-ALTER TABLE ONLY public.volume ALTER COLUMN "updatedAt" SET (pg_attver=389603576);
 
 
 --

@@ -268,7 +268,7 @@ export default function ServiceShow({
                                             {formatTime(deployment.createdAt)}
                                         </span>
                                     </Link>
-                                    {can_deploy &&
+                                    {can_manage &&
                                         (deployment.status === 'queued' || deployment.status === 'building') && (
                                             <Form
                                                 action={`/dashboard/services/${service.id}/deployments/${deployment.id}/cancel`}

@@ -599,13 +599,12 @@ impl Manager {
     }
 
     async fn suspend_service(&self, service_id: &str) -> RuntimeResult<ServiceState> {
+        let _unlock = self.lock_service(&service_lock_key(service_id)).await;
         let info = self
             .docker
             .inspect_container(&service_container_name(service_id))
             .await
             .map_err(|_| RuntimeError::UnknownService)?;
-        let _unlock = self.lock_service(&service_lock_key(service_id)).await;
-        let state = self.service_state(service_id).await?;
 
         self.set_suspended_route(service_id, true).await?;
 
@@ -623,7 +622,7 @@ impl Manager {
                 .map_err(|error| RuntimeError::Other(error.to_string()))?;
         }
 
-        Ok(state)
+        self.service_state(service_id).await
     }
 
     async fn unsuspend_service(&self, service_id: &str, restore: bool) -> RuntimeResult<()> {

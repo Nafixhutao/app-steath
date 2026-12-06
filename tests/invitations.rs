@@ -169,3 +169,26 @@ async fn cancels_a_pending_invitation(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn returns_conflict_if_accepting_user_is_already_a_member(app: Application) -> laravel::Result<()> {
+    let owner = user("owner@example.com").await?;
+    let invitee = user("invitee@example.com").await?;
+    let invitation = invite(&app, &owner, "invitee@example.com").await?;
+    let organization_id = organization_id(&owner).await?;
+
+    create!(app::models::Member {
+        id: laravel::str::uuid().to_string(),
+        organization_id,
+        user_id: invitee.id.clone(),
+        role: "member".to_owned(),
+    })
+    .await?;
+
+    app.post(format!("/invite/{}/accept", invitation.id))
+        .acting_as(&invitee)
+        .await
+        .assert_status(409);
+
+    Ok(())
+}

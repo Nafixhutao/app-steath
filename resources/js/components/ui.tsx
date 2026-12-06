@@ -26,6 +26,12 @@ export const inputClass = cn(inputVariants({ size: 'base', focusIndicator: true 
 /** Re-exported so pages import the buttons from one place. */
 export { KumoButton as Button, KumoLinkButton as LinkButton };
 
+/** Reads the XSRF cookie Laravel sets so `fetch` mutations pass CSRF validation. */
+export function csrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
 export const statusLabels: Record<string, string> = {
     queued: 'Antre',
     pending: 'Menunggu',

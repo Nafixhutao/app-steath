@@ -180,3 +180,55 @@ async fn projects_are_isolated_between_organizations(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn deleting_a_project_cleans_up_resources_on_node_agent(app: Application) -> laravel::Result<()> {
+    use app::models::{Node, Service};
+    use laravel::http::client;
+    use serde_json::json;
+
+    let owner = user("owner@example.com").await?;
+    create!(Node {
+        id: laravel::str::uuid().to_string(),
+        name: "node-1",
+        base_url: "http://agent:8081".to_owned(),
+        token_hash: "hash".to_owned(),
+        status: "healthy".to_owned(),
+        last_seen_at: Some(laravel::time::Timestamp::now()),
+        capacity: json!({}),
+    })
+    .await?;
+
+    app.post("/dashboard/projects")
+        .acting_as(&owner)
+        .form([("name", "Alpha")])
+        .await
+        .assert_status(302);
+    let project = Project::first_where(Project::name.eq("Alpha"))
+        .await?
+        .expect("the Project exists");
+
+    app.post(format!("/dashboard/projects/{}/services", project.id))
+        .acting_as(&owner)
+        .form([("name", "api"), ("repo_url", "https://github.com/acme/api")])
+        .await
+        .assert_status(302);
+    let service = Service::first_where(Service::project_id.eq(&project.id))
+        .await?
+        .expect("the Service exists");
+
+    let _http = client::fake().with("*", |_: &client::Request| json!({ "removed": true }));
+
+    app.delete(format!("/dashboard/projects/{}", project.id))
+        .acting_as(&owner)
+        .form([("confirmation", "Alpha")])
+        .await
+        .assert_redirect_to("/dashboard/projects");
+
+    assert!(Project::find(project.id).await?.is_none());
+    _http.assert_sent(|request: &client::Request| {
+        request.method().as_str() == "DELETE" && request.url().ends_with(&format!("/v1/services/{}", service.id))
+    });
+
+    Ok(())
+}
