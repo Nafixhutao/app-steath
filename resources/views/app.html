@@ -9,7 +9,11 @@
            the previous mark after a deploy. #}
         <link rel="icon" href="/favicon.ico?v=2" sizes="any">
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700&family=geist:400,500,600&display=swap">
+        {# One family per request: Bunny silently drops every family but the first
+           when a URL asks for two, which left Geist unloaded and the sign-in page
+           falling back to Inter. #}
+        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap">
+        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=geist:400,500,600&display=swap">
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}

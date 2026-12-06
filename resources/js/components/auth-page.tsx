@@ -55,7 +55,7 @@ export function AuthPage({
     children: ReactNode;
 }) {
     return (
-        <main className="flex min-h-[100dvh] flex-col items-center bg-[#0d0e0e] px-4 py-14 font-[Geist,Inter,ui-sans-serif,system-ui,sans-serif] text-[#e7e9e4] max-[480px]:pt-10 max-[480px]:pb-10">
+        <main className="flex min-h-[100dvh] flex-col items-center bg-[#0d0e0e] px-4 py-14 font-[Geist,Inter,ui-sans-serif,system-ui,sans-serif] text-[#e7e9e4] antialiased max-[480px]:pt-10 max-[480px]:pb-10">
             <a href={`#${contentId}`} className={SKIP_LINK_CLASS}>
                 Lewati ke konten
             </a>
