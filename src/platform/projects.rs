@@ -242,6 +242,7 @@ pub async fn update_project(
 /// cascading SQL delete so they can be removed from the Node Agent afterwards.
 pub(crate) struct NodeResources {
     custom_domains: Vec<(String, String)>,
+    building_deployment_ids: Vec<String>,
     service_ids: Vec<String>,
     volume_names: Vec<String>,
     database_ids: Vec<String>,
@@ -268,6 +269,7 @@ pub(crate) async fn snapshot_node_resources(project_ids: &[String]) -> laravel::
 
     let mut resources = NodeResources {
         custom_domains: Vec::new(),
+        building_deployment_ids: Vec::new(),
         service_ids: Vec::new(),
         volume_names: Vec::new(),
         database_ids: Vec::new(),
@@ -286,6 +288,18 @@ pub(crate) async fn snapshot_node_resources(project_ids: &[String]) -> laravel::
         resources
             .custom_domains
             .extend(domains.into_iter().map(|row| (row.service_id, row.hostname)));
+
+        let building_deployments = db::query!(
+            r#"SELECT d."id"
+               FROM "deployment" d
+               JOIN "service" s ON s."id" = d."serviceId"
+               WHERE s."projectId" = {project_id} AND d."status" = 'building'"#
+        )
+        .select_as::<IdRow>()
+        .await?;
+        resources
+            .building_deployment_ids
+            .extend(building_deployments.into_iter().map(|row| row.id));
 
         let services = db::query!(r#"SELECT "id" FROM "service" WHERE "projectId" = {project_id}"#)
             .select_as::<IdRow>()
@@ -322,6 +336,7 @@ pub(crate) async fn snapshot_node_resources(project_ids: &[String]) -> laravel::
 /// volumes, buckets, or Caddy routes behind.
 pub(crate) async fn cleanup_node_resources(resources: NodeResources) -> laravel::Result<()> {
     let is_empty = resources.custom_domains.is_empty()
+        && resources.building_deployment_ids.is_empty()
         && resources.service_ids.is_empty()
         && resources.volume_names.is_empty()
         && resources.database_ids.is_empty()
@@ -331,23 +346,57 @@ pub(crate) async fn cleanup_node_resources(resources: NodeResources) -> laravel:
     }
 
     let Some(node) = nodes::healthy().await? else {
+        tracing::warn!("node cleanup skipped because no healthy Node Agent is reachable");
         return Ok(());
     };
 
+    for build_id in &resources.building_deployment_ids {
+        if !matches!(
+            node_agent::cancel_build(&node, build_id).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(build_id = %build_id, "best-effort build cancellation failed during delete");
+        }
+    }
     for (service_id, hostname) in &resources.custom_domains {
-        let _ = node_agent::remove_hostname(&node, service_id, hostname).await;
+        if !matches!(
+            node_agent::remove_hostname(&node, service_id, hostname).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(service_id = %service_id, hostname = %hostname, "best-effort hostname cleanup failed");
+        }
     }
     for service_id in &resources.service_ids {
-        let _ = node_agent::remove_service(&node, service_id).await;
+        if !matches!(
+            node_agent::remove_service(&node, service_id).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(service_id = %service_id, "best-effort service container cleanup failed");
+        }
     }
     for volume_name in &resources.volume_names {
-        let _ = node_agent::remove_volume(&node, volume_name).await;
+        if !matches!(
+            node_agent::remove_volume(&node, volume_name).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(volume = %volume_name, "best-effort volume cleanup failed");
+        }
     }
     for database_id in &resources.database_ids {
-        let _ = node_agent::remove_database(&node, database_id).await;
+        if !matches!(
+            node_agent::remove_database(&node, database_id).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(database_id = %database_id, "best-effort database cleanup failed");
+        }
     }
     for bucket_name in &resources.bucket_names {
-        let _ = node_agent::remove_storage_bucket(&node, bucket_name).await;
+        if !matches!(
+            node_agent::remove_storage_bucket(&node, bucket_name).await,
+            node_agent::Reply::Accepted(_)
+        ) {
+            tracing::warn!(bucket = %bucket_name, "best-effort storage bucket cleanup failed");
+        }
     }
 
     Ok(())

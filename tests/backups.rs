@@ -302,3 +302,53 @@ async fn restores_only_after_the_typed_confirmation(app: Application) -> laravel
 
     Ok(())
 }
+
+#[laravel::test]
+async fn allows_downloading_a_completed_backup_and_blocks_regular_members(app: Application) -> laravel::Result<()> {
+    let owner_user = owner("owner@example.com").await?;
+    let member_user = owner("member@example.com").await?;
+    let project = project(&app, &owner_user).await?;
+    let org_id = organization_id(&owner_user).await?;
+    let member_id = member_user.id.clone();
+    db::query!(
+        r#"INSERT INTO "member" ("id", "organizationId", "userId", "role", "createdAt")
+           VALUES (gen_random_uuid()::text, {org_id}, {member_id}, 'member', now())"#
+    )
+    .statement()
+    .await?;
+
+    let backup_id = backup(&owner_user, &project, "database", "completed", None, None).await?;
+    let key = format!("backups/{org_id}/{backup_id}.backup");
+    backup_storage::put(&key, b"pgdump-bytes").await?;
+    let id = backup_id.clone();
+    db::query!(
+        r#"UPDATE "backup" SET "storageKey" = {key}, "storageProvider" = 'local'
+           WHERE "id" = {id}"#
+    )
+    .update()
+    .await?;
+
+    app.get(format!("/dashboard/backups/{backup_id}/download"))
+        .acting_as(&member_user)
+        .await
+        .assert_not_found();
+
+    app.get(format!("/dashboard/backups/{backup_id}/download"))
+        .acting_as(&member_user)
+        .with_session(serde_json::json!({ "active_organization_id": org_id }))
+        .await
+        .assert_forbidden();
+
+    let response = app
+        .get(format!("/dashboard/backups/{backup_id}/download"))
+        .acting_as(&owner_user)
+        .await;
+    response
+        .assert_ok()
+        .assert_download(&format!("stealth-backup-{backup_id}.sql.gz"));
+    assert_eq!(response.text(), "pgdump-bytes");
+
+    backup_storage::remove(&key, backup_storage::Provider::Local).await?;
+
+    Ok(())
+}

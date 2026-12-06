@@ -184,14 +184,22 @@ export default function BackupsIndex({
                                                 {can_manage &&
                                                 backup.status === 'completed' &&
                                                 backup.targetType !== 'platform' ? (
-                                                    <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        type="button"
-                                                        onClick={() => setRestoring(backup)}
-                                                    >
-                                                        Pulihkan
-                                                    </Button>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <a
+                                                            href={`/dashboard/backups/${backup.id}/download`}
+                                                            className="inline-flex h-7 items-center rounded-md border border-kumo-line bg-kumo-base px-2.5 text-[12px] font-medium text-kumo-default no-underline transition hover:bg-kumo-fill"
+                                                        >
+                                                            Unduh
+                                                        </a>
+                                                        <Button
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            type="button"
+                                                            onClick={() => setRestoring(backup)}
+                                                        >
+                                                            Pulihkan
+                                                        </Button>
+                                                    </div>
                                                 ) : null}
                                             </td>
                                         </tr>

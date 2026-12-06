@@ -1,7 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 use crate::services::Users;
 
@@ -27,8 +27,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.trust_hosts(trusted_hosts());
 
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
 }

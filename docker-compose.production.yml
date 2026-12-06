@@ -33,8 +33,9 @@ x-control-plane: &control-plane
   environment:
     APP_ENV: production
     APP_DEBUG: "false"
-    APP_URL: https://console.nazxf.my.id
+    APP_URL: ${APP_URL}
     DATABASE_URL: postgres://stealth:${POSTGRES_PASSWORD}@postgres:5432/stealth_hosting
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     SESSION_DRIVER: database
     CACHE_STORE: database
     QUEUE_CONNECTION: database
@@ -118,7 +119,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/3000"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/up"]
       interval: 10s
       timeout: 3s
       retries: 6

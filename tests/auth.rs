@@ -1,3 +1,4 @@
+use laravel::auth::social;
 use laravel::hash;
 use laravel::mail;
 use laravel::model::create;
@@ -213,6 +214,75 @@ async fn the_sign_in_api_keeps_the_role_based_landing(app: Application) -> larav
         .acting_as(&member)
         .await
         .assert_redirect_to("/dashboard");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_status_page_renders_without_authentication(app: Application) {
+    app.get("/status").await.assert_ok();
+}
+
+#[laravel::test]
+async fn oauth_callback_provisions_verified_user_and_links_existing_email(app: Application) -> laravel::Result<()> {
+    let _social = social::fake().with(
+        "github",
+        social::User::fake("gh-1001")
+            .name("Octocat")
+            .verified_email("octo@example.com"),
+    );
+
+    app.get("/auth/github").await.assert_redirect();
+
+    app.get("/auth/github/callback")
+        .await
+        .assert_redirect_to("/dashboard")
+        .assert_authenticated();
+
+    let created = User::first_where(User::email.eq("octo@example.com"))
+        .await?
+        .expect("OAuth user created");
+    assert!(created.email_verified);
+
+    // Second login from another provider with same verified email links to the same User.
+    let _social2 = social::fake().with(
+        "google",
+        social::User::fake("gg-2002")
+            .name("Octocat Google")
+            .verified_email("octo@example.com"),
+    );
+    app.get("/auth/google/callback")
+        .await
+        .assert_redirect_to("/dashboard")
+        .assert_authenticated_as(&created);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn oauth_callback_rejects_unverified_email_and_denial(app: Application) -> laravel::Result<()> {
+    let _denied = social::fake().denied("github");
+    app.get("/auth/github/callback")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    let _unverified = social::fake().with(
+        "github",
+        social::User::fake("gh-unverified")
+            .name("Unverified")
+            .unverified_email("unverified@example.com"),
+    );
+    app.get("/auth/github/callback")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    assert!(
+        User::first_where(User::email.eq("unverified@example.com"))
+            .await?
+            .is_none()
+    );
 
     Ok(())
 }

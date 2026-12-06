@@ -70,10 +70,30 @@ fn base_url(value: Option<&str>) -> laravel::Result<String> {
     }
     let url =
         url::Url::parse(value).map_err(|_| invalid("Masukkan URL lengkap seperti https://api.example.com/v1."))?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().unwrap_or_default().is_empty() {
+    let Some(host) = url.host_str().filter(|host| !host.is_empty()) else {
+        return Err(invalid("Base URL provider harus http atau https dan punya host."));
+    };
+    if !matches!(url.scheme(), "http" | "https") {
         return Err(invalid("Base URL provider harus http atau https dan punya host."));
     }
+    if is_metadata_host(host) {
+        return Err(invalid("Base URL provider tidak boleh menunjuk alamat metadata cloud."));
+    }
     Ok(value.trim_end_matches('/').to_owned())
+}
+
+fn is_metadata_host(host: &str) -> bool {
+    let normalized = host.trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase();
+    if matches!(
+        normalized.as_str(),
+        "metadata.google.internal" | "metadata.goog" | "169.254.169.254" | "fd00:ec2::254"
+    ) {
+        return true;
+    }
+    if let Ok(std::net::IpAddr::V4(v4)) = normalized.parse::<std::net::IpAddr>() {
+        return v4.is_link_local();
+    }
+    false
 }
 
 fn default_model(value: Option<&str>) -> laravel::Result<Option<String>> {

@@ -554,7 +554,8 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
     let build = match wait_for_build(&node, &deployment_id).await {
         Some(build) => build,
         None => {
-            let message = "Node Agent tidak melaporkan hasil Build.";
+            let _ = node_agent::cancel_build(&node, &deployment_id).await;
+            let message = "Node Agent tidak melaporkan hasil Build sebelum batas waktu.";
             mark_failed(&deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -652,16 +653,35 @@ async fn load_details(deployment_id: &str) -> laravel::Result<BuildDetails> {
     .ok_or_else(|| laravel::Error::msg("Deployment tidak ditemukan."))
 }
 
+fn build_timeout_polls() -> usize {
+    let secs = std::env::var("BUILD_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(1_800)
+        .clamp(60, 7_200);
+    (secs / 2).max(1) as usize
+}
+
 async fn wait_for_build(node: &crate::models::Node, build_id: &str) -> Option<node_agent::Build> {
-    for _ in 0..120 {
+    const MAX_TRANSIENT_ERRORS: u32 = 5;
+    let mut transient_errors = 0u32;
+
+    for _ in 0..build_timeout_polls() {
         match node_agent::read_build(node, build_id).await {
             node_agent::Reply::Accepted(build) => {
+                transient_errors = 0;
                 if build.status != "running" {
                     return Some(build);
                 }
             }
             node_agent::Reply::Refused(404) => return None,
-            node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => return None,
+            node_agent::Reply::Refused(status) if status < 500 && status != 429 => return None,
+            node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => {
+                transient_errors += 1;
+                if transient_errors >= MAX_TRANSIENT_ERRORS {
+                    return None;
+                }
+            }
         }
 
         laravel::task::sleep(2.seconds()).await;

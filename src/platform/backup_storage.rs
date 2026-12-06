@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use laravel::http::client::StreamedResponse;
+use laravel::stream::StreamExt;
 use laravel::time::ToSpan;
+use tokio::io::AsyncWriteExt;
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
@@ -105,6 +108,97 @@ pub async fn put(key: &str, body: &[u8]) -> laravel::Result<()> {
     }
 }
 
+/// Streams a staged Backup file on disk into durable storage without loading
+/// the artifact into memory.
+pub async fn put_file(key: &str, src_path: &Path, payload_sha256_hex: &str) -> laravel::Result<()> {
+    let config = Config::from_env();
+    match config.provider() {
+        Provider::S3 => s3_put_file(&config, key, src_path, payload_sha256_hex).await,
+        Provider::Local => local_put_file(&config.local_dir, key, src_path).await,
+    }
+}
+
+/// Path to a local Backup artifact on disk.
+pub fn local_file_path(key: &str) -> laravel::Result<PathBuf> {
+    let config = Config::from_env();
+    safe_local_path(&config.local_dir, key)
+}
+
+/// Returns a unique temporary file path for staging Backup/Restore streams.
+pub fn staging_path(prefix: &str, id: &str) -> PathBuf {
+    let safe_id: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    std::env::temp_dir().join(format!("stealth-{prefix}-{safe_id}.tmp"))
+}
+
+/// Downloads a Backup artifact directly to `dest` on disk.
+pub async fn download_to_file(key: &str, provider: Provider, dest: &Path) -> laravel::Result<()> {
+    let config = Config::from_env();
+    match provider {
+        Provider::Local => {
+            let source = safe_local_path(&config.local_dir, key)?;
+            if let Some(parent) = dest.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            tokio::fs::copy(&source, dest).await?;
+            Ok(())
+        }
+        Provider::S3 => {
+            if !config.has_s3_credentials() {
+                return Err(laravel::Error::msg(format!(
+                    "Backup {key} ada di S3 tetapi kredensial S3 tidak dikonfigurasi."
+                )));
+            }
+            s3_download_to_file(&config, key, dest).await
+        }
+    }
+}
+
+pub enum ArtifactStream {
+    File(tokio::fs::File),
+    Http(StreamedResponse),
+}
+
+/// Opens a Backup artifact for streaming downloads.
+pub async fn open_stream(key: &str, provider: Provider) -> laravel::Result<ArtifactStream> {
+    let config = Config::from_env();
+    match provider {
+        Provider::Local => {
+            let source = safe_local_path(&config.local_dir, key)?;
+            let file = tokio::fs::File::open(&source).await?;
+            Ok(ArtifactStream::File(file))
+        }
+        Provider::S3 => {
+            if !config.has_s3_credentials() {
+                return Err(laravel::Error::msg(format!(
+                    "Backup {key} ada di S3 tetapi kredensial S3 tidak dikonfigurasi."
+                )));
+            }
+            let signed = sign(&config, "GET", key, &sha256_hex(b""), &[])?;
+            let mut request = laravel::http::client::get(&signed.url).timeout(5.minutes());
+            for (name, value) in &signed.headers {
+                request = request.header(name, value);
+            }
+            let response = request.stream().await?;
+            if !response.successful() {
+                return Err(laravel::Error::msg(format!(
+                    "S3 GET {key} gagal dengan status {}.",
+                    response.status().as_u16()
+                )));
+            }
+            Ok(ArtifactStream::Http(response))
+        }
+    }
+}
+
 pub async fn get(key: &str, provider: Provider) -> laravel::Result<Vec<u8>> {
     let config = Config::from_env();
     match provider {
@@ -153,15 +247,30 @@ async fn local_put(dir: &Path, key: &str, body: &[u8]) -> laravel::Result<()> {
         tokio::fs::create_dir_all(parent).await?;
     }
     tokio::fs::write(&target, body).await?;
+    restrict_permissions(&target).await;
+    Ok(())
+}
 
+async fn local_put_file(dir: &Path, key: &str, src_path: &Path) -> laravel::Result<()> {
+    let target = safe_local_path(dir, key)?;
+    if let Some(parent) = target.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    if tokio::fs::rename(src_path, &target).await.is_err() {
+        tokio::fs::copy(src_path, &target).await?;
+        let _ = tokio::fs::remove_file(src_path).await;
+    }
+    restrict_permissions(&target).await;
+    Ok(())
+}
+
+async fn restrict_permissions(target: &Path) {
     // A Backup holds the whole database, so keep it readable by the worker only.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = tokio::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).await;
+        let _ = tokio::fs::set_permissions(target, std::fs::Permissions::from_mode(0o600)).await;
     }
-
-    Ok(())
 }
 
 async fn local_get(dir: &Path, key: &str) -> laravel::Result<Vec<u8>> {
@@ -358,6 +467,59 @@ async fn s3_put(config: &Config, key: &str, body: &[u8]) -> laravel::Result<()> 
         )));
     }
 
+    Ok(())
+}
+
+async fn s3_put_file(config: &Config, key: &str, src_path: &Path, payload_hash: &str) -> laravel::Result<()> {
+    let signed = sign(
+        config,
+        "PUT",
+        key,
+        payload_hash,
+        &[("x-amz-server-side-encryption", "AES256")],
+    )?;
+
+    let mut request = laravel::http::client::put(&signed.url).timeout(30.minutes());
+    for (name, value) in &signed.headers {
+        request = request.header(name, value);
+    }
+
+    let response = request.body_file(src_path, "application/octet-stream").await?;
+    if !response.successful() {
+        return Err(laravel::Error::msg(format!(
+            "S3 PUT {key} gagal dengan status {}.",
+            response.status().as_u16()
+        )));
+    }
+
+    Ok(())
+}
+
+async fn s3_download_to_file(config: &Config, key: &str, dest: &Path) -> laravel::Result<()> {
+    let signed = sign(config, "GET", key, &sha256_hex(b""), &[])?;
+    let mut request = laravel::http::client::get(&signed.url).timeout(30.minutes());
+    for (name, value) in &signed.headers {
+        request = request.header(name, value);
+    }
+
+    let response = request.stream().await?;
+    if !response.successful() {
+        return Err(laravel::Error::msg(format!(
+            "S3 GET {key} gagal dengan status {}.",
+            response.status().as_u16()
+        )));
+    }
+
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let mut file = tokio::fs::File::create(dest).await?;
+    let mut chunks = response.chunks();
+    while let Some(chunk) = chunks.next().await {
+        let chunk = chunk.map_err(|error| laravel::Error::msg(error.to_string()))?;
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
     Ok(())
 }
 

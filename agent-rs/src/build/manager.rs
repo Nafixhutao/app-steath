@@ -280,6 +280,9 @@ impl Manager {
         let checkout = workspace.join("src");
         let (repo_url, branch, subdirectory) =
             normalize_repo_request(&request.repo_url, &request.branch);
+        if let Err(reason) = validate_git_target(&repo_url, &branch).await {
+            return (Status::Failed, String::new(), reason);
+        }
         if repo_url != request.repo_url || branch != request.branch {
             self.append(
                 build_id,
@@ -294,16 +297,20 @@ impl Manager {
         }
 
         self.append(build_id, format!("Cloning {repo_url} at branch {branch}"));
-        let clone = Options::new("git").dir(workspace).args(vec![
-            "clone".to_owned(),
-            "--depth".to_owned(),
-            "1".to_owned(),
-            "--single-branch".to_owned(),
-            "--branch".to_owned(),
-            branch.clone(),
-            repo_url.clone(),
-            checkout.to_string_lossy().into_owned(),
-        ]);
+        let clone = hardened_git(
+            workspace,
+            [
+                "clone".to_owned(),
+                "--depth".to_owned(),
+                "1".to_owned(),
+                "--single-branch".to_owned(),
+                "--branch".to_owned(),
+                branch.clone(),
+                "--".to_owned(),
+                repo_url.clone(),
+                checkout.to_string_lossy().into_owned(),
+            ],
+        );
         if let Err(failure) = self.stream_step(token, build_id, clone).await {
             return match failure {
                 StepFailure::Cancelled => (Status::Cancelled, String::new(), String::new()),
@@ -340,14 +347,29 @@ impl Manager {
         let mut commit_sha = commit_sha;
         let want = request.commit_sha.trim();
         if !want.is_empty() && !commit_sha.starts_with(want) {
+            if want.starts_with('-') {
+                return (
+                    Status::Failed,
+                    String::new(),
+                    "Invalid commit reference.".to_owned(),
+                );
+            }
             self.append(build_id, format!("Fetching commit {want}"));
             let fetched = self
                 .stream_step(
                     token,
                     build_id,
-                    Options::new("git")
-                        .dir(&checkout)
-                        .args(["fetch", "--depth", "1", "origin", want]),
+                    hardened_git(
+                        &checkout,
+                        [
+                            "fetch".to_owned(),
+                            "--depth".to_owned(),
+                            "1".to_owned(),
+                            "origin".to_owned(),
+                            "--".to_owned(),
+                            want.to_owned(),
+                        ],
+                    ),
                 )
                 .await;
             if let Err(failure) = fetched {
@@ -365,13 +387,17 @@ impl Manager {
                     .stream_step(
                         token,
                         build_id,
-                        Options::new("git").dir(&checkout).args(vec![
-                            "fetch".to_owned(),
-                            "--depth".to_owned(),
-                            "1".to_owned(),
-                            "origin".to_owned(),
-                            request.branch.clone(),
-                        ]),
+                        hardened_git(
+                            &checkout,
+                            [
+                                "fetch".to_owned(),
+                                "--depth".to_owned(),
+                                "1".to_owned(),
+                                "origin".to_owned(),
+                                "--".to_owned(),
+                                request.branch.clone(),
+                            ],
+                        ),
                     )
                     .await
                 {
@@ -769,7 +795,24 @@ pub fn normalize_repo_request(raw_url: &str, branch: &str) -> (String, String, S
         let _ = clone.set_scheme("https");
     }
 
-    let mut path_segments: Vec<String> = segments[4..].to_vec();
+    let tail: Vec<String> = segments[3..].to_vec();
+    let configured_segs: Vec<&str> = branch
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+
+    let (resolved_branch, mut path_segments) = if !configured_segs.is_empty()
+        && tail.len() >= configured_segs.len()
+        && tail[..configured_segs.len()]
+            .iter()
+            .zip(&configured_segs)
+            .all(|(left, right)| left == right)
+    {
+        (branch.to_owned(), tail[configured_segs.len()..].to_vec())
+    } else {
+        (tail[0].clone(), tail[1..].to_vec())
+    };
+
     if segments[2] == "blob" && !path_segments.is_empty() {
         path_segments.pop();
     }
@@ -780,9 +823,116 @@ pub fn normalize_repo_request(raw_url: &str, branch: &str) -> (String, String, S
 
     (
         clone.to_string().trim_end_matches('/').to_owned(),
-        segments[3].clone(),
+        resolved_branch,
         subdirectory,
     )
+}
+
+fn hardened_git<I>(dir: &Path, subcommand_args: I) -> Options
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut args = vec![
+        "-c".to_owned(),
+        "credential.helper=".to_owned(),
+        "-c".to_owned(),
+        "http.followRedirects=false".to_owned(),
+        "-c".to_owned(),
+        "protocol.allow=never".to_owned(),
+        "-c".to_owned(),
+        "protocol.https.allow=always".to_owned(),
+        "-c".to_owned(),
+        "core.symlinks=false".to_owned(),
+    ];
+    args.extend(subcommand_args);
+    Options::new("git")
+        .dir(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "/bin/false")
+}
+
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0xc0) == 64;
+            !v4.is_loopback()
+                && !v4.is_private()
+                && !v4.is_link_local()
+                && !v4.is_unspecified()
+                && !v4.is_broadcast()
+                && !v4.is_multicast()
+                && !v4.is_documentation()
+                && !is_cgnat
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ip(std::net::IpAddr::V4(mapped));
+            }
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && !v6.is_multicast()
+                && !v6.is_unique_local()
+                && !v6.is_unicast_link_local()
+        }
+    }
+}
+
+async fn validate_git_target(repo_url: &str, branch: &str) -> Result<(), String> {
+    if branch.is_empty() || branch.starts_with('-') {
+        return Err("Invalid repository branch.".to_owned());
+    }
+    let parsed = Url::parse(repo_url).map_err(|_| "Invalid repository URL.".to_owned())?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Repository URL must use HTTPS without embedded credentials.".to_owned());
+    }
+    match parsed.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            if !is_public_ip(std::net::IpAddr::V4(ip)) {
+                return Err("Repository host must be a public IP address.".to_owned());
+            }
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            if !is_public_ip(std::net::IpAddr::V6(ip)) {
+                return Err("Repository host must be a public IP address.".to_owned());
+            }
+        }
+        Some(url::Host::Domain(domain)) => {
+            let normalized = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+            let blocked_suffix = [
+                "nip.io",
+                "sslip.io",
+                "xip.io",
+                "localtest.me",
+                "lvh.me",
+                "traefik.me",
+            ]
+            .iter()
+            .any(|suffix| normalized == *suffix || normalized.ends_with(&format!(".{suffix}")));
+            if normalized == "localhost"
+                || normalized.ends_with(".localhost")
+                || normalized.ends_with(".local")
+                || normalized.ends_with(".internal")
+                || blocked_suffix
+                || !normalized.contains('.')
+            {
+                return Err("Repository host must be a public domain.".to_owned());
+            }
+            let port = parsed.port_or_known_default().unwrap_or(443);
+            if let Ok(addresses) = tokio::net::lookup_host((domain, port)).await {
+                for address in addresses {
+                    if !is_public_ip(address.ip()) {
+                        return Err(
+                            "Repository host resolves to a non-public IP address.".to_owned()
+                        );
+                    }
+                }
+            }
+        }
+        None => return Err("Repository URL is missing a host.".to_owned()),
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -877,6 +1027,14 @@ mod tests {
         assert_eq!(repo, "https://github.com/example/app.git");
         assert_eq!(branch, "main");
         assert_eq!(subdirectory, "web");
+
+        let (slash_repo, slash_branch, slash_subdir) = normalize_repo_request(
+            "https://github.com/example/app/tree/feature/fix/web",
+            "feature/fix",
+        );
+        assert_eq!(slash_repo, "https://github.com/example/app.git");
+        assert_eq!(slash_branch, "feature/fix");
+        assert_eq!(slash_subdir, "web");
     }
 
     #[test]
@@ -897,5 +1055,64 @@ mod tests {
         assert_eq!(repo, "https://git.example.com/team/app.git");
         assert_eq!(branch, "main");
         assert!(subdirectory.is_empty());
+    }
+
+    #[tokio::test]
+    async fn rejects_ssrf_targets_and_leading_dash_branches() {
+        assert!(
+            validate_git_target("http://github.com/acme/app", "main")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_git_target("https://127.0.0.1/acme/app", "main")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_git_target("https://169.254.169.254/latest", "main")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_git_target("https://127.0.0.1.nip.io/acme/app", "main")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_git_target("https://github.com/acme/app", "--upload-pack=sh")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_git_target("https://github.com/acme/app", "main")
+                .await
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn hardened_git_disables_redirects_and_prompts() {
+        let options = hardened_git(Path::new("/tmp"), ["clone".to_owned()]);
+        assert!(
+            options
+                .args
+                .windows(2)
+                .any(|w| w == ["-c", "http.followRedirects=false"])
+        );
+        assert!(
+            options
+                .args
+                .windows(2)
+                .any(|w| w == ["-c", "protocol.https.allow=always"])
+        );
+        assert!(
+            options
+                .args
+                .windows(2)
+                .any(|w| w == ["-c", "protocol.allow=never"])
+        );
+        assert!(options.env.contains(&"GIT_TERMINAL_PROMPT=0".to_owned()));
+        assert!(options.env.contains(&"GIT_ASKPASS=/bin/false".to_owned()));
     }
 }

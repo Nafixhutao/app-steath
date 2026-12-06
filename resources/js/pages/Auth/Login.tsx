@@ -8,14 +8,20 @@ import { Button, Field } from '../../components/ui';
 
 interface Props {
     status?: string | null;
+    oauth_providers?: string[];
 }
+
+const providerLabels: Record<string, string> = {
+    google: 'Lanjutkan dengan Google',
+    github: 'Lanjutkan dengan GitHub',
+};
 
 /**
  * The sign-in form posts to the Control Plane's own `/login` route with an
  * Inertia form, the same contract the Rust tests exercise — no client-side auth
  * SDK in between.
  */
-export default function Login({ status }: Props) {
+export default function Login({ status, oauth_providers = [] }: Props) {
     const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
@@ -94,13 +100,32 @@ export default function Login({ status }: Props) {
                             </Button>
                         </form>
 
+                        {oauth_providers.length > 0 && (
+                            <div className="mt-5 space-y-2.5 border-t border-kumo-hairline pt-4">
+                                {oauth_providers.map((provider) => (
+                                    <a
+                                        key={provider}
+                                        href={`/auth/${provider}`}
+                                        className="flex h-10 w-full items-center justify-center rounded-md border border-kumo-line bg-kumo-elevated px-4 text-sm font-medium text-kumo-strong no-underline transition hover:bg-kumo-fill"
+                                    >
+                                        {providerLabels[provider] ?? `Lanjutkan dengan ${provider}`}
+                                    </a>
+                                ))}
+                            </div>
+                        )}
+
                         <div className="mt-5 flex items-center justify-between text-sm">
                             <Link href="/forgot-password" className={authLinkClass}>
                                 Lupa password?
                             </Link>
-                            <Link href="/register" className={authLinkClass}>
-                                Daftar
-                            </Link>
+                            <div className="flex items-center gap-4">
+                                <Link href="/status" className={authLinkClass}>
+                                    Status
+                                </Link>
+                                <Link href="/register" className={authLinkClass}>
+                                    Daftar
+                                </Link>
+                            </div>
                         </div>
                     </div>
                 </div>

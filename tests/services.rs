@@ -130,6 +130,8 @@ async fn rejects_repository_urls_that_are_not_public_https(app: Application) -> 
         "https://169.254.169.254/latest",
         "https://10.0.0.1/acme/app",
         "https://agent:8081/acme/app",
+        "https://127.0.0.1.nip.io/acme/app",
+        "https://169.254.169.254.sslip.io/acme/app",
     ] {
         app.post(path.clone())
             .acting_as(&owner)
@@ -137,6 +139,16 @@ async fn rejects_repository_urls_that_are_not_public_https(app: Application) -> 
             .await
             .assert_status(422);
     }
+
+    app.post(path)
+        .acting_as(&owner)
+        .form([
+            ("name", "satu"),
+            ("repo_url", "https://github.com/acme/app"),
+            ("branch", "--upload-pack=sh"),
+        ])
+        .await
+        .assert_status(422);
 
     assert_eq!(Service::query().count().await?, 0);
 
@@ -287,6 +299,54 @@ async fn starts_stops_and_restarts_a_service_through_the_agent(app: Application)
     );
 
     http.assert_sent_count(3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn updates_service_configuration_and_rejects_invalid_values(app: Application) -> laravel::Result<()> {
+    let owner = owner("owner@example.com").await?;
+    let project = project(&app, &owner).await?;
+
+    app.post(format!("/dashboard/projects/{}/services", project.id))
+        .acting_as(&owner)
+        .form([("name", "api"), ("repo_url", "https://github.com/acme/api")])
+        .await
+        .assert_status(302);
+
+    let service = Service::first_where(Service::project_id.eq(&project.id))
+        .await?
+        .expect("the Service exists");
+
+    app.patch(format!("/dashboard/services/{}/config", service.id))
+        .acting_as(&owner)
+        .form([
+            ("repo_url", "http://127.0.0.1/evil"),
+            ("branch", "main"),
+            ("dockerfile_path", "Dockerfile"),
+            ("container_port", "8080"),
+        ])
+        .await
+        .assert_status(422);
+
+    app.patch(format!("/dashboard/services/{}/config", service.id))
+        .acting_as(&owner)
+        .form([
+            ("repo_url", "https://github.com/acme/api-v2"),
+            ("branch", "production"),
+            ("dockerfile_path", "docker/Dockerfile.prod"),
+            ("container_port", "9000"),
+            ("health_path", "/readyz"),
+        ])
+        .await
+        .assert_redirect_to(format!("/dashboard/services/{}", service.id));
+
+    let updated = Service::find(service.id).await?.expect("the Service still exists");
+    assert_eq!(updated.repo_url, "https://github.com/acme/api-v2");
+    assert_eq!(updated.branch, "production");
+    assert_eq!(updated.dockerfile_path, "docker/Dockerfile.prod");
+    assert_eq!(updated.container_port, 9000);
+    assert_eq!(updated.health_path.as_deref(), Some("/readyz"));
 
     Ok(())
 }

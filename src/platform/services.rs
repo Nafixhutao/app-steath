@@ -100,7 +100,7 @@ fn is_public_ipv4(ip: std::net::Ipv4Addr) -> bool {
         && !is_cgnat
 }
 
-fn is_public_ip(ip: std::net::IpAddr) -> bool {
+pub(crate) fn is_public_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => is_public_ipv4(v4),
         std::net::IpAddr::V6(v6) => {
@@ -116,6 +116,13 @@ fn is_public_ip(ip: std::net::IpAddr) -> bool {
     }
 }
 
+fn is_rebind_wildcard_domain(domain: &str) -> bool {
+    const BLOCKED_SUFFIXES: [&str; 6] = ["nip.io", "sslip.io", "xip.io", "localtest.me", "lvh.me", "traefik.me"];
+    BLOCKED_SUFFIXES
+        .iter()
+        .any(|suffix| domain == *suffix || domain.ends_with(&format!(".{suffix}")))
+}
+
 fn is_public_domain(domain: &str) -> bool {
     let normalized = domain.trim().trim_end_matches('.').to_ascii_lowercase();
     !normalized.is_empty()
@@ -123,7 +130,42 @@ fn is_public_domain(domain: &str) -> bool {
         && !normalized.ends_with(".localhost")
         && !normalized.ends_with(".local")
         && !normalized.ends_with(".internal")
+        && !is_rebind_wildcard_domain(&normalized)
         && normalized.contains('.')
+}
+
+/// Resolves the repository hostname right before connecting so a domain whose
+/// DNS records point to loopback, link-local metadata, or private ranges cannot
+/// trigger SSRF via `git`.
+pub async fn ensure_public_repo_url(raw: &str) -> laravel::Result<()> {
+    let validated = validate_repo_url(raw)?;
+    let url = url::Url::parse(&validated).map_err(|_| invalid("URL repository tidak valid."))?;
+    let port = url.port_or_known_default().unwrap_or(443);
+
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            if !is_public_ip(std::net::IpAddr::V4(ip)) {
+                return Err(invalid("URL repository harus menunjuk host publik."));
+            }
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            if !is_public_ip(std::net::IpAddr::V6(ip)) {
+                return Err(invalid("URL repository harus menunjuk host publik."));
+            }
+        }
+        Some(url::Host::Domain(domain)) => {
+            if let Ok(addresses) = tokio::net::lookup_host((domain, port)).await {
+                for address in addresses {
+                    if !is_public_ip(address.ip()) {
+                        return Err(invalid("URL repository me-resolve ke alamat jaringan privat."));
+                    }
+                }
+            }
+        }
+        None => return Err(invalid("URL repository tidak valid.")),
+    }
+
+    Ok(())
 }
 
 pub fn validate_repo_url(value: &str) -> laravel::Result<String> {
@@ -167,6 +209,7 @@ pub fn validate_branch(value: Option<&str>) -> laravel::Result<String> {
         && raw
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "._/-".contains(character))
+        && !raw.starts_with('-')
         && !raw.starts_with('/')
         && !raw.ends_with('/')
         && !raw.contains("..")
@@ -472,6 +515,66 @@ pub async fn set_auto_deploy(
     summarize(service).await
 }
 
+#[allow(clippy::too_many_arguments)]
+pub async fn update_config(
+    organization_id: &str,
+    service_id: &str,
+    actor_user_id: &str,
+    repo_url: &str,
+    branch: Option<&str>,
+    dockerfile_path: Option<&str>,
+    container_port: Option<i32>,
+    health_path: Option<&str>,
+) -> laravel::Result<ServiceSummary> {
+    let repo_url = validate_repo_url(repo_url)?;
+    let branch = validate_branch(branch)?;
+    let dockerfile_path = validate_dockerfile_path(dockerfile_path)?;
+    let container_port = validate_container_port(container_port)?;
+    let health_path = validate_health_path(health_path)?;
+
+    let current = get(organization_id, service_id).await?;
+    let mut service = Service::query()
+        .filter(Service::id.eq(service_id))
+        .first()
+        .await?
+        .or_abort(404)?;
+
+    let source_changed = service.repo_url != repo_url || service.branch != branch;
+    let last_auto_deploy_sha = if source_changed {
+        None
+    } else {
+        service.last_auto_deploy_sha.clone()
+    };
+
+    laravel::model::update!(service {
+        repo_url: repo_url.clone(),
+        branch: branch.clone(),
+        dockerfile_path: dockerfile_path.clone(),
+        container_port,
+        health_path: health_path.clone(),
+        last_auto_deploy_sha,
+    })
+    .await?;
+
+    audit::record(
+        "service.updated",
+        organization_id,
+        Some(actor_user_id),
+        None,
+        serde_json::json!({
+            "serviceId": current.id,
+            "repoUrl": repo_url,
+            "branch": branch,
+            "dockerfilePath": dockerfile_path,
+            "containerPort": container_port,
+            "healthPath": health_path,
+        }),
+    )
+    .await?;
+
+    summarize(service).await
+}
+
 #[derive(Clone, Copy)]
 enum PowerAction {
     Start,
@@ -612,11 +715,23 @@ pub async fn delete_service(
         .select_as::<PreviewId>()
         .await?;
 
+    let building_deployments = db::query!(
+        r#"SELECT d."id" FROM "deployment" d
+           JOIN "service" s ON s."id" = d."serviceId"
+           WHERE (s."id" = {service_id} OR s."previewOfServiceId" = {service_id})
+             AND d."status" = 'building'"#
+    )
+    .select_as::<PreviewId>()
+    .await?;
+
     db::table("service").filter(col("id").eq(service_id)).delete().await?;
 
     // Best effort: the Service row is already gone, so a node that is unreachable
     // must not fail the delete the user asked for.
     if let Some(node) = nodes::healthy().await? {
+        for build in building_deployments {
+            let _ = node_agent::cancel_build(&node, &build.id).await;
+        }
         for preview in previews {
             let _ = node_agent::remove_service(&node, &preview.id).await;
         }

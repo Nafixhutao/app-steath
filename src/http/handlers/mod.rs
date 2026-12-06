@@ -19,6 +19,7 @@ pub mod phpmyadmin;
 pub mod projects;
 pub mod services;
 pub mod settings;
+pub mod status;
 pub mod storage;
 pub mod usage;
 pub mod volumes;
