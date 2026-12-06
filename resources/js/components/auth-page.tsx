@@ -11,7 +11,7 @@ import { CheckMark, EyeMark } from './oauth-marks';
  */
 
 const FIELD_CLASS = [
-    'block h-[36px] w-full rounded-[8px] border border-[#2a2d2a] bg-[#141615] px-3',
+    'block h-9 w-full rounded-lg border border-[#2a2d2a] bg-[#141615] px-3',
     'text-[13px] text-[#f6f7f4] outline-none',
     'transition-[border-color,box-shadow] duration-[160ms]',
     'placeholder:text-[#8b918a]',
@@ -28,15 +28,15 @@ export const FOOTER_LINK_CLASS = [
 
 /** The console's skip link: off-screen until it takes focus. */
 const SKIP_LINK_CLASS = [
-    'fixed top-[16px] left-[16px] z-[10] translate-y-[-200%] rounded-[8px]',
-    'bg-[#eaeaea] px-[12px] py-[8px] text-[#0d0e0e] focus:translate-y-0',
+    'fixed top-4 left-4 z-[10] translate-y-[-200%] rounded-lg',
+    'bg-[#eaeaea] px-3 py-2 text-[#0d0e0e] focus:translate-y-0',
     'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
 ].join(' ');
 
 /** The 32px eye button in the field's right padding. */
 const EYE_BUTTON_CLASS = [
-    'absolute top-1/2 right-[6px] flex h-[32px] w-[32px] -translate-y-1/2 items-center justify-center',
-    'rounded-[8px] border-0 bg-transparent text-[#8b918a] hover:text-[#e7e9e4]',
+    'absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center',
+    'rounded-lg border-0 bg-transparent text-[#8b918a] hover:text-[#e7e9e4]',
     'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
     'disabled:cursor-not-allowed',
 ].join(' ');
@@ -55,19 +55,19 @@ export function AuthPage({
     children: ReactNode;
 }) {
     return (
-        <main className="flex min-h-[100dvh] flex-col items-center bg-[#0d0e0e] px-[16px] py-[56px] font-[Geist,Inter,ui-sans-serif,system-ui,sans-serif] text-[#e7e9e4] max-[480px]:pt-[40px] max-[480px]:pb-[40px]">
+        <main className="flex min-h-[100dvh] flex-col items-center bg-[#0d0e0e] px-4 py-14 font-[Geist,Inter,ui-sans-serif,system-ui,sans-serif] text-[#e7e9e4] max-[480px]:pt-10 max-[480px]:pb-10">
             <a href={`#${contentId}`} className={SKIP_LINK_CLASS}>
                 Lewati ke konten
             </a>
 
             <div id={contentId} className="m-auto w-[min(100%,364px)]">
-                <div className="mx-auto mt-0 mb-[24px] flex h-[56px] w-[56px] justify-center">
+                <div className="mx-auto mt-0 mb-6 flex h-14 w-14 justify-center">
                     <img
                         src="/stealth-cat.png"
                         alt="Stealth"
                         width={56}
                         height={56}
-                        className="h-[56px] w-[56px] object-contain"
+                        className="h-14 w-14 object-contain"
                     />
                 </div>
 
@@ -157,7 +157,7 @@ export function AuthPasswordField({
                     type={reveal ? 'text' : 'password'}
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error ? `${id}-error` : undefined}
-                    className={`${FIELD_CLASS} pr-[44px]`}
+                    className={`${FIELD_CLASS} pr-11`}
                     {...input}
                 />
                 <button
@@ -168,7 +168,7 @@ export function AuthPasswordField({
                     aria-pressed={reveal}
                     disabled={input.disabled}
                 >
-                    <EyeMark hidden={reveal} className="h-[14px] w-[14px]" />
+                    <EyeMark hidden={reveal} className="h-3.5 w-3.5" />
                 </button>
             </div>
             <FieldNote id={id} error={error} />
@@ -188,7 +188,7 @@ export function AuthSubmit({ processing, idle, busy }: { processing: boolean; id
 /** "atau" divider between the provider buttons and the form. */
 export function AuthDivider() {
     return (
-        <div className="mx-0 my-[20px] flex items-center gap-[12px] text-[12px] text-[#8b918a]" aria-hidden="true">
+        <div className="mx-0 my-5 flex items-center gap-3 text-[12px] text-[#8b918a]" aria-hidden="true">
             <span className="h-px flex-1 bg-[#2a2d2a]" />
             atau
             <span className="h-px flex-1 bg-[#2a2d2a]" />
@@ -204,7 +204,7 @@ export function AuthNotice({ message }: { message: string }) {
         <p
             className={
                 message
-                    ? 'mt-3 rounded-[8px] border border-[#2a2d2a] bg-[#1c1f1d] px-3 py-2 text-[12.5px] leading-[1.5] text-[#e7e9e4]'
+                    ? 'mt-3 rounded-lg border border-[#2a2d2a] bg-[#1c1f1d] px-3 py-2 text-[12.5px] leading-[1.5] text-[#e7e9e4]'
                     : 'sr-only'
             }
             role="status"
@@ -217,7 +217,7 @@ export function AuthNotice({ message }: { message: string }) {
 
 /** Centred footer paragraph(s) under the form. */
 export function AuthFooter({ children }: { children: ReactNode }) {
-    return <div className="mt-[20px] grid gap-1 text-center text-[13px] leading-[20px] text-[#8b918a]">{children}</div>;
+    return <div className="mt-5 grid gap-1 text-center text-[13px] leading-[20px] text-[#8b918a]">{children}</div>;
 }
 
 /** "Keep me signed in": 18px brand box with a white tick over a hidden checkbox. */
@@ -233,7 +233,7 @@ export function AuthRememberRow({
     label: string;
 }) {
     return (
-        <label className="mt-[2px] flex cursor-pointer items-center gap-[10px] text-[13.5px] leading-[16px] text-[#e7e9e4] select-none">
+        <label className="mt-0.5 flex cursor-pointer items-center gap-2.5 text-[13.5px] leading-[16px] text-[#e7e9e4] select-none">
             <input
                 className="sr-only"
                 type="checkbox"
@@ -243,7 +243,7 @@ export function AuthRememberRow({
                 disabled={disabled}
             />
             <span
-                className={`flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[5px] border ${
+                className={`flex h-4.5 w-4.5 flex-none items-center justify-center rounded-[5px] border ${
                     checked ? 'border-kumo-brand bg-kumo-brand' : 'border-[#2a2d2a] bg-transparent'
                 }`}
                 aria-hidden="true"
@@ -266,7 +266,7 @@ export function AuthFormBody({
     children: ReactNode;
 }) {
     return (
-        <form className={`grid gap-[18px] ${className}`} onSubmit={onSubmit} noValidate>
+        <form className={`grid gap-4.5 ${className}`} onSubmit={onSubmit} noValidate>
             {children}
         </form>
     );

@@ -20,15 +20,16 @@ interface Props {
     oauth_providers?: string[];
 }
 
-/** The 40px provider button: hairline border on the raised surface, hover lifts
- * both the border and the fill. Graphite ramp, no hue. */
+/** The 40px provider button: a transparent pill on a hairline, the way the
+ * Cloudflare sign-in draws them, so the canvas shows through and only the
+ * border and label carry the affordance. Hover adds a faint wash, not a fill. */
 const PROVIDER_CLASS = [
-    'flex h-[40px] items-center justify-center gap-[8px] rounded-[8px] border border-[#2a2d2a]',
-    'bg-[#141615] text-[13px] font-medium text-[#e7e9e4]',
+    'flex h-10 items-center justify-center gap-2 rounded-lg border border-[#2a2d2a]',
+    'bg-transparent text-[13px] font-medium text-[#e7e9e4]',
     'transition-[background-color,border-color,color,transform] duration-[160ms]',
-    'hover:border-[#3e443e] hover:bg-[#1c1f1d] active:scale-[0.99]',
+    'hover:border-[#3e443e] hover:bg-white/5 active:scale-[0.99]',
     'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
-    'disabled:cursor-not-allowed disabled:border-[#2a2d2a] disabled:bg-[#141615] disabled:text-[#8b918a]',
+    'disabled:cursor-not-allowed disabled:border-[#2a2d2a] disabled:bg-transparent disabled:text-[#8b918a]',
 ].join(' ');
 
 /**
@@ -66,33 +67,33 @@ export default function Login({ status, oauth_providers = [] }: Props) {
             <Head title="Masuk · Stealth Hosting" />
 
             <AuthPage headline="Masuk ke Stealth" contentId="login-content">
-                <div className="mt-[24px] grid grid-cols-2 gap-[10px]">
+                <div className="mt-6 grid grid-cols-2 gap-2.5">
                     {googleReady ? (
                         <a href="/auth/google" className={PROVIDER_CLASS}>
-                            <GoogleMark className="h-[16px] w-[16px]" />
+                            <GoogleMark className="h-4 w-4" />
                             Google
                         </a>
                     ) : (
                         <button type="button" className={PROVIDER_CLASS} disabled>
-                            <GoogleMark className="h-[16px] w-[16px]" />
+                            <GoogleMark className="h-4 w-4" />
                             Google
                         </button>
                     )}
                     {githubReady ? (
                         <a href="/auth/github" className={PROVIDER_CLASS}>
-                            <GitHubMark className="h-[16px] w-[16px]" />
+                            <GitHubMark className="h-4 w-4" />
                             GitHub
                         </a>
                     ) : (
                         <button type="button" className={PROVIDER_CLASS} disabled>
-                            <GitHubMark className="h-[16px] w-[16px]" />
+                            <GitHubMark className="h-4 w-4" />
                             GitHub
                         </button>
                     )}
                 </div>
 
-                <button type="button" className={`${PROVIDER_CLASS} mt-[10px] w-full`} disabled>
-                    <LockMark className="h-[14px] w-[14px]" />
+                <button type="button" className={`${PROVIDER_CLASS} mt-2.5 w-full`} disabled>
+                    <LockMark className="h-3.5 w-3.5" />
                     Lanjutkan dengan SSO
                 </button>
 
@@ -107,6 +108,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                         input={{
                             type: 'email',
                             autoComplete: 'email',
+                            autoFocus: true,
                             value: data.email,
                             onChange: (event) => setData('email', event.target.value),
                             required: true,

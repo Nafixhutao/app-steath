@@ -52,7 +52,7 @@ export default function ResetPassword({ token, email }: Props) {
                     Tautan ini berlaku sekali dan kedaluwarsa dalam 60 menit.
                 </p>
 
-                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                <AuthFormBody onSubmit={submit} className="mt-4.5">
                     <input type="hidden" name="token" value={data.token} />
 
                     <AuthField

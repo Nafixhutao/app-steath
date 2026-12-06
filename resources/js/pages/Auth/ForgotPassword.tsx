@@ -39,7 +39,7 @@ export default function ForgotPassword({ status }: Props) {
 
                 {status && <AuthNotice message={status} />}
 
-                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                <AuthFormBody onSubmit={submit} className="mt-4.5">
                     <AuthField
                         id="email"
                         label="Email"

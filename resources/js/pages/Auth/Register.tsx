@@ -48,7 +48,7 @@ export default function Register({ status }: Props) {
 
                 {status && <AuthNotice message={status} />}
 
-                <AuthFormBody onSubmit={submit} className="mt-[18px]">
+                <AuthFormBody onSubmit={submit} className="mt-4.5">
                     <AuthField
                         id="username"
                         label="Nama pengguna"
