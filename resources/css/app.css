@@ -20,20 +20,6 @@
     --font-sans:
         'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
-
-    /* shadcn/ui token names, pointed at the Kumo tokens that already drive this
-       console. `shadcn add` writes components against `bg-background`,
-       `text-foreground`, `border-border` and friends; without these aliases those
-       utilities are never generated and the component renders with no colours at
-       all. Aliasing keeps a single palette and makes the imported components
-       follow the theme flip automatically, because the Kumo tokens resolve
-       through `light-dark()` themselves. */
-    --color-background: var(--color-kumo-canvas);
-    --color-foreground: var(--color-kumo-strong);
-    --color-muted: var(--color-kumo-tint);
-    --color-muted-foreground: var(--color-kumo-subtle);
-    --color-border: var(--color-kumo-line);
-    --color-destructive: var(--color-kumo-danger);
 }
 
 /* Native buttons default to `cursor: default`; keep the pointer affordance in
