@@ -1,7 +1,7 @@
 import { Sidebar, useSidebar } from '@cloudflare/kumo';
 import { Form, Link, usePage } from '@inertiajs/react';
 import { SignOut, type Icon } from '@phosphor-icons/react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { activeNavigationHref } from '../lib/navigation';
 import { Button } from './ui';
@@ -10,6 +10,14 @@ export interface ShellNavItem {
     href: string;
     label: string;
     icon: Icon;
+}
+
+/** A titled run of links. Groups are what make a 16-item sidebar readable: the
+ * label names the job the links below it do, and Kumo turns it into a hairline
+ * when the rail is collapsed. */
+export interface ShellNavGroup {
+    label: string;
+    items: ShellNavItem[];
 }
 
 /**
@@ -25,6 +33,7 @@ export function AppShell({
     brand,
     badge,
     nav,
+    footerNav,
     user,
     title,
     description,
@@ -33,7 +42,11 @@ export function AppShell({
 }: {
     brand: ReactNode;
     badge?: string;
-    nav: ShellNavItem[];
+    /** Titled sections, in reading order. */
+    nav: ShellNavGroup[];
+    /** Links that leave the section grid — rendered below a rule so they do not
+     * read as one more page in the list above them. */
+    footerNav?: ShellNavItem[];
     user: { name: string; email: string };
     title: string;
     description?: string;
@@ -41,14 +54,19 @@ export function AppShell({
     children: ReactNode;
 }) {
     const path = usePage().url.split('?')[0];
-    const activeHref = activeNavigationHref(path, nav);
+    const activeHref = activeNavigationHref(path, [...nav.flatMap((group) => group.items), ...(footerNav ?? [])]);
     const initials = (user.name || user.email).trim().charAt(0).toUpperCase();
     const [open, setOpen] = useSidebarPreference();
+    const isMobile = useIsMobileLayout();
 
     return (
         <Sidebar.Provider
             collapsible="icon"
-            open={open}
+            // Kumo reads one `open` for both the desktop rail and the mobile
+            // drawer. Handing it the stored preference on mobile opened the
+            // drawer over the page on every load, so mobile gets `undefined`
+            // and keeps Kumo's own closed-by-default drawer state.
+            open={isMobile ? undefined : open}
             onOpenChange={setOpen}
             className="h-svh overflow-hidden bg-kumo-canvas text-kumo-strong"
         >
@@ -63,21 +81,48 @@ export function AppShell({
                 </Sidebar.Header>
 
                 <Sidebar.Content>
-                    <Sidebar.Group>
-                        <Sidebar.Menu>
-                            {nav.map((item) => (
-                                <Sidebar.MenuButton
-                                    key={item.href}
-                                    href={item.href}
-                                    icon={item.icon}
-                                    tooltip={item.label}
-                                    active={activeHref === item.href}
-                                >
-                                    {item.label}
-                                </Sidebar.MenuButton>
-                            ))}
-                        </Sidebar.Menu>
-                    </Sidebar.Group>
+                    {nav.map((group) => (
+                        <Sidebar.Group key={group.label}>
+                            {/* Kumo's label is body-sized by default, which makes it
+                             * compete with the links it introduces. Shrinking it to a
+                             * spaced micro-label turns the group into a heading. */}
+                            <Sidebar.GroupLabel className="[&>div>div]:text-[10.5px] [&>div>div]:font-semibold [&>div>div]:tracking-[0.08em] [&>div>div]:uppercase">
+                                {group.label}
+                            </Sidebar.GroupLabel>
+                            <Sidebar.Menu>
+                                {group.items.map((item) => (
+                                    <Sidebar.MenuButton
+                                        key={item.href}
+                                        href={item.href}
+                                        icon={item.icon}
+                                        tooltip={item.label}
+                                        active={activeHref === item.href}
+                                    >
+                                        {item.label}
+                                    </Sidebar.MenuButton>
+                                ))}
+                            </Sidebar.Menu>
+                        </Sidebar.Group>
+                    ))}
+
+                    {footerNav && footerNav.length > 0 && (
+                        <>
+                            <Sidebar.Separator />
+                            <Sidebar.Menu>
+                                {footerNav.map((item) => (
+                                    <Sidebar.MenuButton
+                                        key={item.href}
+                                        href={item.href}
+                                        icon={item.icon}
+                                        tooltip={item.label}
+                                        active={activeHref === item.href}
+                                    >
+                                        {item.label}
+                                    </Sidebar.MenuButton>
+                                ))}
+                            </Sidebar.Menu>
+                        </>
+                    )}
                 </Sidebar.Content>
 
                 <Sidebar.Footer>
@@ -174,16 +219,50 @@ function useSidebarPreference(): [boolean, (open: boolean) => void] {
     return [open, update];
 }
 
-/** Brand mark at the top of the sidebar; stays a client-side navigation. */
+/** True below Kumo's 768px sidebar breakpoint; mirrors its own media query. */
+function useIsMobileLayout(): boolean {
+    return useSyncExternalStore(
+        (notify) => {
+            const query = window.matchMedia('(max-width: 767px)');
+            query.addEventListener('change', notify);
+
+            return () => query.removeEventListener('change', notify);
+        },
+        () => window.matchMedia('(max-width: 767px)').matches,
+        () => false,
+    );
+}
+
+/** Brand lockup at the top of the sidebar; stays a client-side navigation. */
 export function ShellBrand({ href, name }: { href: string; name: string }) {
     return (
-        <Link href={href} className="flex min-w-0 items-center gap-2.5 no-underline">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-mark text-[13px] font-bold text-white">
-                S
-            </span>
+        // Kumo moves focus here when the mobile drawer opens. The ring is
+        // `ui-sdk`'s (4px, square); a radius at least keeps it off the corners.
+        <Link href={href} className="flex min-w-0 items-center gap-2.5 rounded-lg no-underline!">
+            <ShellMark />
             <span className="truncate text-[14px] font-semibold tracking-tight text-kumo-strong group-data-[state=collapsed]/sidebar:hidden">
                 {name}
             </span>
         </Link>
+    );
+}
+
+/**
+ * The cat mark, drawn as a flat silhouette in the current ink colour.
+ *
+ * The source art is a white-only PNG with fine internal detail (eye, whisker
+ * swoosh). Inside a 28px tile that detail collapses into a white blob, so the
+ * mark is masked down to one colour instead: it keeps the outline that reads as
+ * a cat and drops the interior lines that cannot survive the size. Colouring it
+ * with `kumo-contrast` flips it dark-on-light and light-on-dark with the theme.
+ * The mask points at the same `/stealth-cat.png` the sign-in page renders, so
+ * there is still one piece of art in the repo.
+ */
+function ShellMark() {
+    return (
+        <span
+            aria-hidden="true"
+            className="size-7 shrink-0 bg-kumo-contrast [mask-image:url('/stealth-cat.png')] [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
+        />
     );
 }

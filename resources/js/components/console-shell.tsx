@@ -1,6 +1,7 @@
 import {
     Archive,
     Buildings,
+    ChartBar,
     Cube,
     Database,
     FolderSimple,
@@ -12,7 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
-import { AppShell, ShellBrand, type ShellNavItem } from './sidebar-shell';
+import { AppShell, ShellBrand, type ShellNavGroup } from './sidebar-shell';
 
 export interface ConsoleUser {
     id: string;
@@ -32,18 +33,33 @@ export interface ConsoleMember {
     role: string;
 }
 
-const navigation: ShellNavItem[] = [
-    { href: '/dashboard', label: 'Ringkasan', icon: SquaresFour },
-    { href: '/dashboard/projects', label: 'Project', icon: FolderSimple },
-    { href: '/dashboard/services', label: 'Service', icon: Cube },
-    { href: '/dashboard/databases', label: 'Database', icon: Database },
-    { href: '/dashboard/domains', label: 'Domain', icon: Globe },
-    { href: '/dashboard/backups', label: 'Backup', icon: Archive },
-    { href: '/dashboard/ai-agent', label: 'AI Agent', icon: Robot },
-    { href: '/dashboard/settings', label: 'Pengaturan', icon: Gear },
-    { href: '/dashboard/usage', label: 'Pemakaian', icon: SquaresFour },
-    { href: '/dashboard/members', label: 'Anggota', icon: Users },
-    { href: '/dashboard/organizations', label: 'Organization', icon: Buildings },
+const navigation: ShellNavGroup[] = [
+    {
+        label: 'Utama',
+        items: [
+            { href: '/dashboard', label: 'Ringkasan', icon: SquaresFour },
+            { href: '/dashboard/usage', label: 'Pemakaian', icon: ChartBar },
+        ],
+    },
+    {
+        label: 'Bangun',
+        items: [
+            { href: '/dashboard/projects', label: 'Project', icon: FolderSimple },
+            { href: '/dashboard/services', label: 'Service', icon: Cube },
+            { href: '/dashboard/databases', label: 'Database', icon: Database },
+            { href: '/dashboard/domains', label: 'Domain', icon: Globe },
+            { href: '/dashboard/backups', label: 'Backup', icon: Archive },
+            { href: '/dashboard/ai-agent', label: 'AI Agent', icon: Robot },
+        ],
+    },
+    {
+        label: 'Organisasi',
+        items: [
+            { href: '/dashboard/members', label: 'Anggota', icon: Users },
+            { href: '/dashboard/organizations', label: 'Organization', icon: Buildings },
+            { href: '/dashboard/settings', label: 'Pengaturan', icon: Gear },
+        ],
+    },
 ];
 
 export function roleLabel(role: string): string {
@@ -72,7 +88,9 @@ export default function ConsoleShell({
     actions?: ReactNode;
     children: ReactNode;
 }) {
-    const nav = user.platform_admin ? [...navigation, { href: '/admin', label: 'Admin', icon: Buildings }] : navigation;
+    const nav = user.platform_admin
+        ? [...navigation, { label: 'Platform', items: [{ href: '/admin', label: 'Admin', icon: Buildings }] }]
+        : navigation;
 
     return (
         <AppShell
