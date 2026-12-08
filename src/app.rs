@@ -5,9 +5,11 @@ use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 use crate::services::Users;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<Users>();
