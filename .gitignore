@@ -15,6 +15,7 @@ node_modules/
 /public/build
 /public/hot
 /bootstrap/ssr
+/.scratch/component-preview/dist
 
 # Host-built Control Plane binary and worker artifacts
 /control-plane

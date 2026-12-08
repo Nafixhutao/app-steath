@@ -14,6 +14,13 @@
 @source not '../../src';
 @source not '../../storage';
 @source not '../../target';
+/* Keep the component preview out of the app bundle. `@import 'tailwindcss'`
+   scans the whole project root, so without this line every utility used in
+   .scratch/component-preview/main.tsx would leak into public/build (verified:
+   129 extra selectors, app.css hash 98070add… → d45e94e0…). Only this one
+   subfolder is excluded; the other .scratch docs are still scanned exactly as
+   before, so the existing production bundle stays byte-identical. */
+@source not '../../.scratch/component-preview';
 
 @theme {
     /* Cloudflare's dashboard ships Inter Variable for UI text. */

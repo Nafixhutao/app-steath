@@ -1,0 +1,68 @@
+/* Pratinjau komponen — Tailwind entry MILIK SENDIRI.
+ *
+ * Kenapa tidak mengimpor resources/css/app.css:
+ * `@import 'tailwindcss'` tanpa argumen memindai seluruh project root (termasuk
+ * .scratch/component-preview). Kalau file ini mengimpor app.css, utility milik
+ * file preview ikut masuk ke CSS aplikasi, sehingga hash build produksi berubah
+ * (terbukti: app.css 98070add… → d45e94e0…).
+ *
+ * Jadi file ini memuat ulang rantai yang sama tanpa memindai folder preview:
+ *   - @source HANYA resources/js, plus Kumo (sama seperti app.css), jadi utility
+ *     yang dipakai komponen asli tetap lengkap.
+ *   - @source not untuk resources/js/pages dan components yang tidak dipakai di
+ *     sini, agar hasilnya kecil.
+ *   - Belum ada @import app.css, jadi tidak ada pemindaian root.
+ */
+
+@source '../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}';
+@import '@cloudflare/kumo/styles/tailwind';
+@import 'tailwindcss';
+
+@import '@ui-sdk/core/layer.css';
+@import '@ui-sdk/core/web.css' layer(components);
+
+@source '../../resources/js';
+
+@theme {
+    --font-sans:
+        'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+
+    /* Token shadcn yang dipakai `deployment-process`, dengan nilai tema GELAP
+       upstream (`.dark` di CoDesign-Spa27/skecher-ui app/globals.css), karena
+       console ini berjalan di `<html data-mode="dark">`. */
+    --color-background: oklch(0.2046 0 0);
+    --color-foreground: oklch(0.985 0 0);
+    --color-muted: oklch(0.269 0 0);
+    --color-muted-foreground: oklch(0.708 0 0);
+    --color-card: oklch(0.205 0 0);
+    --color-card-foreground: oklch(0.985 0 0);
+    --color-border: oklch(1 0 0 / 10%);
+    --color-destructive: oklch(0.704 0.191 22.216);
+}
+
+/* Unlayered supaya mengalahkan aturan berlapis yang kalah.
+ *
+ * `@ui-sdk/core/web.css` diimpor dengan `layer(components)`, dan berisi
+ *     :where(:root, :host) { color-scheme: light dark }
+ * Layer `components` dideklarasikan setelah `base`, jadi aturan itu mengalahkan
+ *     [data-mode="dark"] { color-scheme: dark }   (milik Kumo, di layer `base`)
+ * Akibatnya semua token `light-dark()` resolve ke nilai TERANG walau
+ * <html data-mode="dark">. Sudah diukur di aplikasi produksi: colorScheme
+ * "light dark", --color-kumo-canvas oklch(98.75% 0 0).
+ *
+ * Aturan ini mengembalikan maksud Kumo, khusus halaman preview.
+ * resources/css/app.css tidak disentuh. */
+html[data-mode='dark'] {
+    color-scheme: dark;
+}
+
+/* Native buttons default `cursor: default`; samakan dengan app.css. */
+button:not(:disabled),
+[role='button']:not(:disabled) {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: not-allowed;
+}
