@@ -9,7 +9,7 @@ import {
     LayerCard,
 } from '@cloudflare/kumo';
 import { Form } from '@inertiajs/react';
-import { useId, type ReactNode } from 'react';
+import { useId, type HTMLAttributes, type ReactNode } from 'react';
 
 /**
  * Shared primitives for the console, built on Cloudflare's own Kumo components
@@ -350,4 +350,96 @@ export function ConfirmModal({
     }
 
     return dialog(processing);
+}
+
+/**
+ * The console's surface: one hairline-ringed sheet on the base layer. `padding`
+ * is `none` for cards whose own children own the edges (table shells, list
+ * containers), so callers stop re-typing the same five utilities.
+ */
+export function Card({
+    padding = 'none',
+    as: Tag = 'div',
+    className = '',
+    children,
+    ...props
+}: HTMLAttributes<HTMLElement> & {
+    padding?: 'none' | 'sm' | 'md' | 'lg';
+    as?: 'div' | 'section';
+}) {
+    const pad = padding === 'lg' ? 'p-5' : padding === 'md' ? 'p-4' : padding === 'sm' ? 'p-3' : '';
+
+    return (
+        <Tag className={cn('rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line', pad, className)} {...props}>
+            {children}
+        </Tag>
+    );
+}
+
+/** A card that warns before a destructive action: danger tint instead of the base surface. */
+export function DangerCard({
+    as: Tag = 'section',
+    className = '',
+    children,
+    ...props
+}: HTMLAttributes<HTMLElement> & { as?: 'div' | 'section' }) {
+    return (
+        <Tag className={cn('rounded-lg bg-kumo-danger-tint p-5 ring ring-kumo-danger/25', className)} {...props}>
+            {children}
+        </Tag>
+    );
+}
+
+/** The small uppercase heading that opens a console section. */
+export function SectionLabel({ children, className = '' }: { children: ReactNode; className?: string }) {
+    return (
+        <h2 className={cn('text-[13px] font-semibold tracking-wide text-kumo-default uppercase', className)}>
+            {children}
+        </h2>
+    );
+}
+
+/** A small bold heading inside a card, in the console's default or danger tone. */
+export function CardTitle({
+    children,
+    tone = 'default',
+    className = '',
+}: {
+    children: ReactNode;
+    tone?: 'default' | 'danger';
+    className?: string;
+}) {
+    return (
+        <h2
+            className={cn(
+                'text-[13px] font-semibold',
+                tone === 'danger' ? 'text-kumo-danger' : 'text-kumo-default',
+                className,
+            )}
+        >
+            {children}
+        </h2>
+    );
+}
+
+/** The 12.5px sentence directly under a card title. */
+export function CardDescription({ children, className = '' }: { children: ReactNode; className?: string }) {
+    return <p className={cn('mt-1 text-[12.5px] text-kumo-subtle', className)}>{children}</p>;
+}
+
+/**
+ * The inline label above a control inside a `<label>` wrapper. Kept as a span
+ * because the surrounding `<label>` already associates the control.
+ */
+export function FieldLabel({ children, className = '' }: { children: ReactNode; className?: string }) {
+    return <span className={cn('mb-1 block text-[12px] font-medium text-kumo-default', className)}>{children}</span>;
+}
+
+/** The validation message under a field. */
+export function FieldError({ children, className = '', ...props }: HTMLAttributes<HTMLSpanElement>) {
+    return (
+        <span className={cn('mt-1 block text-[11.5px] text-kumo-danger', className)} {...props}>
+            {children}
+        </span>
+    );
 }

@@ -7,7 +7,17 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { Modal, inputClass } from '../../components/ui';
+import {
+    Card,
+    CardDescription,
+    CardTitle,
+    DangerCard,
+    FieldError,
+    FieldLabel,
+    inputClass,
+    Modal,
+    SectionLabel,
+} from '../../components/ui';
 
 interface Counts {
     projects: number;
@@ -73,10 +83,8 @@ export default function SettingsIndex({
                 description="Identitas, kuota, dan tindakan berbahaya untuk Organization ini."
             >
                 <section className="grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Identitas
-                        </h2>
+                    <Card padding="lg">
+                        <SectionLabel>Identitas</SectionLabel>
                         <dl className="mt-4 space-y-3 text-[12.5px]">
                             <div>
                                 <dt className="text-kumo-subtle">Organization ID</dt>
@@ -102,23 +110,17 @@ export default function SettingsIndex({
                                 <dd className="mt-0.5 text-kumo-default">{member.role}</dd>
                             </div>
                         </dl>
-                    </div>
+                    </Card>
 
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Ganti nama
-                        </h2>
-                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
-                            Nama tampil di header console dan halaman Member.
-                        </p>
+                    <Card padding="lg">
+                        <SectionLabel>Ganti nama</SectionLabel>
+                        <CardDescription>Nama tampil di header console dan halaman Member.</CardDescription>
                         {can_manage ? (
                             <Form action="/dashboard/settings/organization" method="post" className="mt-4 space-y-3">
                                 {({ errors, processing }) => (
                                     <>
                                         <label className="block">
-                                            <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                                Nama Organization
-                                            </span>
+                                            <FieldLabel>Nama Organization</FieldLabel>
                                             <input
                                                 name="name"
                                                 required
@@ -129,12 +131,7 @@ export default function SettingsIndex({
                                                 className={inputClass}
                                             />
                                             {errors.name && (
-                                                <span
-                                                    id="org-settings-name-error"
-                                                    className="mt-1 block text-[11.5px] text-kumo-danger"
-                                                >
-                                                    {errors.name}
-                                                </span>
+                                                <FieldError id="org-settings-name-error">{errors.name}</FieldError>
                                             )}
                                         </label>
                                         <Button variant="primary" type="submit" disabled={processing}>
@@ -148,11 +145,11 @@ export default function SettingsIndex({
                                 Hanya owner atau admin yang bisa mengganti nama.
                             </p>
                         )}
-                    </div>
+                    </Card>
                 </section>
 
-                <section className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                    <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">Kuota</h2>
+                <Card as="section" padding="lg" className="mt-4">
+                    <SectionLabel>Kuota</SectionLabel>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <Quota label="Project" value={counts.projects} limit={limits.projects} />
                         <Quota label="Service" value={counts.services} limit={limits.services} />
@@ -167,11 +164,11 @@ export default function SettingsIndex({
                             limit={limits.projects * limits.bucketsPerProject}
                         />
                     </div>
-                </section>
+                </Card>
 
                 {can_delete && (
-                    <section className="mt-8 rounded-lg bg-kumo-danger-tint p-5 ring ring-kumo-danger/25">
-                        <h2 className="text-[13px] font-semibold text-kumo-danger">Hapus Organization</h2>
+                    <DangerCard className="mt-8">
+                        <CardTitle tone="danger">Hapus Organization</CardTitle>
                         <p className="mt-1 max-w-xl text-[12.5px] text-kumo-subtle">
                             Menghapus Organization menghapus seluruh Project, Service, Database, Domain, dan Backup di
                             dalamnya. Tindakan ini tidak bisa dibatalkan.
@@ -184,7 +181,7 @@ export default function SettingsIndex({
                         >
                             Hapus Organization
                         </Button>
-                    </section>
+                    </DangerCard>
                 )}
             </ConsoleShell>
 

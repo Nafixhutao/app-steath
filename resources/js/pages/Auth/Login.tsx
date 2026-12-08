@@ -1,32 +1,59 @@
-import { Banner, InputGroup } from '@cloudflare/kumo';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { AuthBrand, authInputClass, authLinkClass } from '../../components/auth-layout';
-import { Button, Field } from '../../components/ui';
+import {
+    AuthDivider,
+    AuthField,
+    AuthFooter,
+    AuthFormBody,
+    AuthNotice,
+    AuthPage,
+    AuthPasswordField,
+    AuthRememberRow,
+    AuthSubmit,
+    FOOTER_LINK_CLASS,
+} from '../../components/auth-page';
+import { GitHubMark, GoogleMark, LockMark } from '../../components/oauth-marks';
 
 interface Props {
     status?: string | null;
     oauth_providers?: string[];
 }
 
-const providerLabels: Record<string, string> = {
-    google: 'Lanjutkan dengan Google',
-    github: 'Lanjutkan dengan GitHub',
-};
+/** The 40px provider button: a transparent pill on a hairline, the way the
+ * Cloudflare sign-in draws them, so the canvas shows through and only the
+ * border and label carry the affordance. Hover adds a faint wash, not a fill. */
+const PROVIDER_CLASS = [
+    'flex h-10 items-center justify-center gap-2 rounded-lg border border-[#2a2d2a]',
+    'bg-transparent text-[13px] font-medium text-white',
+    'transition-[background-color,border-color,color,transform] duration-[160ms]',
+    'hover:border-[#3e443e] hover:bg-white/5 active:scale-[0.99]',
+    'focus-visible:outline-2 focus-visible:outline-offset-[2px] focus-visible:outline-[var(--color-kumo-brand)]',
+    'disabled:cursor-not-allowed disabled:border-[#2a2d2a] disabled:bg-transparent disabled:text-[#8b918a]',
+].join(' ');
 
 /**
- * The sign-in form posts to the Control Plane's own `/login` route with an
- * Inertia form, the same contract the Rust tests exercise — no client-side auth
- * SDK in between.
+ * The sign-in screen from the Next.js console, rebuilt on the Control Plane's
+ * own `/login` route. Every colour, size, and spacing value is the one the old
+ * page shipped; the form still posts with an Inertia form, so no client-side
+ * auth SDK sits in between.
+ *
+ * A provider is only offered when the server reports it as configured: an
+ * unconfigured one renders the same button disabled, never a live control that
+ * cannot finish what it promises.
  */
 export default function Login({ status, oauth_providers = [] }: Props) {
     const [showPassword, setShowPassword] = useState(false);
+    const [rememberEmail, setRememberEmail] = useState(true);
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
+        remember: true,
     });
+
+    const notice = status ?? errors.email ?? errors.password ?? '';
+    const googleReady = oauth_providers.includes('google');
+    const githubReady = oauth_providers.includes('github');
 
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
@@ -37,99 +64,103 @@ export default function Login({ status, oauth_providers = [] }: Props) {
 
     return (
         <>
-            <Head title="Masuk · Stealth" />
+            <Head title="Masuk · Stealth Hosting" />
 
-            <main className="flex min-h-screen items-center justify-center bg-kumo-canvas px-5 py-12 text-kumo-strong">
-                <div className="w-full max-w-[380px]">
-                    <AuthBrand />
-
-                    <div className="rounded-lg bg-kumo-base p-6 shadow-xs ring ring-kumo-line sm:p-7">
-                        <h1 className="text-[20px] font-semibold tracking-tight">Masuk</h1>
-                        <p className="mt-1.5 text-sm leading-relaxed text-kumo-subtle">
-                            Kelola Project, Service, dan Deployment Anda.
-                        </p>
-
-                        {status && <Banner className="mt-4" size="sm" variant="default" description={status} />}
-
-                        <form onSubmit={submit} className="mt-6 space-y-4">
-                            <Field label="Email" error={errors.email}>
-                                {({ id, describedBy, invalid }) => (
-                                    <input
-                                        id={id}
-                                        aria-describedby={describedBy}
-                                        aria-invalid={invalid}
-                                        type="email"
-                                        name="email"
-                                        value={data.email}
-                                        onChange={(event) => setData('email', event.target.value)}
-                                        required
-                                        autoFocus
-                                        autoComplete="username"
-                                        placeholder="kamu@domain.com"
-                                        className={authInputClass}
-                                    />
-                                )}
-                            </Field>
-
-                            <InputGroup
-                                size="lg"
-                                label="Password"
-                                error={errors.password ? { message: errors.password, match: true } : undefined}
-                            >
-                                <InputGroup.Input
-                                    type={showPassword ? 'text' : 'password'}
-                                    name="password"
-                                    value={data.password}
-                                    onChange={(event) => setData('password', event.target.value)}
-                                    required
-                                    autoComplete="current-password"
-                                    placeholder="••••••••"
-                                />
-                                <InputGroup.Addon align="end">
-                                    <InputGroup.Button
-                                        shape="square"
-                                        icon={showPassword ? EyeSlash : Eye}
-                                        aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                                        onClick={() => setShowPassword((value) => !value)}
-                                    />
-                                </InputGroup.Addon>
-                            </InputGroup>
-
-                            <Button variant="primary" size="lg" type="submit" className="w-full" disabled={processing}>
-                                {processing ? 'Memeriksa…' : 'Masuk'}
-                            </Button>
-                        </form>
-
-                        {oauth_providers.length > 0 && (
-                            <div className="mt-5 space-y-2.5 border-t border-kumo-hairline pt-4">
-                                {oauth_providers.map((provider) => (
-                                    <a
-                                        key={provider}
-                                        href={`/auth/${provider}`}
-                                        className="flex h-10 w-full items-center justify-center rounded-md border border-kumo-line bg-kumo-elevated px-4 text-sm font-medium text-kumo-strong no-underline transition hover:bg-kumo-fill"
-                                    >
-                                        {providerLabels[provider] ?? `Lanjutkan dengan ${provider}`}
-                                    </a>
-                                ))}
-                            </div>
-                        )}
-
-                        <div className="mt-5 flex items-center justify-between text-sm">
-                            <Link href="/forgot-password" className={authLinkClass}>
-                                Lupa password?
-                            </Link>
-                            <div className="flex items-center gap-4">
-                                <Link href="/status" className={authLinkClass}>
-                                    Status
-                                </Link>
-                                <Link href="/register" className={authLinkClass}>
-                                    Daftar
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
+            <AuthPage headline="Masuk ke Stealth" contentId="login-content">
+                <div className="mt-6 grid grid-cols-2 gap-2.5">
+                    {googleReady ? (
+                        <a href="/auth/google" className={PROVIDER_CLASS}>
+                            <GoogleMark className="h-4 w-4" />
+                            Google
+                        </a>
+                    ) : (
+                        <button type="button" className={PROVIDER_CLASS} disabled>
+                            <GoogleMark className="h-4 w-4" />
+                            Google
+                        </button>
+                    )}
+                    {githubReady ? (
+                        <a href="/auth/github" className={PROVIDER_CLASS}>
+                            <GitHubMark className="h-4 w-4" />
+                            GitHub
+                        </a>
+                    ) : (
+                        <button type="button" className={PROVIDER_CLASS} disabled>
+                            <GitHubMark className="h-4 w-4" />
+                            GitHub
+                        </button>
+                    )}
                 </div>
-            </main>
+
+                <button type="button" className={`${PROVIDER_CLASS} mt-2.5 w-full`} disabled>
+                    <LockMark className="h-3.5 w-3.5" />
+                    Lanjutkan dengan SSO
+                </button>
+
+                <AuthNotice message={notice} />
+
+                <AuthDivider />
+
+                <AuthFormBody onSubmit={submit}>
+                    <AuthField
+                        id="email"
+                        label="Email"
+                        input={{
+                            type: 'email',
+                            autoComplete: 'email',
+                            autoFocus: true,
+                            value: data.email,
+                            onChange: (event) => setData('email', event.target.value),
+                            required: true,
+                            disabled: processing,
+                        }}
+                    />
+
+                    <AuthPasswordField
+                        id="password"
+                        label="Kata sandi"
+                        reveal={showPassword}
+                        onToggle={() => setShowPassword((visible) => !visible)}
+                        input={{
+                            autoComplete: 'current-password',
+                            value: data.password,
+                            onChange: (event) => setData('password', event.target.value),
+                            required: true,
+                            disabled: processing,
+                        }}
+                    />
+
+                    <AuthRememberRow
+                        checked={rememberEmail}
+                        onChange={(checked) => {
+                            setRememberEmail(checked);
+                            setData('remember', checked);
+                        }}
+                        disabled={processing}
+                        label="Ingat saya di perangkat ini"
+                    />
+
+                    {/* `justify-center` is the fix, not decoration: Kumo's Button only
+                        sets `items-center`, so a full-width button leaves its label
+                        hugging the left edge instead of centring it. */}
+                    <AuthSubmit processing={processing} idle="Masuk" busy="Memproses…" />
+                </AuthFormBody>
+
+                <AuthFooter>
+                    <p className="mx-0 mb-0">
+                        Baru di Stealth?{' '}
+                        <Link href="/register" className={FOOTER_LINK_CLASS}>
+                            Daftar
+                        </Link>
+                    </p>
+                    <p className="mx-0 mb-0">
+                        Lupa kata sandi?{' '}
+                        <Link href="/forgot-password" className={FOOTER_LINK_CLASS}>
+                            Atur ulang
+                        </Link>
+                    </p>
+                </AuthFooter>
+            </AuthPage>
         </>
     );
 }

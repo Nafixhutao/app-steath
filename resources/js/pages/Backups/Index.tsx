@@ -8,7 +8,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { Empty, Modal, inputClass } from '../../components/ui';
+import { Card, CardTitle, Empty, inputClass, Modal } from '../../components/ui';
 
 interface BackupSummary {
     id: string;
@@ -110,7 +110,7 @@ export default function BackupsIndex({
                     />
                 )}
 
-                <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-left">
                             <thead>
@@ -208,11 +208,11 @@ export default function BackupsIndex({
                             </tbody>
                         </table>
                     </div>
-                </section>
+                </Card>
 
-                <section className="mt-6 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="mt-6 overflow-hidden">
                     <div className="border-b border-kumo-line px-5 py-3">
-                        <h2 className="text-[13px] font-semibold text-kumo-default">Riwayat pemulihan</h2>
+                        <CardTitle>Riwayat pemulihan</CardTitle>
                     </div>
                     {restores.length === 0 ? (
                         <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">
@@ -238,7 +238,7 @@ export default function BackupsIndex({
                             </div>
                         ))
                     )}
-                </section>
+                </Card>
             </ConsoleShell>
 
             {restoring && (
@@ -299,9 +299,9 @@ export default function BackupsIndex({
 
 function Stat({ label, value }: { label: string; value: string }) {
     return (
-        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-4 py-3">
+        <Card className="px-4 py-3">
             <p className="text-[11.5px] text-kumo-subtle">{label}</p>
             <p className="mt-1 text-[20px] font-semibold text-kumo-strong tabular-nums">{value}</p>
-        </div>
+        </Card>
     );
 }

@@ -6,7 +6,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { Dot, Empty, statusLabel } from '../../components/ui';
+import { Card, Dot, Empty, statusLabel } from '../../components/ui';
 
 interface ServiceSummary {
     id: string;
@@ -53,7 +53,7 @@ export default function ServicesIndex({
                 description={`${services.length} Service di ${organization.name}`}
             >
                 {services.length === 0 ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card>
                         <Empty
                             title="Belum ada Service"
                             hint="Service dibuat dari halaman Project. Setiap Service dibangun dari repository Git."
@@ -63,9 +63,9 @@ export default function ServicesIndex({
                                 </LinkButton>
                             }
                         />
-                    </div>
+                    </Card>
                 ) : (
-                    <div className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card className="overflow-hidden">
                         {services.map((service) => (
                             <Link
                                 key={service.id}
@@ -90,7 +90,7 @@ export default function ServicesIndex({
                                 </span>
                             </Link>
                         ))}
-                    </div>
+                    </Card>
                 )}
             </ConsoleShell>
         </>

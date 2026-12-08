@@ -12,7 +12,9 @@
         "test": "vp test run",
         "types:check": "tsc --noEmit",
         "check": "vp check",
-        "check:fix": "vp check --fix"
+        "check:fix": "vp check --fix",
+        "preview:components": "vp dev .scratch/component-preview --port 5199",
+        "preview:components:build": "vp build .scratch/component-preview"
     },
     "dependencies": {
         "@cloudflare/kumo": "^2.19.1",
@@ -24,6 +26,8 @@
         "@types/react-dom": "^19.3.0",
         "@ui-sdk/core": "^0.1.0-beta.24",
         "@vitejs/plugin-react": "^6.3.0",
+        "motion": "^12.43.0",
+        "nucleo-ui-essential-fill-duo-18": "^1.1.7",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "tailwindcss": "^4.3.3",

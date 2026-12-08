@@ -1,4 +1,5 @@
 import { Head, Link, usePoll } from '@inertiajs/react';
+import { Card, CardTitle } from '../components/ui';
 
 interface PublicIncident {
     id: string;
@@ -90,9 +91,9 @@ export default function PublicStatus({
                         </div>
                     </section>
 
-                    <section className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card as="section" className="overflow-hidden">
                         <div className="border-b border-kumo-line px-5 py-3">
-                            <h2 className="text-[13px] font-semibold text-kumo-default">Riwayat Insiden</h2>
+                            <CardTitle>Riwayat Insiden</CardTitle>
                         </div>
                         {incidents.length === 0 ? (
                             <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">
@@ -122,7 +123,7 @@ export default function PublicStatus({
                                 </div>
                             ))
                         )}
-                    </section>
+                    </Card>
                 </div>
             </main>
         </>

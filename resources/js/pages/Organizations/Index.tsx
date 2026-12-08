@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { inputClass } from '../../components/ui';
+import { Card, CardDescription, CardTitle, FieldError, FieldLabel, inputClass } from '../../components/ui';
 
 interface OrganizationSummary {
     id: string;
@@ -42,7 +42,7 @@ export default function OrganizationsIndex({
                 title="Organization"
                 description="Pindah antar Organization atau buat yang baru."
             >
-                <section className="mb-6 overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                <Card as="section" className="mb-6 overflow-hidden">
                     {organizations.map((entry) => {
                         const active = entry.id === active_id;
 
@@ -88,13 +88,13 @@ export default function OrganizationsIndex({
                             </div>
                         );
                     })}
-                </section>
+                </Card>
 
-                <section className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                    <h2 className="text-[13px] font-semibold text-kumo-default">Organization baru</h2>
-                    <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                <Card as="section" padding="lg">
+                    <CardTitle>Organization baru</CardTitle>
+                    <CardDescription>
                         Kamu otomatis jadi owner, dan Organization ini langsung dipakai setelah dibuat.
-                    </p>
+                    </CardDescription>
                     <Form
                         action="/dashboard/organizations"
                         method="post"
@@ -103,7 +103,7 @@ export default function OrganizationsIndex({
                         {({ errors, processing }) => (
                             <>
                                 <label className="block">
-                                    <span className="mb-1 block text-[12px] font-medium text-kumo-default">Nama</span>
+                                    <FieldLabel>Nama</FieldLabel>
                                     <input
                                         name="name"
                                         required
@@ -112,11 +112,7 @@ export default function OrganizationsIndex({
                                         aria-describedby={errors.name ? 'org-name-error' : undefined}
                                         className={`${inputClass} w-[260px]`}
                                     />
-                                    {errors.name && (
-                                        <span id="org-name-error" className="mt-1 block text-[11.5px] text-kumo-danger">
-                                            {errors.name}
-                                        </span>
-                                    )}
+                                    {errors.name && <FieldError id="org-name-error">{errors.name}</FieldError>}
                                 </label>
                                 <Button variant="primary" type="submit" disabled={processing}>
                                     {processing ? 'Membuat…' : 'Buat Organization'}
@@ -124,7 +120,7 @@ export default function OrganizationsIndex({
                             </>
                         )}
                     </Form>
-                </section>
+                </Card>
             </ConsoleShell>
         </>
     );

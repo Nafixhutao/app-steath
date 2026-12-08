@@ -7,7 +7,7 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, csrfToken, inputClass } from '../../components/ui';
+import { Card, ConfirmModal, csrfToken, inputClass } from '../../components/ui';
 
 interface AgentSession {
     id: string;
@@ -273,18 +273,18 @@ export default function AiAgentIndex({
                 description="Sesi Codex pada repository publik, berjalan di runtime terpisah."
             >
                 {!enabled ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <Card padding="lg">
                         <p className="text-[13px] text-kumo-default">AI Agent runtime belum dikonfigurasi.</p>
                         <p className="mt-1 text-[12.5px] text-kumo-subtle">
                             Isi <code className="text-kumo-default">AI_AGENT_RUNTIME_URL</code> dan{' '}
                             <code className="text-kumo-default">AI_AGENT_RUNTIME_SECRET</code> untuk mengaktifkan sesi
                             Codex.
                         </p>
-                    </div>
+                    </Card>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                         <aside className="space-y-3">
-                            <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-3">
+                            <Card padding="sm">
                                 <div className="flex items-center justify-between">
                                     <p className="text-[12px] font-medium text-kumo-default">Sesi</p>
                                     {info && (
@@ -338,7 +338,7 @@ export default function AiAgentIndex({
                                         </div>
                                     ))}
                                 </div>
-                            </div>
+                            </Card>
 
                             <form
                                 className="space-y-2 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-3"
@@ -378,7 +378,7 @@ export default function AiAgentIndex({
                             </form>
                         </aside>
 
-                        <section className="flex min-h-[560px] flex-col rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <Card as="section" className="flex min-h-[560px] flex-col">
                             {error && (
                                 <div className="bg-kumo-danger-tint px-4 py-2 text-[12px] text-kumo-danger">
                                     {error}
@@ -512,7 +512,7 @@ export default function AiAgentIndex({
                                     <p className="text-[12.5px] text-kumo-subtle">Pilih sesi atau buat sesi baru.</p>
                                 </div>
                             )}
-                        </section>
+                        </Card>
                     </div>
                 )}
             </ConsoleShell>

@@ -7,7 +7,20 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Dot, Field, Modal, inputClass, statusLabel } from '../../components/ui';
+import {
+    Card,
+    CardDescription,
+    CardTitle,
+    ConfirmModal,
+    DangerCard,
+    Dot,
+    Field,
+    FieldError,
+    inputClass,
+    Modal,
+    SectionLabel,
+    statusLabel,
+} from '../../components/ui';
 import { useToast } from '../../components/toast';
 import { Plus } from '@phosphor-icons/react';
 
@@ -181,8 +194,8 @@ export default function ProjectShow({
                 </div>
 
                 {renaming && can_manage && (
-                    <section className="mb-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold text-kumo-default">Ganti nama Project</h2>
+                    <Card as="section" padding="lg" className="mb-4">
+                        <CardTitle>Ganti nama Project</CardTitle>
                         <Form
                             action={`/dashboard/projects/${project.id}`}
                             method="patch"
@@ -202,14 +215,7 @@ export default function ProjectShow({
                                             aria-describedby={errors.name ? 'rename-name-error' : undefined}
                                             className={`${inputClass} w-[240px]`}
                                         />
-                                        {errors.name && (
-                                            <span
-                                                id="rename-name-error"
-                                                className="mt-1 block text-[11.5px] text-kumo-danger"
-                                            >
-                                                {errors.name}
-                                            </span>
-                                        )}
+                                        {errors.name && <FieldError id="rename-name-error">{errors.name}</FieldError>}
                                     </label>
                                     <label className="block">
                                         <span className="mb-1 block text-[11.5px] text-kumo-subtle">Slug</span>
@@ -221,14 +227,7 @@ export default function ProjectShow({
                                             aria-describedby={errors.slug ? 'rename-slug-error' : undefined}
                                             className={`${inputClass} w-[200px] font-mono`}
                                         />
-                                        {errors.slug && (
-                                            <span
-                                                id="rename-slug-error"
-                                                className="mt-1 block text-[11.5px] text-kumo-danger"
-                                            >
-                                                {errors.slug}
-                                            </span>
-                                        )}
+                                        {errors.slug && <FieldError id="rename-slug-error">{errors.slug}</FieldError>}
                                     </label>
                                     <Button variant="primary" type="submit" disabled={processing}>
                                         {processing ? 'Menyimpan…' : 'Simpan'}
@@ -244,17 +243,17 @@ export default function ProjectShow({
                                 </>
                             )}
                         </Form>
-                    </section>
+                    </Card>
                 )}
 
                 <section>
                     <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">Service</h2>
+                        <SectionLabel>Service</SectionLabel>
                         <span className="text-[12px] text-kumo-subtle">{services.length} Service</span>
                     </div>
 
                     {services.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line px-6 py-12 text-center">
+                        <Card className="flex flex-col items-center justify-center px-6 py-12 text-center">
                             <h3 className="text-[15px] font-medium">Belum ada Service</h3>
                             <p className="mt-1 max-w-md text-[12.5px] text-kumo-subtle">
                                 Service dibangun dari repository Git dan di-deploy sebagai container.
@@ -270,9 +269,9 @@ export default function ProjectShow({
                                     Service baru
                                 </Button>
                             )}
-                        </div>
+                        </Card>
                     ) : (
-                        <div className="overflow-hidden rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                        <Card className="overflow-hidden">
                             {services.map((service) => (
                                 <Link
                                     key={service.id}
@@ -296,22 +295,20 @@ export default function ProjectShow({
                                     </span>
                                 </Link>
                             ))}
-                        </div>
+                        </Card>
                     )}
                 </section>
 
                 <section className="mt-8">
                     <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Database
-                        </h2>
+                        <SectionLabel>Database</SectionLabel>
                         <span className="text-[12px] text-kumo-subtle">
                             {database.database === null ? '0 / 1 Database' : '1 / 1 Database'}
                         </span>
                     </div>
 
                     {database.database === null ? (
-                        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <Card padding="lg">
                             <h3 className="text-[14px] font-medium">Belum ada Database</h3>
                             <p className="mt-1 max-w-lg text-[12.5px] text-kumo-subtle">
                                 Database platform berjalan di network Project yang sama dan diakses Service lewat alias{' '}
@@ -366,9 +363,9 @@ export default function ProjectShow({
                                     Hanya owner atau admin yang bisa membuat Database.
                                 </p>
                             )}
-                        </div>
+                        </Card>
                     ) : (
-                        <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                        <Card padding="lg">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-3">
                                     <span
@@ -453,19 +450,17 @@ export default function ProjectShow({
                                     </code>
                                 </div>
                             )}
-                        </div>
+                        </Card>
                     )}
                 </section>
 
                 <section className="mt-8">
                     <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                            Object Storage
-                        </h2>
+                        <SectionLabel>Object Storage</SectionLabel>
                         <span className="text-[12px] text-kumo-subtle">{storage.buckets.length} Bucket</span>
                     </div>
 
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
+                    <Card padding="lg">
                         <p className="text-[12.5px] text-kumo-subtle">
                             Endpoint S3: <span className="font-mono text-kumo-default">{storage.endpoint}</span>
                         </p>
@@ -585,15 +580,15 @@ export default function ProjectShow({
                                 })}
                             </div>
                         )}
-                    </div>
+                    </Card>
                 </section>
 
                 {can_manage && (
-                    <section className="mt-8 rounded-lg bg-kumo-danger-tint p-5 ring ring-kumo-danger/25">
-                        <h2 className="text-[13px] font-semibold text-kumo-danger">Area berbahaya</h2>
-                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                    <DangerCard className="mt-8">
+                        <CardTitle tone="danger">Area berbahaya</CardTitle>
+                        <CardDescription>
                             Menghapus Project menghapus semua Service dan Database di dalamnya.
-                        </p>
+                        </CardDescription>
                         <Button
                             variant="secondary-destructive"
                             type="button"
@@ -602,7 +597,7 @@ export default function ProjectShow({
                         >
                             Hapus Project
                         </Button>
-                    </section>
+                    </DangerCard>
                 )}
             </ConsoleShell>
 

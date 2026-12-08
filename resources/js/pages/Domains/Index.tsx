@@ -7,7 +7,16 @@ import ConsoleShell, {
     type ConsoleOrganization,
     type ConsoleUser,
 } from '../../components/console-shell';
-import { ConfirmModal, Empty, inputClass } from '../../components/ui';
+import {
+    Card,
+    CardDescription,
+    CardTitle,
+    ConfirmModal,
+    Empty,
+    FieldError,
+    FieldLabel,
+    inputClass,
+} from '../../components/ui';
 
 interface DnsInstruction {
     name: string;
@@ -82,19 +91,17 @@ export default function DomainsIndex({
                 description={`Custom Domain untuk ${organization.name}`}
             >
                 {can_manage && available.length > 0 && (
-                    <section className="mb-6 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5">
-                        <h2 className="text-[13px] font-semibold text-kumo-default">Tambah Custom Domain</h2>
-                        <p className="mt-1 text-[12.5px] text-kumo-subtle">
+                    <Card as="section" padding="lg" className="mb-6">
+                        <CardTitle>Tambah Custom Domain</CardTitle>
+                        <CardDescription>
                             Satu Service punya satu Custom Domain. Verifikasi lewat TXT record sebelum domain diarahkan
                             ke platform.
-                        </p>
+                        </CardDescription>
                         <Form action="/dashboard/domains" method="post" className="mt-4 flex flex-wrap items-end gap-3">
                             {({ errors, processing }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                            Service
-                                        </span>
+                                        <FieldLabel>Service</FieldLabel>
                                         <select
                                             name="service_id"
                                             required
@@ -110,18 +117,11 @@ export default function DomainsIndex({
                                             ))}
                                         </select>
                                         {errors.service_id && (
-                                            <span
-                                                id="domain-service-error"
-                                                className="mt-1 block text-[11.5px] text-kumo-danger"
-                                            >
-                                                {errors.service_id}
-                                            </span>
+                                            <FieldError id="domain-service-error">{errors.service_id}</FieldError>
                                         )}
                                     </label>
                                     <label className="block">
-                                        <span className="mb-1 block text-[12px] font-medium text-kumo-default">
-                                            Hostname
-                                        </span>
+                                        <FieldLabel>Hostname</FieldLabel>
                                         <input
                                             name="hostname"
                                             required
@@ -131,12 +131,7 @@ export default function DomainsIndex({
                                             className={inputClass}
                                         />
                                         {errors.hostname && (
-                                            <span
-                                                id="domain-hostname-error"
-                                                className="mt-1 block text-[11.5px] text-kumo-danger"
-                                            >
-                                                {errors.hostname}
-                                            </span>
+                                            <FieldError id="domain-hostname-error">{errors.hostname}</FieldError>
                                         )}
                                     </label>
                                     <Button variant="primary" type="submit" disabled={processing}>
@@ -145,23 +140,20 @@ export default function DomainsIndex({
                                 </>
                             )}
                         </Form>
-                    </section>
+                    </Card>
                 )}
 
                 {domains.length === 0 ? (
-                    <div className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
+                    <Card>
                         <Empty
                             title="Belum ada Custom Domain"
                             hint="Service tetap bisa diakses lewat Platform Subdomain. Custom Domain dibutuhkan bila aplikasi harus memakai nama milik sendiri."
                         />
-                    </div>
+                    </Card>
                 ) : (
                     <div className="space-y-4">
                         {domains.map((domain) => (
-                            <section
-                                key={domain.id}
-                                className="rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-5"
-                            >
+                            <Card as="section" key={domain.id} padding="lg">
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
                                         <div className="flex items-center gap-2">
@@ -234,7 +226,7 @@ export default function DomainsIndex({
                                         />
                                     )}
                                 </div>
-                            </section>
+                            </Card>
                         ))}
                     </div>
                 )}

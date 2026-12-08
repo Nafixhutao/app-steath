@@ -4,9 +4,16 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#030303">
-        <link rel="icon" href="/favicon.ico" sizes="any">
+        {# The version keeps the tab icon current: the Cloudflare edge holds a
+           four-hour copy of /favicon.ico, so a bare URL would keep serving
+           the previous mark after a deploy. #}
+        <link rel="icon" href="/favicon.ico?v=2" sizes="any">
         <link rel="preconnect" href="https://fonts.bunny.net">
+        {# One family per request: Bunny silently drops every family but the first
+           when a URL asks for two, which left Geist unloaded and the sign-in page
+           falling back to Inter. #}
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap">
+        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=geist:400,500,600&display=swap">
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
