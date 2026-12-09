@@ -33,3 +33,12 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Each integration test is a separate binary. With dev's line tables the 22 test
+# binaries cost well over 2 GB and linking them fills this single 19 GB VPS.
+# Test failures still show source locations through the panics' own backtraces.
+[profile.test]
+debug = 0
+# Test binaries statically link the whole dependency graph; without stripping,
+# each one still carries ~150 MB of symbols and 22 of them fill the disk.
+strip = "symbols"
