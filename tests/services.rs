@@ -57,11 +57,11 @@ async fn creates_a_service_with_a_platform_subdomain_and_toggles_auto_deploy(app
         .expect("the Service exists");
 
     assert_eq!(service.name, "Main API");
-    assert_eq!(service.slug, "api-utama");
+    assert_eq!(service.slug, "main-api");
     assert_eq!(service.branch, "release");
     assert_eq!(service.container_port, 8080);
     assert_eq!(service.health_path.as_deref(), Some("/healthz"));
-    assert!(service.platform_hostname.starts_with("api-utama-"));
+    assert!(service.platform_hostname.starts_with("main-api-"));
     assert!(service.auto_deploy);
     assert_eq!(service.cpu_limit.to_string(), "0.50");
     assert_eq!(service.memory_limit_mb, 512);
