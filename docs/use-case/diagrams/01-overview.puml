@@ -1,5 +1,5 @@
 @startuml
-title Gambar 1 — Peta Aktor dan Modul Sistem
+title Figure 1 — Actor and System Module Map
 
 left to right direction
 skinparam shadowing false
@@ -10,21 +10,21 @@ skinparam usecase {
   FontSize 12
 }
 
-actor "Customer\n(Member Organisasi)" as C
-actor "Pengunjung Publik" as V
+actor "Customer\n(Organization Member)" as C
+actor "Public Visitor" as V
 actor "Platform Admin" as PA
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
-rectangle "Stealth Hosting Platform — Batas Sistem Control Plane" {
+rectangle "Stealth Hosting Platform — Control Plane System Boundary" {
 
-  package "Autentikasi & Onboarding" {
-    usecase "UC-01 … UC-07\nAutentikasi, Password,\nOrganisasi & Undangan" as M1
+  package "Authentication & Onboarding" {
+    usecase "UC-01 … UC-07\nAuthentication, Password,\nOrganization & Invitations" as M1
   }
-  package "Organisasi, Tim & Kuota" {
-    usecase "UC-08 … UC-15\nIdentitas, Undangan, Peran,\nKeanggotaan & Kuota" as M2
+  package "Organization, Team & Quota" {
+    usecase "UC-08 … UC-15\nIdentity, Invitations, Roles,\nMembership & Quota" as M2
   }
   package "Project & Service" {
-    usecase "UC-16 … UC-22\nProject dan Service" as M3
+    usecase "UC-16 … UC-22\nProject and Service" as M3
   }
   package "Deployment & Runtime" {
     usecase "UC-23 … UC-32\nDeploy, Runtime, Env,\nVolume" as M4
@@ -32,14 +32,14 @@ rectangle "Stealth Hosting Platform — Batas Sistem Control Plane" {
   package "Data, Domain & Backup" {
     usecase "UC-33 … UC-44\nDatabase, phpMyAdmin,\nDomain, Backup, Restore" as M5
   }
-  package "Layanan Publik" {
-    usecase "UC-45\nPelaporan Abuse" as M6
+  package "Public Services" {
+    usecase "UC-45\nAbuse Reporting" as M6
   }
   package "Admin Console" {
-    usecase "UC-46 … UC-55\nObservability, Operasi,\nAbuse, Suspensi" as M7
+    usecase "UC-46 … UC-55\nObservability, Operations,\nAbuse, Suspension" as M7
   }
-  package "Runtime Node" {
-    usecase "UC-56 … UC-57\nHeartbeat & Sertifikat" as M8
+  package "Node Runtime" {
+    usecase "UC-56 … UC-57\nHeartbeat & Certificates" as M8
   }
 }
 

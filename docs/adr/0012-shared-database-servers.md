@@ -1,22 +1,22 @@
-# Satu server database bersama per engine
+# One shared database server per engine
 
-Supersedes [ADR-0006](0006-postgresql-only.md) dan [ADR-0011](0011-mysql-with-phpmyadmin.md); mengubah [ADR-0007](0007-database-private-by-default.md).
+Supersedes [ADR-0006](0006-postgresql-only.md) and [ADR-0011](0011-mysql-with-phpmyadmin.md); changes [ADR-0007](0007-database-private-by-default.md).
 
-Tier ini gratis, jadi setiap Database tidak boleh mendapat container sendiri. Model sebelumnya memberi tiap Database satu container, satu Volume, dan satu network sendiri — untuk PostgreSQL, ditambah lagi satu container nginx untuk proxy dan satu container phpMyAdmin untuk MySQL. Satu node dengan beberapa Project langsung menghabiskan RAM sebelum ada yang benar-benar dipakai, dan biaya per Database membuat tier gratis tidak mungkin dipertahankan.
+This tier is free, so each Database must not get its own container. The previous model gave every Database its own container, Volume, and network — for PostgreSQL, plus an nginx container for the proxy and a phpMyAdmin container for MySQL. One node with a few Projects used up RAM before anything was actually used, and the per-Database cost made the free tier impossible to sustain.
 
-Keputusan ini mengubah Database menjadi **schema di dalam satu server bersama per engine**:
+This decision turns a Database into **a schema inside one shared server per engine**:
 
-- **Satu server per engine, untuk seluruh node.** Ada satu `stealth-pgdb` (PostgreSQL 16) dan satu `stealth-mysql` (MySQL 8.4). Keduanya hidup di network `stealth_default`, punya Volume sendiri, dan dipasang ke network setiap Project yang punya Database dengan alias `db`. Satu Database = satu schema dan satu role di dalam server itu; tidak ada container, Volume, atau network per Database.
-- **Nama schema dan role diturunkan dari id.** `databaseObjectNames(id)` menghasilkan `db_<24 karakter>` dan `u_<24 karakter>`, di mana 24 karakter itu adalah id tanpa tanda hubung. Batas 24 dipilih karena MySQL membatasi nama user 32 karakter. Control Plane dan Node Agent memakai rumus yang sama, jadi keduanya selalu menunjuk objek yang sama tanpa perlu saling bertanya.
-- **Isolasi lewat grant, bukan lewat container.** Role hanya mendapat hak atas schema miliknya sendiri, jadi Database lain di server yang sama tidak terbaca. PostgreSQL memakai `REVOKE ALL ON DATABASE ... FROM PUBLIC`; MySQL memakai `GRANT ... ON <schema>.*`.
-- **Public Database Proxy dihentikan untuk semua engine.** Satu listener TCP meneruskan ke satu port yang melayani semua tenant, jadi mustahil mempublikasikan satu Database tanpa ikut mempublikasikan yang lain. Endpoint-nya kini selalu `409 database_proxy_unsupported`, dan listener sisa dari model lama dibongkar. Akses dari luar hanya lewat Service di Project yang sama.
-- **phpMyAdmin menjadi satu container untuk seluruh node** (`stealth-pma`, alias `pma`), bukan sidecar per Database. Semua Database MySQL masuk lewat alamat yang sama dengan kredensial masing-masing.
-- **Kuota ditegakkan dengan mengunci role**, bukan dengan menghentikan container — karena tidak ada container untuk dihentikan. Melewati batas storage membuat role di-`Acount LOCK` (MySQL) atau `NOLOGIN` (PostgreSQL).
-- **Control Plane tetap punya databasenya sendiri.** `stealth-postgres` tidak dipakai ulang sebagai server tenant; kalau dipakai, database internal platform akan menempel di network setiap Project.
+- **One server per engine, for the whole node.** There is one `stealth-pgdb` (PostgreSQL 16) and one `stealth-mysql` (MySQL 8.4). Both live on the `stealth_default` network, have their own Volume, and are attached to the network of every Project that has a Database with the alias `db`. One Database = one schema and one role inside that server; no container, Volume, or network per Database.
+- **Schema and role names are derived from the id.** `databaseObjectNames(id)` produces `db_<24 characters>` and `u_<24 characters>`, where the 24 characters are the id without hyphens. The 24 limit was chosen because MySQL limits user names to 32 characters. The Control Plane and the Node Agent use the same formula, so both always point at the same objects without asking each other.
+- **Isolation through grants, not containers.** A role only gets rights on its own schema, so other Databases on the same server are unreadable. PostgreSQL uses `REVOKE ALL ON DATABASE ... FROM PUBLIC`; MySQL uses `GRANT ... ON <schema>.*`.
+- **The Public Database Proxy is shut down for every engine.** A single TCP listener forwards to one port serving every tenant, so publishing one Database without publishing the others is impossible. The endpoint now always answers `409 database_proxy_unsupported`, and leftover listeners from the old model are torn down. Outside access only goes through a Service in the same Project.
+- **phpMyAdmin becomes one container for the whole node** (`stealth-pma`, alias `pma`), not a sidecar per Database. Every MySQL Database is reached through the same address with its own credentials.
+- **Quota is enforced by locking the role**, not by stopping a container — because there is no container to stop. Exceeding the storage limit makes the role `ALTER USER ... ACCOUNT LOCK` (MySQL) or `NOLOGIN` (PostgreSQL).
+- **The Control Plane keeps its own database.** `stealth-postgres` is not reused as a tenant server; if it were, the platform's internal database would attach to every Project network.
 
-Konsekuensi yang diterima:
+Accepted consequences:
 
-- Satu Database yang boros bisa mengganggu tetangganya di server yang sama. Batas storage ditegakkan per schema, tetapi CPU dan memori server dipakai bersama.
-- Backup dan restore berjalan per schema di dalam server bersama, bukan per container: `mysqldump` dengan `--single-transaction --no-tablespaces` untuk MySQL, `pg_dump` custom-format untuk PostgreSQL. Restore MySQL tetap tidak atomik karena MySQL tidak punya `RENAME DATABASE`.
-- Menghapus Database hanya menghapus schema dan role-nya; servernya tetap hidup untuk tenant lain.
-- Tidak ada lagi jalur masuk dari internet. Ini pengetatan yang disengaja: proxy sebelumnya adalah satu-satunya alasan container per Database ada, dan mempertahankannya berarti mempertahankan biaya yang ingin dihapus.
+- One wasteful Database can disturb its neighbors on the same server. The storage limit is enforced per schema, but the server's CPU and memory are shared.
+- Backup and restore run per schema inside the shared server, not per container: `mysqldump` with `--single-transaction --no-tablespaces` for MySQL, `pg_dump` custom format for PostgreSQL. MySQL restore is still not atomic because MySQL has no `RENAME DATABASE`.
+- Deleting a Database only deletes its schema and role; the server stays alive for other tenants.
+- There is no way in from the internet anymore. This tightening is deliberate: the proxy was the only reason per-Database containers existed, and keeping it would mean keeping the cost we wanted to remove.

@@ -3,7 +3,7 @@
 # container, so it is reachable at https://console.nazxf.my.id/preview/.
 #
 #   ./publish.sh          build + upload
-#   ./publish.sh --remove hapus dari container
+#   ./publish.sh --remove remove it from the container
 #
 # Nothing here touches resources/js, resources/css or git: the preview lives in
 # .scratch/component-preview/ and is excluded via .git/info/exclude.
@@ -15,7 +15,7 @@ DEST="/app/public/preview"
 
 if [[ "${1:-}" == "--remove" ]]; then
     sg docker -c "docker exec $CONTAINER rm -rf $DEST"
-    echo "dihapus: $DEST"
+    echo "removed: $DEST"
     exit 0
 fi
 
@@ -28,5 +28,5 @@ sg docker -c "docker exec $CONTAINER mkdir -p $DEST"
 sg docker -c "docker cp .scratch/component-preview/dist/. $CONTAINER:$DEST/"
 
 echo
-echo "Pratinjau: https://console.nazxf.my.id/preview/"
-echo "Hapus    : ./publish.sh --remove"
+echo "Preview: https://console.nazxf.my.id/preview/"
+echo "Remove : ./publish.sh --remove"

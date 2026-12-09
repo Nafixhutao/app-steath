@@ -1,5 +1,5 @@
 @startuml
-title Gambar 8b — Operasi Runtime atas Permintaan Control Plane
+title Figure 8b — Runtime Operations Requested by the Control Plane
 
 left to right direction
 skinparam shadowing false
@@ -10,18 +10,18 @@ skinparam usecase {
   FontSize 12
 }
 
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
 rectangle "Stealth Hosting — Control Plane" {
-  usecase "UC-22\nMenghapus Service" as UC22
-  usecase "UC-23\nMen-deploy Service" as UC23
-  usecase "UC-24\nMen-deploy Ulang" as UC24
-  usecase "UC-25\nMembatalkan Deployment" as UC25
-  usecase "UC-27\nMenghentikan Service" as UC27
-  usecase "UC-28\nMenjalankan Service" as UC28
-  usecase "UC-29\nMe-restart Service" as UC29
-  usecase "UC-30\nMelihat Log Runtime" as UC30
-  usecase "UC-32\nMengelola Volume" as UC32
+  usecase "UC-22\nDelete a Service" as UC22
+  usecase "UC-23\nDeploy a Service" as UC23
+  usecase "UC-24\nRedeploy" as UC24
+  usecase "UC-25\nCancel a Deployment" as UC25
+  usecase "UC-27\nStop a Service" as UC27
+  usecase "UC-28\nStart a Service" as UC28
+  usecase "UC-29\nRestart a Service" as UC29
+  usecase "UC-30\nView the Runtime Log" as UC30
+  usecase "UC-32\nManage Volumes" as UC32
 }
 
 IS --> UC22

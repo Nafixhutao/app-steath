@@ -1,128 +1,128 @@
 # Stealth Hosting
 
-Platform PaaS untuk men-deploy aplikasi dari repository dan menyediakan database, dijalankan sebagai SaaS publik dengan model organisasi.
+A PaaS for deploying applications from a repository and providing databases, run as a public SaaS with an organization model.
 
 ## Language
 
 ### Tenancy
 
 **User**:
-Orang yang terautentikasi di platform. Satu User dapat menjadi Member di beberapa Organization.
+A person authenticated on the platform. One User can be a Member of several Organizations.
 _Avoid_: Account, customer
 
 **Organization**:
-Batas kepemilikan (tenant) tempat anggota bekerja sama; memiliki Project dan kuota.
+The ownership boundary (tenant) where members work together; it owns Projects and quotas.
 _Avoid_: Tenant, workspace, account
 
 **Member**:
-User yang tergabung dalam sebuah Organization.
+A User who belongs to an Organization.
 _Avoid_: Participant, seat
 
 **Role**:
-Peran yang menentukan izin seorang Member di dalam Organization.
+The role that determines a Member's permissions inside an Organization.
 _Avoid_: Permission level, rank
 
 **Platform Admin**:
-Akun admin-only dengan akses lintas Organization untuk menangani abuse, Suspension, dan operasi platform; tidak memiliki Organization dan tidak memakai dashboard user.
+An admin-only account with cross-Organization access to handle abuse, Suspension, and platform operations; it has no Organization and does not use the user dashboard.
 _Avoid_: Superadmin, root, admin user
 
 **Admin Console**:
-Permukaan lintas Organization untuk Platform Admin — overview, infrastructure, logs, traces, errors, runs, workers, incidents, users, providers, usage, status, settings, plus Scan Findings dan Abuse Report.
-_Avoid_: Dashboard admin, panel admin
+The cross-Organization surface for the Platform Admin — overview, infrastructure, logs, traces, errors, runs, workers, incidents, users, providers, usage, status, settings, plus Scan Findings and Abuse Reports.
+_Avoid_: Admin dashboard, admin panel
 
 ### Delivery
 
 **Project**:
-Unit kerja di dalam Organization yang mengelompokkan Service dan paling banyak satu Database untuk satu aplikasi.
+A unit of work inside an Organization that groups the Services and at most one Database for one application.
 _Avoid_: App, workspace
 
 **Service**:
-Unit yang dapat di-deploy secara terpisah di dalam sebuah Project; berjalan sebagai satu container dan memiliki paling banyak satu Volume.
+A unit that can be deployed separately inside a Project; it runs as one container and has at most one Volume.
 _Avoid_: Website, site, app
 
 **Deployment**:
-Satu percobaan membangun dan menjalankan versi sebuah Service.
+One attempt to build and run a version of a Service.
 _Avoid_: Release, roll-out
 
 **Auto-deploy**:
-Deployment yang dimulai sendiri ketika ujung branch bergerak. Untuk repository publik, pergerakan itu dideteksi dengan polling `git ls-remote` — tanpa webhook dan tanpa kredensial — sehingga commit yang sudah ditindak dicatat di `lastAutoDeploySha` dan satu push tidak membangun dua kali.
+A Deployment that starts by itself when the branch tip moves. For public repositories that movement is detected by polling `git ls-remote` — no webhook and no credentials — so the commit already handled is recorded in `lastAutoDeploySha` and one push does not build twice.
 _Avoid_: Webhook deploy, CI trigger
 
 **Build**:
-Proses mengubah repository menjadi image container untuk sebuah Deployment.
+The process of turning a repository into a container image for a Deployment.
 _Avoid_: Compile, pipeline
 
 **Volume**:
-Penyimpanan persisten yang dipasang ke satu Service.
+Persistent storage mounted into one Service.
 _Avoid_: Disk, storage
 
 **Bucket**:
-Wadah objek S3 untuk sebuah Project, dibuat dengan satu Access Key dan Secret Key serta kuota hard. Bukan container: ia adalah bucket, user IAM, dan policy di dalam server MinIO bersama di node. Bisa Public (baca anonim) atau Private.
+An S3 object container for a Project, created with one Access Key and Secret Key plus a hard quota. It is not a container: it is a bucket, an IAM user, and a policy inside the shared MinIO server on the node. It can be Public (anonymous reads) or Private.
 _Avoid_: Storage, folder, object
 
 **Environment Variable**:
-Nilai konfigurasi yang disuntikkan ke Service saat runtime.
+A configuration value injected into a Service at runtime.
 _Avoid_: Env, config
 
 **Database**:
-Database yang disediakan platform untuk sebuah Project; paling banyak satu per Project. Sebuah Database bukan container: ia adalah satu schema dan satu role di dalam server bersama milik engine-nya. Engine dipilih saat provisioning dan tidak bisa diganti di tempat: PostgreSQL 16, atau MySQL 8.
+A database the platform provides for a Project; at most one per Project. A Database is not a container: it is one schema and one role inside the shared server for its engine. The engine is chosen at provisioning time and cannot be changed in place: PostgreSQL 16, or MySQL 8.
 _Avoid_: DB
 
 **Database Engine**:
-PostgreSQL 16 atau MySQL 8. Menentukan server bersama mana yang menyimpan Database, pernyataan rotasi password, dan alat dump, sehingga terkunci pada Database yang sudah ada.
+PostgreSQL 16 or MySQL 8. It decides which shared server holds the Database, the password rotation statement, and the dump tool, so it is locked on an existing Database.
 
 **Shared Database Server**:
-Satu container per engine untuk seluruh node (`stealth-pgdb`, `stealth-mysql`). Setiap Project yang punya Database dipasangkan ke network-nya dengan alias `db`, dan isolasi antar Database dijaga oleh grant atas schema, bukan oleh container.
+One container per engine for the whole node (`stealth-pgdb`, `stealth-mysql`). Every Project that has a Database is attached to its network with the alias `db`, and isolation between Databases is enforced by grants on the schema, not by containers.
 _Avoid_: Database container, tenant server
 
 **phpMyAdmin**:
-Klien browser tunggal untuk seluruh node (`stealth-pma`, alias `pma`) di Platform Domain. Setiap Database MySQL masuk lewat alamat yang sama dengan kredensialnya sendiri.
+A single browser client for the whole node (`stealth-pma`, alias `pma`) on the Platform Domain. Every MySQL Database is reached through the same address with its own credentials.
 _Avoid_: PMA, sidecar
 
 **Public Database Proxy**:
-Endpoint TCP yang dulu membuka akses ke satu Database dari luar. Sudah dihapus untuk semua engine: satu listener pada server bersama akan mempublikasikan seluruh tenant, jadi permintaannya dijawab `409 database_proxy_unsupported`. Akses dari luar hanya lewat Service di Project yang sama.
+The TCP endpoint that used to open one Database to the outside. It has been removed for every engine: a single listener on a shared server would publish every tenant, so the request is answered with `409 database_proxy_unsupported`. Outside access only goes through a Service in the same Project.
 _Avoid_: Public DB, open port
 
 ### Addressing
 
 **Platform Subdomain**:
-Alamat default sebuah Service di bawah domain platform; untuk percobaan menggunakan nip.io.
+The default address of a Service under the platform domain; trials use nip.io.
 _Avoid_: Free domain, subdomain
 
 **Custom Domain**:
-Domain milik user yang diarahkan ke sebuah Service.
+A user-owned domain pointed at a Service.
 _Avoid_: Vanity domain, own domain
 
 ### Operations
 
 **Control Plane**:
-Proses yang menjalankan dashboard, API, autentikasi, dan data platform; tidak menjalankan container user.
+The process that serves the dashboard, API, authentication, and platform data; it does not run user containers.
 _Avoid_: Panel, backend
 
 **Node Agent**:
-Proses di hosting node yang menjalankan container, Build, routing, log, dan operasi Docker atas perintah Control Plane.
+The process on the hosting node that runs containers, Builds, routing, logs, and Docker operations on the Control Plane's command.
 _Avoid_: Runner, daemon
 
 **Node Agent seam**:
-Satu module (`src/platform/node_agent.rs`) yang menjadi satu-satunya jalan Control Plane mencapai Node Agent: ia memiliki konstruksi client, kebijakan status 404/409/502, dan kosakata kegagalannya, sehingga module lain memanggil operasi bernama, bukan verb dan path. Sengaja tanpa port yang bisa diinjeksi — adapter HTTP adalah satu-satunya adapter, dan tes API memakai fake server HTTP sungguhan, jadi seam ini nyata karena locality, bukan karena dua adapter.
+A single module (`src/platform/node_agent.rs`) that is the only path the Control Plane takes to the Node Agent: it owns the client construction, the 404/409/502 status policy, and its failure vocabulary, so other modules call named operations, not verbs and paths. It deliberately has no injectable port — the HTTP adapter is the only adapter, and the API tests use a real fake HTTP server, so this seam is real because of locality, not because of two adapters.
 _Avoid_: Agent client, agent service, transport layer
 
 **Quota**:
-Batas resource yang berlaku untuk sebuah Organization.
+A resource limit that applies to an Organization.
 _Avoid_: Limit, plan
 
 **Email provider**:
-Layanan eksternal (Resend atau Mailjet) yang mengirim email transaksional platform. Kredensialnya disimpan terenkrip dan diatur oleh Platform Admin di Admin Console; satu provider menjadi primary dan yang lain fallback saat kuota habis.
+An external service (Resend or Mailjet) that sends the platform's transactional email. Its credentials are stored encrypted and managed by the Platform Admin in the Admin Console; one provider is primary and the other is the fallback when the quota runs out.
 _Avoid_: SMTP server, mailserver
 
 **Backup**:
-Salinan file Volume atau Database pada satu titik waktu.
+A copy of a Volume's files or a Database at one point in time.
 _Avoid_: Snapshot, dump
 
 **Suspension**:
-Tindakan Platform Admin yang menghentikan Service atau Organization karena abuse.
+A Platform Admin action that stops a Service or Organization because of abuse.
 _Avoid_: Ban, disable
 
 **Abuse Report**:
-Laporan dari publik tentang konten atau perilaku Service yang melanggar aturan platform.
+A report from the public about content or Service behavior that breaks the platform rules.
 _Avoid_: Complaint, ticket

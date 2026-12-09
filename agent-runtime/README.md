@@ -1,10 +1,8 @@
 # agent-runtime
 
-Service Rust yang menjalankan sesi Codex untuk `/dashboard/ai-agent`. Satu proses
-per node memegang semua sesi: bare mirror per repository, satu `git worktree` per
-sesi, dan satu proses `codex app-server` per turn.
+The Rust service that runs Codex sessions for `/dashboard/ai-agent`. One process per node holds all sessions: a bare mirror per repository, one `git worktree` per session, and one `codex app-server` process per turn.
 
-## Menjalankan lokal
+## Running locally
 
 ```bash
 export AGENT_RUNTIME_SECRET=$(openssl rand -hex 32)
@@ -16,54 +14,33 @@ export AGENT_RUNTIME_CODEX_MODEL=...
 cargo run
 ```
 
-Control Plane harus memakai `AI_AGENT_RUNTIME_URL` dan
-`AI_AGENT_RUNTIME_SECRET` yang sama. Halaman akan menampilkan notice setup bila
-keduanya kosong.
+The Control Plane must use the same `AI_AGENT_RUNTIME_URL` and `AI_AGENT_RUNTIME_SECRET`. The page shows a setup notice when both are empty.
 
-Model dari provider kustom tidak ada di katalog bawaan Codex, jadi Codex
-mengeluarkan warning "Defaulting to fallback metadata" setiap turn. Runtime
-menulis `$CODEX_HOME/model-catalog.json` dari prompt Codex yang ditunjuk
-`AGENT_RUNTIME_CODEX_BASE_INSTRUCTIONS` (default
-`/usr/local/share/stealth/codex-base-instructions.md`, diisi Dockerfile dari tag
-Codex yang di-pin) dan mendaftarkannya lewat `model_catalog_json`. Bila file
-prompt tidak ada, runtime tetap berjalan dengan metadata fallback.
+Custom provider models are not in Codex's built-in catalog, so Codex emits the "Defaulting to fallback metadata" warning every turn. The runtime writes `$CODEX_HOME/model-catalog.json` from the Codex prompt named by `AGENT_RUNTIME_CODEX_BASE_INSTRUCTIONS` (default `/usr/local/share/stealth/codex-base-instructions.md`, filled by the Dockerfile from the pinned Codex tag) and registers it through `model_catalog_json`. When the prompt file is missing, the runtime still works with fallback metadata.
 
 ## API
 
-Semua route kecuali `/health` memakai HMAC-SHA256 atas
-`timestamp.method.path` (header `x-agent-timestamp` dan `x-agent-signature`,
-toleransi 300 detik).
+Every route except `/health` uses HMAC-SHA256 over `timestamp.method.path` (the `x-agent-timestamp` and `x-agent-signature` headers, 300-second tolerance).
 
-| Method     | Path                                              | Keterangan                                        |
+| Method     | Path                                              | Notes                                             |
 | ---------- | ------------------------------------------------- | ------------------------------------------------- |
-| GET        | `/health`                                         | liveness, tanpa autentikasi                       |
-| GET        | `/v1/info`                                        | versi Codex dan kapasitas sesi                    |
-| GET        | `/v1/sessions?organizationId=`                    | daftar sesi milik Organization                    |
-| POST       | `/v1/sessions`                                    | buat sesi; workspace disiapkan asinkron           |
-| GET/DELETE | `/v1/sessions/{id}?organizationId=`               | detail / hapus sesi                               |
-| POST       | `/v1/sessions/{id}/prompt`                        | mulai satu turn                                   |
-| POST       | `/v1/sessions/{id}/interrupt`                     | `turn/interrupt`, lalu SIGTERM/SIGKILL bila perlu |
-| GET        | `/v1/sessions/{id}/events?organizationId=&after=` | NDJSON dengan replay                              |
-| GET        | `/v1/sessions/{id}/diff?organizationId=`          | patch worktree terhadap base SHA                  |
+| GET        | `/health`                                         | liveness, no authentication                       |
+| GET        | `/v1/info`                                        | Codex version and session capacity                |
+| GET        | `/v1/sessions?organizationId=`                    | the Organization's session list                   |
+| POST       | `/v1/sessions`                                    | create a session; the workspace is prepared asynchronously |
+| GET/DELETE | `/v1/sessions/{id}?organizationId=`               | session details / delete                          |
+| POST       | `/v1/sessions/{id}/prompt`                        | start one turn                                    |
+| POST       | `/v1/sessions/{id}/interrupt`                     | `turn/interrupt`, then SIGTERM/SIGKILL if needed  |
+| GET        | `/v1/sessions/{id}/events?organizationId=&after=` | NDJSON with replay                                |
+| GET        | `/v1/sessions/{id}/diff?organizationId=`          | worktree patch against the base SHA               |
 
-`events` mengirim frame yang sudah tersimpan setelah `after`, lalu melanjutkan
-stream langsung. Klien yang menyambung ulang dengan `after=<seq terakhir>` tidak
-kehilangan atau menggandakan frame.
+`events` sends the frames already stored after `after`, then continues the live stream. A client reconnecting with `after=<last seq>` loses or duplicates no frame.
 
-## Transport Codex
+## Codex transport
 
-Setiap turn membuka `codex app-server` dan berbicara JSON-RPC newline-delimited
-di stdio, sama seperti klien resmi Codex dan Orca: `initialize`, lalu
-`thread/start` (atau `thread/resume` untuk percakapan yang sudah ada), lalu
-`turn/start`. Notification `item/completed`, `thread/tokenUsage/updated`, dan
-`turn/completed` diterjemahkan ke frame runtime. Thread id disimpan di
-`session.json`, jadi turn berikutnya me-resume rollout Codex yang sama walau
-proses app-server sebelumnya sudah berhenti. Interrupt memakai RPC
-`turn/interrupt` terlebih dahulu; process-group signal hanya fallback bila server
-tidak menjawab. Approval dimatikan lewat `approvalPolicy: "never"` dan sandbox
-`danger-full-access`, jadi container tetap menjadi satu-satunya sandbox.
+Every turn opens `codex app-server` and speaks newline-delimited JSON-RPC over stdio, just like the official Codex and Orca clients: `initialize`, then `thread/start` (or `thread/resume` for an existing conversation), then `turn/start`. The `item/completed`, `thread/tokenUsage/updated`, and `turn/completed` notifications are translated into runtime frames. The thread id is stored in `session.json`, so the next turn resumes the same Codex rollout even if the previous app-server process has stopped. Interrupt uses the `turn/interrupt` RPC first; a process-group signal is only the fallback when the server does not answer. Approval is disabled through `approvalPolicy: "never"` and the `danger-full-access` sandbox, so the container stays the only sandbox.
 
-## Pengujian
+## Testing
 
 ```bash
 cargo test --locked --all-targets

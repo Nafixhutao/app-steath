@@ -1,49 +1,49 @@
-# Log Perbaikan Anti-Slop
+# Anti-Slop Fix Log
 
-Tanggal: 2026-12-04. Basis: `ANTISLOP-AUDIT.md` (76 temuan, 3 laporan area).
+Date: 2026-12-04. Basis: `ANTISLOP-AUDIT.md` (76 findings, 3 area reports).
 
-Gerbang yang dijalankan setelah perubahan: `npm run check` (54 file bersih), `npm run types:check` (0 error), `npm run build` (sukses), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+Gates run after the changes: `npm run check` (54 files clean), `npm run types:check` (0 errors), `npm run build` (success), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 
-## P0 — selesai
+## P0 — done
 
-| Temuan | Perbaikan | Bukti |
+| Finding | Fix | Evidence |
 |---|---|---|
-| PUB-09 flash reset password tidak dirender | `Auth/ForgotPassword.tsx` membaca `usePage().props.status`, render `role="status"` | `src/http/middleware/handle_inertia_requests.rs:10` sudah membagikan prop |
-| ADM-01 / TEN-01 / PUB-01/02 kontras | 213 pemakaian `text-zinc-500`/`text-zinc-600` → `text-zinc-400`; `zinc-500/600` tersisa hanya pada dot non-teks | `grep -rn "text-zinc-500\|text-zinc-600" resources/js` = 0 |
-| ADM-19 / TEN-19 / PUB-18 `lang="en"` | `lang="id"` | `resources/views/app.html:2` |
-| ADM-04/05 / TEN-05 nav tanpa jalur mobile | kedua shell: `hidden lg:flex` + tombol Menu `aria-expanded`/`aria-controls`, panel `min-h-11`, `aria-current="page"` | `components/console-shell.tsx`, `components/admin-shell.tsx` |
-| ADM-06 / TEN-21 / PUB-11 label & semantik | `Field` bersama dengan `htmlFor`/`aria-describedby`/`role="alert"`; label cari + `sr-only`; tombol keluar dari `<label>`; Database & Backup jadi `<table>` + `scope="col"` | `components/ui.tsx`, `Databases/Index.tsx:84`, `Backups/Index.tsx:110` |
-| TEN-07 modal tanpa Escape/focus | satu `Modal` bersama (`role="dialog"`, `aria-modal`, Escape, backdrop, tombol tutup); 6 modal dimigrasi, `Modal`/`Field` lokal dihapus | `components/ui.tsx` |
-| ADM-11 / ADM-12 afordansi | `cursor: pointer` untuk `button` di `app.css` (atribut, bukan kelas baru) + `buttonClass` dengan hover/active/focus/disabled | `resources/css/app.css`, `components/ui.tsx` |
-| ADM-10 / TEN-23 target & nama tombol | tombol arsip & hapus sesi: `aria-label`, `size-8`, `aria-hidden` glyph; tab AiAgent `role="tablist"/"tab"/aria-selected` + garis aktif | `Admin/AiChat.tsx`, `AiAgent/Index.tsx` |
-| TEN-08 CPU null → 0 | kapasitas Dashboard menampilkan "Belum diukur" alih-alih meter 0 | `pages/Dashboard.tsx` |
-| TEN-09 / TEN-13 kuota palsu | literal `3`/`2`/`1` dan `databases + 1` dihapus; hanya angka dari server | `Projects/Index.tsx`, `Projects/Show.tsx`, `Usage/Index.tsx` |
-| PUB-15 Error dead end | halaman Error gelap dengan `h1`, status, dua aksi, `<Head>` | `pages/Error.tsx` |
-| ADM-17 / TEN-18 em dash | 18 placeholder → "belum ada"/kata jujur | `grep -rn "—" resources/js` = 0 |
+| PUB-09 reset-password flash never rendered | `Auth/ForgotPassword.tsx` reads `usePage().props.status` and renders `role="status"` | `src/http/middleware/handle_inertia_requests.rs:10` already shares the prop |
+| ADM-01 / TEN-01 / PUB-01/02 contrast | 213 uses of `text-zinc-500`/`text-zinc-600` → `text-zinc-400`; `zinc-500/600` remains only on non-text dots | `grep -rn "text-zinc-500\|text-zinc-600" resources/js` = 0 |
+| ADM-19 / TEN-19 / PUB-18 document `lang` | set `lang="id"` at the time (the UI was Indonesian); the later translation pass set `lang="en"` | `resources/views/app.html:2` |
+| ADM-04/05 / TEN-05 nav with no mobile path | both shells: `hidden lg:flex` + a Menu button with `aria-expanded`/`aria-controls`, a `min-h-11` panel, `aria-current="page"` | `components/console-shell.tsx`, `components/admin-shell.tsx` |
+| ADM-06 / TEN-21 / PUB-11 labels & semantics | shared `Field` with `htmlFor`/`aria-describedby`/`role="alert"`; search label + `sr-only`; button moved out of the `<label>`; Database & Backup became `<table>` + `scope="col"` | `components/ui.tsx`, `Databases/Index.tsx:84`, `Backups/Index.tsx:110` |
+| TEN-07 modals with no Escape/focus | one shared `Modal` (`role="dialog"`, `aria-modal`, Escape, backdrop, close button); 6 modals migrated, the local `Modal`/`Field` deleted | `components/ui.tsx` |
+| ADM-11 / ADM-12 affordances | `cursor: pointer` for `button` in `app.css` (attribute, not a new class) + `buttonClass` with hover/active/focus/disabled | `resources/css/app.css`, `components/ui.tsx` |
+| ADM-10 / TEN-23 button targets & names | archive & delete-session buttons: `aria-label`, `size-8`, `aria-hidden` glyph; AiAgent tabs `role="tablist"/"tab"/aria-selected` + an active line | `Admin/AiChat.tsx`, `AiAgent/Index.tsx` |
+| TEN-08 CPU null → 0 | the Dashboard capacity panel shows "Not measured" instead of a 0 meter | `pages/Dashboard.tsx` |
+| TEN-09 / TEN-13 fake quotas | the `3`/`2`/`1` literals and `databases + 1` removed; only numbers from the server | `Projects/Index.tsx`, `Projects/Show.tsx`, `Usage/Index.tsx` |
+| PUB-15 Error dead end | dark Error page with an `h1`, the status, two actions, `<Head>` | `pages/Error.tsx` |
+| ADM-17 / TEN-18 em dash | 18 placeholders → "none yet"/an honest word | `grep -rn "—" resources/js` = 0 |
 
-## P1 — selesai
+## P1 — done
 
-- **Primitif bersama** `resources/js/components/ui.tsx`: `buttonClass`, `inputClass`, `panelClass`, `statusLabel` (30 status, Indonesia), `Badge`, `Dot`, `Stat`, `Empty`, `Field`, `Modal`. `admin-ui.tsx` di-rebase ke primitif ini.
-- **Peta status** 5 salinan → satu `statusLabel`; label Inggris/Indonesia campur dihapus (`Berjalan`, `Gagal`, `Antre`, `Membangun`, `Menerapkan`, `Selesai`). Nav admin di-Indonesia-kan (Ringkasan … Pengaturan).
-- **Auth**: satu `AuthShell` + `authInputClass`/`authSubmitClass` (empat halaman), glow/grid/glass/shadow dihapus, target sentuh `h-11`, error terhubung `aria-describedby`, AbuseReport ikut pola yang sama dan latar `#08090a`.
-- **Font**: `&display=swap`, `instrument-serif` dilepas (tidak dipakai), `theme-color` + `rel="icon"` ditambahkan.
-- **Payload mati**: `pages/Welcome.tsx`, `resources/js/welcome/`, `resources/images/{sky.webp,laravel.svg}`, `src/http/handlers/welcome.rs` + `mod` dihapus. Build tidak lagi memuat ~340 KB aset mati.
-- **Vendor split** (`vite.config.ts`): entry `app.js` 351 KB → 5,7 KB; React+ReactDOM+Inertia dipisah ke `inertia-*.js` (345 KB, hash stabil antar deploy). Page chunk tetap terpisah.
-- **Admin Dashboard** jadi layar triase: Job gagal / Node tidak sehat / Deployment gagal di atas, 8 total platform di `<details>`.
-- **AiChat**: daftar percakapan `max-h` + scroll, `motion-reduce:animate-none`, `role="status" aria-live="polite"`, key stabil, banner sukses (emerald) terpisah dari error (red).
-- **Panel/tipe**: `rounded-lg` → `rounded-xl` pada panel AiAgent setingkat; `inputClass` lokal dihapus di AiAgent/Settings/Domains.
-- **Kopi**: "menunggu Node Agent (Fase 3)" → "Angka CPU/RAM belum tersedia."; "trigger database" → "Kami membuat Organization pribadi untuk Anda secara otomatis."; judul admin Inggris → Indonesia ("Antrean Job", "Job gagal", "Laporan abuse", "Cari lintas Organization").
-- **Undangan** memakai kanvas `#08090a` yang sama.
+- **Shared primitives** `resources/js/components/ui.tsx`: `buttonClass`, `inputClass`, `panelClass`, `statusLabel` (30 statuses, now English), `Badge`, `Dot`, `Stat`, `Empty`, `Field`, `Modal`. `admin-ui.tsx` was rebased onto these primitives.
+- **Status map** 5 copies → one `statusLabel`; the mixed English/Indonesian labels removed (`Berjalan`, `Gagal`, `Antre`, `Membangun`, `Menerapkan`, `Selesai`; now `Running`, `Failed`, `Queued`, `Building`, `Deploying`, `Finished`). The admin nav is English too (Overview … Settings).
+- **Auth**: one `AuthShell` + `authInputClass`/`authSubmitClass` (four pages), glow/grid/glass/shadow removed, `h-11` touch targets, errors wired with `aria-describedby`, AbuseReport follows the same pattern with a `#08090a` background.
+- **Fonts**: `&display=swap`, `instrument-serif` dropped (unused), `theme-color` + `rel="icon"` added.
+- **Dead payload**: `pages/Welcome.tsx`, `resources/js/welcome/`, `resources/images/{sky.webp,laravel.svg}`, `src/http/handlers/welcome.rs` + its `mod` deleted. The build no longer carries ~340 KB of dead assets.
+- **Vendor split** (`vite.config.ts`): the `app.js` entry went from 351 KB to 5.7 KB; React+ReactDOM+Inertia moved into `inertia-*.js` (345 KB, hash stable across deploys). Page chunks stay separate.
+- **Admin Dashboard** became a triage screen: failed Jobs / unhealthy Nodes / failed Deployments on top, the 8 platform totals inside `<details>`.
+- **AiChat**: conversation list `max-h` + scroll, `motion-reduce:animate-none`, `role="status" aria-live="polite"`, stable keys, a success banner (emerald) separate from errors (red).
+- **Panels/type**: `rounded-lg` → `rounded-xl` on same-level AiAgent panels; local `inputClass` removed in AiAgent/Settings/Domains.
+- **Copy**: "waiting for the Node Agent (Phase 3)" → "CPU/RAM numbers are not available yet."; "database trigger" → "We create a personal Organization for you automatically."; the admin titles moved to English ("Job queue", "Failed jobs", "Abuse reports", "Cross-organization search").
+- **Invitations** uses the same `#08090a` canvas.
 
-## Masih tersisa (butuh keputusan atau sengaja ditunda)
+## Still open (needs a decision or deliberately deferred)
 
-1. **Identitas produk** (PUB-06, PUB-16): aksen `#f6821f` identik dengan oranye Cloudflare, monogram "S", nama "Stealth" vs "Stealth Hosting". Ini keputusan pemilik, bukan perbaikan mekanis.
-2. **`DESIGN.md`** belum ada. Arah de-facto: console operasional gelap, ENERGY 1 / RHYTHM 1 / MOTION 1.
-3. **Skala tipe** (TEN-15) belum dikunci: masih ada rentang 9.5–24 px dan tiga gaya `h2`.
-4. **Drift sisa di halaman yang tidak disentuh**: `Members/Index.tsx`, `Organizations/Index.tsx` (bentuk badge/role), `Invitations/Show.tsx` (gaya kartu). Fungsional dan kontras sudah lolos.
-5. **Peta status lokal** di `Databases/Index.tsx`, `Backups/Index.tsx`, `Domains/Index.tsx` (label Indonesia yang benar, hanya belum memakai peta bersama).
-6. **`Admin/Settings.tsx` vs `Admin/Providers.tsx`** menampilkan tabel OAuth/Email yang sama — duplikasi konten produk, perlu keputusan rumah tunggal.
-7. **AiChat INP** (ADM-16): key stabil sudah; `memo` per pesan dan pembatasan 2000 baris LogStream belum.
-8. **Proxy kuota Project/Service/Database**: handler belum mengirim props limit, jadi halaman menampilkan hitungan tanpa penyebut. Kalau kuota ingin tampil lagi, tambahkan prop di handler.
-9. **Ukuran chunk `inertia-*.js` 345 KB** masih besar; itu React+Inertia itu sendiri. Optimasi berikutnya hanya berarti kalau mau React Server Components/preact — di luar cakupan audit.
-10. **LCP/INP/CLS belum diukur**; butuh trace browser, bukan audit statis.
+1. **Product identity** (PUB-06, PUB-16): the `#f6821f` accent is identical to Cloudflare orange, the "S" monogram, and the name "Stealth" vs "Stealth Hosting". This is an owner decision, not a mechanical fix.
+2. **`DESIGN.md`** does not exist yet. The de-facto direction: dark operational console, ENERGY 1 / RHYTHM 1 / MOTION 1.
+3. **Type scale** (TEN-15) is not locked yet: a 9.5–24 px range remains, with three `h2` styles.
+4. **Residual drift on untouched pages**: `Members/Index.tsx`, `Organizations/Index.tsx` (badge/role shapes), `Invitations/Show.tsx` (card style). Functional, and the contrast already passes.
+5. **Local status maps** in `Databases/Index.tsx`, `Backups/Index.tsx`, `Domains/Index.tsx` (correct labels now, just not on the shared map).
+6. **`Admin/Settings.tsx` vs `Admin/Providers.tsx`** show the same OAuth/Email table — duplicated product content, needs a decision on the single home.
+7. **AiChat INP** (ADM-16): stable keys are in; `memo` per message and capping LogStream at 2,000 lines are not.
+8. **Project/Service/Database quota readout**: the handlers do not send limit props, so the pages show a count without a denominator. If quotas should be visible again, add the prop in the handler.
+9. **The 345 KB `inertia-*.js` chunk** is still large; that is React+Inertia itself. Further optimization only pays off with React Server Components/preact — outside the audit's scope.
+10. **LCP/INP/CLS are not measured**; that needs a browser trace, not a static audit.

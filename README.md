@@ -1,61 +1,61 @@
 # Stealth Hosting
 
-Platform PaaS single-node untuk men-deploy aplikasi dari repository dan menyediakan database serta object storage, dengan Organization sebagai tenant.
+A single-node PaaS for deploying applications from a repository, with Databases and object storage, using an Organization as the tenant.
 
-Stack produksi:
+Production stack:
 
-- **Control Plane** — Laravel for Rust 0.1.4 (Axum) dengan Inertia v3 + React 19 + TypeScript + Tailwind 4.
-- **Node Agent** — crate Rust `agent-rs/`; satu-satunya proses yang memegang Docker socket, memprogram Caddy, dan memprovision database/bucket.
-- **Data** — PostgreSQL 16 untuk data platform, satu server PostgreSQL 16 dan satu server MySQL 8 untuk Database tenant, MinIO untuk Bucket S3.
-- **Edge** — Caddy di dalam jaringan Compose, dijangkau lewat Cloudflare Tunnel. Tidak ada port publik.
+- **Control Plane** — Laravel for Rust 0.1.4 (Axum) with Inertia v3 + React 19 + TypeScript + Tailwind 4.
+- **Node Agent** — the Rust crate in `agent-rs/`; the only process that holds the Docker socket, programs Caddy, and provisions Databases and Buckets.
+- **Data** — PostgreSQL 16 for platform data, one PostgreSQL 16 server and one MySQL 8 server for tenant Databases, MinIO for S3 Buckets.
+- **Edge** — Caddy inside the Compose network, reached through a Cloudflare Tunnel. No public ports.
 
-Kode lama Next.js/Go sudah tidak ada di `main`; salinannya disimpan di branch `archive/legacy-nextjs-tree`.
+The old Next.js/Go code is gone from `main`; its copy lives on the `archive/legacy-nextjs-tree` branch.
 
-## Struktur repository
+## Repository layout
 
 ```
-src/, resources/, database/   Control Plane, worker, scheduler, dan AI Chat
-agent-rs/                     Node Agent Rust
-contracts/                    Kontrak HTTP Agent (OpenAPI) yang dipakai kedua sisi
-docs/agents/                  Konvensi aplikasi dan dokumen agen
-infra/caddy/                  Caddyfile lokal dan produksi
-docker-compose.yml            Stack development (postgres, caddy, minio)
+src/, resources/, database/   Control Plane, worker, scheduler, and AI Chat
+agent-rs/                     Node Agent in Rust
+contracts/                    Agent HTTP contract (OpenAPI) used by both sides
+docs/agents/                  Application conventions and agent documents
+infra/caddy/                  Local and production Caddyfile
+docker-compose.yml            Development stack (postgres, caddy, minio)
 docker-compose.production.yml
-Dockerfile.control-plane      Image Control Plane (binary dibangun di host)
-Dockerfile.agent-rs           Image Node Agent
+Dockerfile.control-plane      Control Plane image (the binary is built on the host)
+Dockerfile.agent-rs           Node Agent image
 ```
 
 ## Development
 
-Prasyarat: Rust 1.100+, Node 22/24/26, Docker + Compose, PostgreSQL 16.
+Prerequisites: Rust 1.100+, Node 22/24/26, Docker + Compose, PostgreSQL 16.
 
 ```bash
 docker compose up -d postgres
 
 cp .env.example .env
-# isi APP_KEY: cargo run -- key:generate
+# set APP_KEY: cargo run -- key:generate
 npm ci
 npm run build
 npm run dev            # server + queue worker + Vite
 ```
 
-`.env` di akar repo adalah satu-satunya berkas environment. Di mesin dev isinya berasal dari `.env.example`; di server produksi berkas itu sudah berisi rahasia nyata, jadi jangan ditimpa.
+The `.env` at the repo root is the only environment file. On a dev machine it starts from `.env.example`; on the production server that file already holds real secrets, so never overwrite it.
 
-`npm run dev` menjalankan tiga proses: `cargo run` di port 8000, `worker`, dan Vite. Untuk menjalankan terpisah: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
+`npm run dev` runs three processes: `cargo run` on port 8000, the `worker`, and Vite. To run them separately: `cargo run -- serve`, `cargo run -- worker`, `cargo run -- schedule:work`.
 
-## Perintah penting
+## Key commands
 
-Semua perintah aplikasi dijalankan dari akar repo:
+Every application command runs from the repo root:
 
-| Perintah | Fungsi |
+| Command | Purpose |
 | --- | --- |
-| `cargo test` | Seluruh feature test; butuh `DATABASE_URL` ke PostgreSQL yang hidup |
-| `cargo fmt --check` | Format Rust |
-| `cargo clippy --all-targets -- -D warnings` | Lint Rust |
+| `cargo test` | All feature tests; needs `DATABASE_URL` pointing at a running PostgreSQL |
+| `cargo fmt --check` | Rust formatting |
+| `cargo clippy --all-targets -- -D warnings` | Rust lint |
 | `npm run types:check` | TypeScript |
-| `npm run check` | Format + lint + typecheck frontend |
-| `npm run build` | Aset Vite ke `public/build` |
-| `cargo run -- migrate --force` | Migrasi database |
+| `npm run check` | Frontend format + lint + typecheck |
+| `npm run build` | Vite assets into `public/build` |
+| `cargo run -- migrate --force` | Database migrations |
 
 Node Agent:
 
@@ -68,7 +68,7 @@ cargo test
 
 ## Deploy
 
-Produksi berjalan sebagai stack Compose di satu VPS. Binary Control Plane dibangun di host (glibc sama dengan `ubuntu:24.04`), lalu image hanya memaketkan binary, aset, view, dan storage. Langkah lengkap ada di [`docs/deployment/vps.md`](docs/deployment/vps.md); ringkasnya:
+Production runs as a Compose stack on one VPS. The Control Plane binary is built on the host (same glibc as `ubuntu:24.04`), and the image packages only the binary, assets, views, and storage. The full steps are in [`docs/deployment/vps.md`](docs/deployment/vps.md); in short:
 
 ```bash
 npm ci && npm run build && cargo build --release
@@ -77,13 +77,13 @@ docker build -f Dockerfile.control-plane -t stealth-control-plane:local .
 docker compose -f docker-compose.production.yml up -d --build
 ```
 
-Verifikasi: `GET /api/health` → `200 {"status":"ok","database":"ok","migrations":"ok"}`.
+Verify: `GET /api/health` → `200 {"status":"ok","database":"ok","migrations":"ok"}`.
 
-## Dokumentasi
+## Documentation
 
-- [`AGENTS.md`](AGENTS.md) — konvensi kerja untuk agen dan kontributor.
-- [`GLOSSARY.md`](GLOSSARY.md) — kosakata domain.
-- [`docs/adr/`](docs/adr/) — keputusan arsitektur.
-- [`docs/deployment/vps.md`](docs/deployment/vps.md) — runbook produksi.
-- [`docs/development/testing.md`](docs/development/testing.md) — cara menjalankan tes.
-- [`docs/agents/control-plane-app.md`](docs/agents/control-plane-app.md) — konvensi khusus aplikasi Laravel for Rust.
+- [`AGENTS.md`](AGENTS.md) — working conventions for agents and contributors.
+- [`GLOSSARY.md`](GLOSSARY.md) — domain vocabulary.
+- [`docs/adr/`](docs/adr/) — architecture decisions.
+- [`docs/deployment/vps.md`](docs/deployment/vps.md) — production runbook.
+- [`docs/development/testing.md`](docs/development/testing.md) — how to run the tests.
+- [`docs/agents/control-plane-app.md`](docs/agents/control-plane-app.md) — conventions specific to the Laravel for Rust app.

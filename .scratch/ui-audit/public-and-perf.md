@@ -1,15 +1,15 @@
-# Audit Anti-Slop — Public/Auth Surfaces + Performance
+# Anti-Slop Audit — Public/Auth Surfaces + Performance
 
 Scope: `resources/js/pages/Welcome.tsx`, `Auth/{Login,Register,ForgotPassword,ResetPassword}.tsx`, `AbuseReport.tsx`, `Error.tsx`, plus repo-wide static performance evidence.
 Mode: audit only. No project code was modified. Core Web Vitals were **not measured** (no browser trace, no CrUX), so this report names likely causes only (R-40, CORE-WEB-VITALS "Measure before optimizing").
 
-Design Read observed (not declared anywhere in the repo; no `DESIGN.md` exists): *a hosting console auth for Indonesian operators, in a generic dark SaaS language, dial ENERGY 1 / RHYTHM 1 / MOTION 1.* The dials are consistent with a calm console, so the low dials are not the failure here. The failures are purpose-less decoration stacked on the entry surface, contrast, and a broken feedback path.
+Design Read observed (not declared anywhere in the repo; no `DESIGN.md` exists): *a hosting console auth for infrastructure operators, in a generic dark SaaS language, dial ENERGY 1 / RHYTHM 1 / MOTION 1.* The dials are consistent with a calm console, so the low dials are not the failure here. The failures are purpose-less decoration stacked on the entry surface, contrast, and a broken feedback path.
 
 Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quality Locks = LOW (with `R-03`/`R-25`/`R-39` kept HIGH because they are hard gates even though they read like craft rules).
 
 ---
 
-## Temuan Visual
+## Visual Findings
 
 ### Color, glow, background
 
@@ -47,7 +47,7 @@ Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quali
 - Where: `Auth/Login.tsx:11,30`; `Auth/Register.tsx:19`; `Auth/ForgotPassword.tsx:18`; `Auth/ResetPassword.tsx:23`
 - Tell: swap "Stealth Hosting" for any other name and the screens are unchanged; the accent is `#f6821f`, the same orange Cloudflare publishes as its brand color.
 - Why: the logo test in the core fails: a letter in an orange square, a dark page, and a centered card are the AI default for "developer SaaS". Borrowing a well-known vendor's exact accent makes the resemblance stronger, not weaker.
-- Fix: decide the identity before more polish, for example a host/region motif, a distinctive type pairing, or a status line that shows real node health on the login page ("Jakarta · 3 node sehat"). Then write one line in `DESIGN.md` for the color and the mark.
+- Fix: decide the identity before more polish, for example a host/region motif, a distinctive type pairing, or a status line that shows real node health on the login page ("Jakarta · 3 healthy nodes"). Then write one line in `DESIGN.md` for the color and the mark.
 
 ### Layout, consistency, states
 
@@ -64,7 +64,7 @@ Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quali
 - Fix: one label style for all fields, sentence case at 12.5px with `text-zinc-300`. If uppercase is a deliberate console convention, apply it to Login too and state the reason.
 
 #### PUB-09 — HIGH — R-26 + R-27 (dead feedback path)
-- Where: `Auth/ForgotPassword.tsx:33-65` (form) and `src/http/middleware/handle_inertia_requests.rs:10` (flash `status` is shared) vs `src/http/handlers/passwords.rs:38` (`Redirect::back().with("status", ...)`)
+- Where: `Auth/ForgotPassword.tsx:33-65` (form) and `src/http/middleware/handle_inertia_requests.rs:10` (the flash `status` is shared) vs `src/http/handlers/passwords.rs:38` (`Redirect::back().with("status", ...)`)
 - Tell: the backend flashes a success message, but the page never reads `status`, so submitting the form returns to an identical screen with no confirmation.
 - Why: this is a hard-gate failure, not a polish issue: the user cannot tell whether the email was sent, and the most likely reaction is to submit again. The framework already gives the page the data.
 - Fix: read `usePage().props.status` and render it above the form as a `role="status"` block (emerald border, same pattern already used at `AbuseReport.tsx:22-26`). Add the empty/error states around it while there.
@@ -89,21 +89,21 @@ Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quali
 
 #### PUB-13 — MEDIUM — R-20 + C-3 (implementation detail as user copy)
 - Where: `Auth/Register.tsx:31`
-- Tell: "Organization pribadi dibuat otomatis oleh trigger database saat akun masuk."
+- Tell: "A personal Organization is created automatically by a database trigger when the account signs in."
 - Why: a database trigger is an implementation detail. The user needs to know what they get, not how it is created; the sentence reads like a changelog leaked into the product.
-- Fix: "Kami membuat organization pribadi untuk Anda secara otomatis." Delete the trigger reference. Same for the word "console" at `:24` if the product does not use that term elsewhere.
+- Fix: "We create a personal Organization for you automatically." Delete the trigger reference. Same for the word "console" at `:24` if the product does not use that term elsewhere.
 
 #### PUB-14 — LOW — R-16 + repo convention (mixed language)
 - Where: `Login.tsx:39` ("project, Service, Deployment"), `:46,65` ("Email", "Password"); `Register.tsx:24` ("console"), `:31` ("Organization"); `AbuseReport.tsx:3` (`inputClass` is code, fine)
 - Tell: English product nouns inside Indonesian sentences, with inconsistent capitalization ("Service" capitalized, "project" not).
 - Why: `AGENTS.md` asks for one language per screen; the mixed line reads unpolished even though the rest of the copy is good Indonesian.
-- Fix: pick the Indonesian terms already used in the surrounding pages ("proyek", "layanan", "deployment", "organisasi") or capitalize consistently. Do not translate the field names users expect from password managers ("Email" is fine); fix the prose.
+- Fix: pick one language and one capitalization for the product nouns in the surrounding copy. Do not translate the field names users expect from password managers ("Email" is fine); fix the prose.
 
 #### PUB-15 — HIGH — R-21 + R-34 + R-39 + C-2 (error page dead end)
 - Where: `resources/js/pages/Error.tsx:11-17`
 - Tell: a flat white page with a grey status line and message, no `<Head>`, no `h1`, no link back, inside an otherwise all-dark product. It is reached through `src/http/middleware/handle_inertia_requests.rs:15`.
 - Why: the moment something fails, the product changes theme and stops being usable. The user gets a status code and no next action, and a screen reader gets no heading. This is the "sterile default" plus a resilience failure at the worst possible time.
-- Fix: render the error inside the console's dark surface, one `h1` ("Halaman tidak ditemukan" / "Terjadi kesalahan"), the status as small muted text, and two real actions: "Kembali ke dasbor" and "Masuk". Add `<Head title>`.
+- Fix: render the error inside the console's dark surface, one `h1` ("Page not found" / "Something went wrong"), the status as small muted text, and two real actions: "Back to the dashboard" and "Sign in". Add `<Head title>`.
 
 ### Assets, typography, smaller items
 
@@ -120,10 +120,10 @@ Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quali
 - Fix: delete `Welcome.tsx`, `resources/js/welcome/`, the two images, and `src/http/handlers/welcome.rs` (see PERF-05). If a public landing page is wanted, build it from the product's real story.
 
 #### PUB-18 — MEDIUM — R-39 + WEB-BASELINE (document language)
-- Where: `resources/views/app.html:2` (`<html lang="en">`)
-- Tell: the document is marked English, every page in scope is Indonesian.
-- Why: screen readers will pronounce Indonesian copy with English phonetics, and search engines get the wrong language. This is a whole-document level failure.
-- Fix: `lang="id"`. Keep `en` only on pages that are actually English.
+- Where: `resources/views/app.html:2` (the document shell)
+- Tell: the document was marked English while every page in scope was Indonesian.
+- Why: screen readers pronounce Indonesian copy with English phonetics, and search engines get the wrong language. This is a whole-document level failure.
+- Fix: set `lang` to the language the copy is actually written in. It is English now, so `lang="en"` is correct; the rule is that the attribute and the copy change together.
 
 #### PUB-19 — LOW — invalid utility
 - Where: `resources/js/pages/Welcome.tsx:28` (`text-zinc-450`)
@@ -145,13 +145,13 @@ Severity follows the skill tiers: Hard Gate = HIGH, Purpose-Gate = MEDIUM, Quali
 
 #### PUB-22 — LOW — WEB-BASELINE (link hardening)
 - Where: `Welcome.tsx:25-29` (`target="_blank"` with no `rel`)
-- Tell: external `https://laravel.com/rust/docs` opens a new tab without `rel="noopener noreferrer"`.
+- Tell: the external `https://laravel.com/rust/docs` link opens a new tab without `rel="noopener noreferrer"`.
 - Why: the baseline asks for it; without `noopener` the new tab can reach `window.opener`.
 - Fix: add `rel="noopener noreferrer"` (or delete the page).
 
 ---
 
-## Temuan Performance
+## Performance Findings
 
 Measured with `ls -l public/build/assets`, `stat -c%s`, and `gzip -c | wc -c`. All numbers below are from this build (`public/build`, 51 files, 1.1M total).
 
@@ -167,7 +167,7 @@ Measured with `ls -l public/build/assets`, `stat -c%s`, and `gzip -c | wc -c`. A
 
 #### PERF-01 — HIGH — R-40 (font-display)
 - Evidence: `resources/views/app.html:7` requests `https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i`; fetching that URL returns `@font-face` blocks with **no `font-display` declaration at all**, so the default `auto` block period applies.
-- Impact: Indonesian text can stay invisible for up to ~3s while the font downloads, on the exact screen (login) where the user is trying to type. This is a render-blocking third-party dependency in front of the first paint.
+- Impact: text can stay invisible for up to ~3s while the font downloads, on the exact screen (login) where the user is trying to type. This is a render-blocking third-party dependency in front of the first paint.
 - Fix: append `&display=swap` to the URL (Bunny supports it) or self-host the two woff2 files with `font-display: swap`. Keep the existing `preconnect` at `:6`.
 
 #### PERF-02 — HIGH — R-40 (render-blocking third-party CSS)
@@ -220,9 +220,9 @@ Entry 351,198 B raw / 108,627 B gzip carries the whole framework; CSS is small a
 
 ---
 
-## Prioritas Perbaikan
+## Fix Priority
 
-1. **PUB-09** — Forgot-password success message never renders; the form looks broken after submit. (`ForgotPassword.tsx:33-65`, `handle_inertia_requests.rs:10`)
+1. **PUB-09** — the forgot-password success message never renders; the form looks broken after submit. (`ForgotPassword.tsx:33-65`, `handle_inertia_requests.rs:10`)
 2. **PUB-01 + PUB-02** — Contrast: 2.58:1 footer text and 4.12:1 body copy on the entry surface. (`Register.tsx:81`, `Login.tsx:38`)
 3. **PERF-01 + PERF-02** — Font CSS with no `font-display` and a render-blocking third-party stylesheet in `<head>`. (`app.html:6-7`)
 4. **PUB-03** — Remove the glow + grid + glass stack from the auth background, keep one accent. (`Login.tsx:12-26`)
@@ -231,13 +231,13 @@ Entry 351,198 B raw / 108,627 B gzip carries the whole framework; CSS is small a
 7. **PUB-07** — One shared auth card; four screens currently use three widths and two radii. (`Login.tsx:28` vs `Register.tsx:17`)
 8. **PERF-05** — Delete the unrouted Welcome page and its 340 KB of assets. (`routes/web.rs:11`)
 9. **PUB-10 + PUB-11** — Keyboard focus and announced validation errors on every auth field. (`Register.tsx:112-114`)
-10. **PUB-18** — `<html lang="id">`. (`app.html:2`)
+10. **PUB-18** — a `lang` attribute that matches the copy. (`app.html:2`)
 
 ---
 
-## Yang sudah benar
+## What is already right
 
-- **No em dash** in any in-scope file (`grep -rn "—"` over the seven pages and `app.html` returns nothing); the CTA copy is specific ("Masuk", "Kirim tautan", "Simpan password", "Kirim laporan"), not "Get Started" (R-15 PASS).
+- **No em dash** in any in-scope file (`grep -rn "—"` over the seven pages and `app.html` returns nothing); the CTA copy is specific ("Sign in", "Send link", "Save password", "Send report"), not "Get Started" (R-15 PASS).
 - **Radius is not uniformly pill-shaped**: controls use `rounded-lg`/`rounded-md`, cards `rounded-xl`/`rounded-2xl`, the mark `rounded-md` (R-11 PASS at page level; drift is PUB-07).
 - **Palette is restrained**: one orange accent plus neutrals and semantic red/emerald (R-29 PASS). The drifting second black (PUB-20) is a token problem, not palette sprawl.
 - **No fabricated numbers, testimonials, logos, or trust claims** on any public surface (R-17, R-18, R-36 PASS). The abuse form's success copy is honest.
@@ -251,7 +251,7 @@ Entry 351,198 B raw / 108,627 B gzip carries the whole framework; CSS is small a
 
 ---
 
-## Catatan
+## Notes
 
 - **Delivery Gate**: not run as PASS/FAIL, because this is an audit of an existing product with known FAILs (R-25, R-26, R-39, R-40) and no design change was made. The gate belongs to the fix pass, after the numbered items above are approved.
 - **No runtime measurement**: LCP, INP, and CLS were not measured. PERF findings name likely causes from source and build output only; do not quote them as field results (R-36, R-40).
@@ -259,5 +259,5 @@ Entry 351,198 B raw / 108,627 B gzip carries the whole framework; CSS is small a
 - **Welcome.tsx is dead code**, not a live landing page: `/` is a redirect (`src/routes/web.rs:11`) and the handler is unrouted. It was audited because it was in scope, but its visual findings (PUB-17, PUB-19, PUB-22) are lower priority than the reachable ones.
 - **`Error.tsx` is reachable for every status** via `handle_inertia_requests.rs:15`, so it is the highest-traffic page after login and deserves the same card treatment as the auth flow.
 - **Fix constraints honored**: every fix above uses Tailwind utilities in JSX, one shared TSX component, or framework-level `@font-face`/`@theme` in `app.css`. No new CSS classes, files, `@apply`, or `@import` is proposed.
-- **Copy**: fixes stay in Bahasa Indonesia, matching the surrounding pages; the mixed-language lines in PUB-14 are called out because `AGENTS.md` requires one language per screen.
+- **Copy**: at the time of the audit the copy was Bahasa Indonesia, matching the surrounding pages. The console is now English end to end; the lasting rules are the mixed-language finding in PUB-14 and "one language per screen" from `AGENTS.md`.
 - Files read for this audit: the four skill files (`antislop/SKILL.md`, `antislop-ui/SKILL.md`, `WEB-BASELINE.md`, `CORE-WEB-VITALS.md`), the seven pages above, `app.tsx`, `app.html`, `app.css`, `package.json`, `vite.config.ts`, `manifest.json`, `passwords.rs`, `auth.rs`, `abuse.rs`, `handle_inertia_requests.rs`, `web.rs`, `welcome.rs`, `terrain.ts`.

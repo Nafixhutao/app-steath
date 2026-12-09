@@ -1,301 +1,310 @@
-# Migrasi Stealth ke Laravel for Rust
+# Migrating Stealth to Laravel for Rust
 
-Status: Fase 0 selesai, Fase 1 berjalan — auth Laravel murni (bcrypt)
-Tanggal: 2026-12-03
+Status: Phase 0 done, Phase 1 in progress — pure Laravel auth (bcrypt)
+Date: 2026-12-03
 Target: https://github.com/laravel/rust (Laravel for Rust, beta 0.x)
 
-## 0. Keputusan yang sudah diambil
+## 0. Decisions already made
 
-| Pertanyaan  | Jawaban                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------- |
-| Framework   | **Laravel for Rust** (Axum + Inertia + React), bukan Laravel PHP                        |
-| Cakupan     | **Semua komponen**                                                                      |
-| Arah teknis | **Ikuti alur Laravel for Rust**: Inertia, model, migration, queue, auth, testing bawaan |
-| Lokasi kode | **`laravel/` di repo ini**                                                              |
-| Cutover     | Diserahkan ke alur framework; rencana memakai satu maintenance window                   |
-| User lama   | **Dihapus**; auth memakai guard Laravel murni (bcrypt), tanpa verifier hash Better Auth |
+| Question      | Answer                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| Framework     | **Laravel for Rust** (Axum + Inertia + React), not Laravel PHP                            |
+| Scope         | **Every component**                                                                       |
+| Technical direction | **Follow the Laravel for Rust flow**: built-in Inertia, models, migrations, queue, auth, testing |
+| Code location | **`laravel/` in this repo**                                                               |
+| Cutover       | Left to the framework flow; the plan is one maintenance window                            |
+| Legacy users  | **Deleted**; auth uses a pure Laravel guard (bcrypt), with no Better Auth hash verifier   |
 
-## 1. Arti "semuanya"
+## 1. What "everything" means
 
-Seluruh kode yang hari ini berjalan sebagai Control Plane, worker, dan dua service
-Rust pendukung dipindahkan ke satu basis kode `laravel/`:
+All the code that runs today as the Control Plane, the worker, and the two supporting
+Rust services moves into a single `laravel/` codebase:
 
-| Sekarang                      | LOC         | Target                                                               |
+| Now                           | LOC         | Target                                                               |
 | ----------------------------- | ----------- | -------------------------------------------------------------------- |
-| `app/`, `components/`, `lib/` | ~49.700 TS  | Halaman Inertia + handler Rust + model                               |
+| `app/`, `components/`, `lib/` | ~49,700 TS  | Inertia pages + Rust handlers + models                               |
 | `worker/`                     | ~700 TS     | `laravel queue:work` + scheduled tasks                               |
-| `assistant-agent/`            | ~5.900 Rust | Modul AI Chat di dalam aplikasi (queue + SSE)                        |
-| `agent-runtime/`              | ~2.700 Rust | Modul AI Agent di dalam aplikasi, kecuali eksekusi Codex             |
-| `agent/` (Go)                 | ~19.700 Go  | Node Agent ditulis ulang dalam Rust                                  |
-| `database/migrations/`        | 33 SQL      | Schema fisik dipertahankan, migrasi baru memakai schema builder Rust |
-| `tests/`                      | 40 file     | Test fitur Laravel + parity suite skenario                           |
+| `assistant-agent/`            | ~5,900 Rust | AI Chat module inside the application (queue + SSE)                  |
+| `agent-runtime/`              | ~2,700 Rust | AI Agent module inside the application, except Codex execution       |
+| `agent/` (Go)                 | ~19,700 Go  | Node Agent rewritten in Rust                                         |
+| `database/migrations/`        | 33 SQL      | The physical schema is preserved; new migrations use the Rust schema builder |
+| `tests/`                      | 40 files    | Laravel feature tests + a scenario parity suite                      |
 
-Dua **batas proses** tetap dipertahankan karena alasan keamanan, walaupun kodenya
-ikut distandarkan:
+Two **process boundaries** stay in place for security reasons, even though their code
+is standardized too:
 
-1. **Proses pemegang `/var/run/docker.sock`.** Control Plane tidak boleh memegang
-   socket itu; ini keputusan arsitektur yang sudah ada dan tidak berubah.
-2. **Proses yang menjalankan `codex` atas kode pelanggan.** Ia tidak memegang
-   kredensial platform dan tidak boleh menumpang di container web.
+1. **The process holding `/var/run/docker.sock`.** The Control Plane must not hold
+   that socket; this is an existing architecture decision and does not change.
+2. **The process that runs `codex` against customer code.** It holds no platform
+   credentials and must not ride along in the web container.
 
-Keduanya tetap binary/container terpisah, ditulis ulang dengan workspace, config,
-dan gaya yang sama. Kalau "semuanya" berarti keduanya juga dilebur ke proses web,
-itu keputusan keamanan terpisah dan rencana ini tidak melakukannya.
+Both stay separate binaries/containers, rewritten with the same workspace, config,
+and style. If "everything" means folding both into the web process, that is a
+separate security decision and this plan does not do it.
 
-## 2. Fakta yang membentuk rencana
+## 2. Facts that shape the plan
 
-- **93 route file, 121 handler, 37 halaman, 123 komponen client.** API lama memakai
-  envelope `{ data }` / `{ error }`; setelah migrasi, sebagian besar diganti props
-  Inertia. Yang tetap JSON hanya health check dan stream (log, chat, event agent).
-- **Schema PostgreSQL adalah kontrak.** Tabel Better Auth memakai nama camelCase
-  ber-quote (`"user"`, `"session"`, `"account"`, `"organization"`, `"member"`) dan
-  id `text`. Laravel for Rust mendukung ini lewat `#[model(table = "user")]` dan
-  `#[column("createdAt")]`, jadi schema tidak perlu diganti nama saat cutover.
-- **User lama dihapus, bukan dimigrasikan.** Password lama memakai scrypt
-  (`salt_hex:key_hex`) yang tidak bisa dikonversi ke bcrypt tanpa plaintext. Sesuai
-  keputusan, baris `user`/`account` lama beserta tenant-nya dibersihkan saat cutover;
-  kolom `password` dan `remember_token` ditambahkan ke `"user"` lewat migrasi aditif,
-  dan semua akun baru memakai bcrypt Laravel.
-- **Secret memakai AES-256-GCM** `v1.<iv>.<tag>.<ciphertext>` dengan
-  `ENV_ENCRYPTION_KEY` 32 byte. Implementasi Rust harus byte-compatible.
-- **Session Better Auth tidak kompatibel.** Semua sesi lama berakhir saat cutover;
-  karena user lama dihapus, tidak ada sesi atau password yang dibawa.
-- **`features/admin/**` dilindungi ADR-0008.** File mengimpor `next/link`,
-  `next/image`, `next/navigation`; solusinya alias modul di Vite, bukan edit file.
-- **Test lama mengimpor handler langsung.** Setelah pindah, test ditulis dengan
-  helper Laravel (`app.get`, `acting_as`, `assert_see`), dan parity dijaga lewat
-  skenario end-to-end, bukan pemanggilan fungsi.
-- **Build concurrency satu per node** dan tabel `job` dibaca `/admin/runs`. Semantik
-  ini harus tetap, walaupun implementasinya pindah ke queue Laravel.
+- **93 route files, 121 handlers, 37 pages, 123 client components.** The old API uses
+  the envelope `{ data }` / `{ error }`; after the migration most of it is replaced by
+  Inertia props. Only the health check and the streams (logs, chat, agent events)
+  stay JSON.
+- **The PostgreSQL schema is the contract.** The Better Auth tables use quoted
+  camelCase names (`"user"`, `"session"`, `"account"`, `"organization"`, `"member"`)
+  and `text` ids. Laravel for Rust supports this through `#[model(table = "user")]` and
+  `#[column("createdAt")]`, so the schema does not need renaming at cutover.
+- **Legacy users are deleted, not migrated.** The old passwords use scrypt
+  (`salt_hex:key_hex`), which cannot be converted to bcrypt without the plaintext. Per
+  the decision, the old `user`/`account` rows and their tenants are purged at cutover;
+  the `password` and `remember_token` columns are added to `"user"` by an additive
+  migration, and every new account uses Laravel bcrypt.
+- **Secrets use AES-256-GCM** `v1.<iv>.<tag>.<ciphertext>` with a 32-byte
+  `ENV_ENCRYPTION_KEY`. The Rust implementation must be byte-compatible.
+- **Better Auth sessions are not compatible.** Every old session ends at cutover;
+  since the legacy users are deleted, no session or password carries over.
+- **`features/admin/**` is protected by ADR-0008.** The files import `next/link`,
+  `next/image`, `next/navigation`; the solution is a module alias in Vite, not editing
+  the files.
+- **Old tests import handlers directly.** After the move, tests are written with the
+  Laravel helpers (`app.get`, `acting_as`, `assert_see`), and parity is kept through
+  end-to-end scenarios, not function calls.
+- **Build concurrency is one per node** and the `job` table is read by `/admin/runs`.
+  That semantic must stay, even though the implementation moves to the Laravel queue.
 
-## 3. Prinsip
+## 3. Principles
 
-1. **Schema dulu, nama tabel kemudian.** Pertahankan schema fisik saat cutover;
-   normalisasi nama tabel/kolom ke konvensi Laravel dilakukan sebagai migrasi
-   terpisah setelah produksi stabil.
-2. **Inertia sebagai jalur utama.** Halaman menerima props dari handler; form
-   memakai `useForm`. API JSON tidak dipertahankan kecuali untuk stream dan health.
-3. **Batas keamanan tidak dilonggarkan.** Docker socket dan eksekusi kode pelanggan
-   tetap di proses terpisah.
-4. **Satu penulis database.** Worker lama dan worker baru tidak pernah bersamaan.
-5. **Parity diukur.** Tiap fase punya kriteria lulus yang bisa dijalankan.
-6. **Produksi tetap Next.js sampai cutover.** Pengecualian sadar terhadap aturan
-   deploy di `AGENTS.md`.
+1. **Schema first, table names later.** Keep the physical schema at cutover;
+   normalizing table/column names to Laravel conventions happens as a separate
+   migration once production is stable.
+2. **Inertia is the main path.** Pages receive props from the handler; forms use
+   `useForm`. The JSON API is not kept except for streams and health.
+3. **Security boundaries are not loosened.** The Docker socket and customer code
+   execution stay in separate processes.
+4. **One database writer.** The old worker and the new worker are never run at the
+   same time.
+5. **Parity is measured.** Every phase has passing criteria that can be run.
+6. **Production stays on Next.js until cutover.** A deliberate exception to the deploy
+   rule in `AGENTS.md`.
 
-## 4. Struktur target
+## 4. Target structure
 
-Mengikuti layout resmi Laravel for Rust:
+Following the official Laravel for Rust layout:
 
 ```
 laravel/
 ├── src/
 │   ├── app.rs                 # Application::configure, auth, routing, middleware
 │   ├── routes/{web,api,channels}.rs
-│   ├── http/handlers/         # resource handler: index/show/store/update/destroy
-│   ├── http/middleware/       # HandleInertiaRequests, otorisasi Organization
-│   ├── models/                # #[model(table = "user")], factory, policy
-│   ├── config/                # config section Rust
-│   ├── console/               # command: worker, prune, rotate
+│   ├── http/handlers/         # resource handlers: index/show/store/update/destroy
+│   ├── http/middleware/       # HandleInertiaRequests, Organization authorization
+│   ├── models/                # #[model(table = "user")], factories, policies
+│   ├── config/                # Rust config sections
+│   ├── console/               # commands: worker, prune, rotate
 │   ├── jobs/                  # build, rollback, backup, restore, scan
 │   ├── events/ + listeners/
-│   └── platform/              # service layer domain (state machine, quota, audit)
-├── database/migrations/       # migrasi Rust; SQL lama disimpan di database/legacy/
+│   └── platform/              # domain service layer (state machine, quota, audit)
+├── database/migrations/       # Rust migrations; old SQL kept in database/legacy/
 ├── resources/js/
-│   ├── pages/                 # halaman Inertia
-│   ├── components/            # komponen lama yang dipakai ulang
-│   └── shims/next/            # alias next/link, next/image, next/navigation
-├── tests/                     # feature test + test job terjadwal
-└── .agents/skills/            # skill resmi framework, versi terkunci
+│   ├── pages/                 # Inertia pages
+│   ├── components/            # reused legacy components
+│   └── shims/next/            # aliases for next/link, next/image, next/navigation
+├── tests/                     # feature tests + scheduled job tests
+└── .agents/skills/            # official framework skills, pinned versions
 ```
 
-Proses Compose setelah selesai:
+The Compose processes once it is done:
 
 ```
-laravel-app        Inertia + /api/health + stream
+laravel-app        Inertia + /api/health + streams
 laravel-worker     queue:work + scheduler
-node-agent         tetap proses terpisah, ditulis Rust
-ai-codex-runtime   tetap proses terpisah, ditulis Rust
+node-agent         still a separate process, written in Rust
+ai-codex-runtime   still a separate process, written in Rust
 postgres, caddy, minio, cloudflared
 ```
 
-## 5. Fase
+## 5. Phases
 
-### Fase 0 — Spike dan baseline (5–7 hari)
+### Phase 0 — Spike and baseline (5–7 days)
 
-Membuktikan bagian yang paling mungkin gagal sebelum menulis puluhan ribu baris.
+Prove the parts most likely to fail before writing tens of thousands of lines.
 
-- **Spike A — schema & auth:** aplikasi `laravel new --rust` membaca salinan DB
-  produksi lewat `#[model(table = "user")]`, login bcrypt, session cookie,
-  keanggotaan Organization.
-- **Spike B — Inertia + shim:** halaman login dan dashboard shell memakai komponen
-  lama; alias `next/link`, `next/image`, `next/navigation` membuat
-  `features/admin` tetap tidak diedit.
-- **Spike C — stream:** NDJSON log Service dan event AI Agent jalan di Axum.
-- **Spike D — Agent client:** klien Rust untuk `contracts/agent.openapi.yaml`
-  (generate atau tulisan tangan) memanggil fake Agent.
-- **Spike E — enkripsi:** buka ciphertext `v1.*` produksi dengan `aes-gcm` Rust.
-- **Baseline migrasi:** schema lama ditandai sudah diterapkan; `laravel migrate`
-  tidak mencoba membuat ulang tabel.
+- **Spike A — schema & auth:** a `laravel new --rust` application reads a copy of the
+  production database through `#[model(table = "user")]`, bcrypt login, session
+  cookie, Organization membership.
+- **Spike B — Inertia + shims:** the login page and dashboard shell use the legacy
+  components; aliases for `next/link`, `next/image`, `next/navigation` keep
+  `features/admin` unedited.
+- **Spike C — streams:** the Service NDJSON log and the AI Agent event stream run on
+  Axum.
+- **Spike D — Agent client:** a Rust client for `contracts/agent.openapi.yaml`
+  (generated or hand-written) calls a fake Agent.
+- **Spike E — encryption:** open the production `v1.*` ciphertext with Rust
+  `aes-gcm`.
+- **Migration baseline:** the old schema is marked as already applied; `laravel
+  migrate` does not try to recreate the tables.
 
-**Lulus bila:** kelima spike berjalan pada salinan DB produksi. Kalau A, B, atau E
-gagal, hentikan dan evaluasi ulang target.
+**Passes when:** all five spikes run against a copy of the production database. If A,
+B, or E fails, stop and re-evaluate the target.
 
-### Fase 1 — Fondasi dan auth (8–12 hari)
+### Phase 1 — Foundation and auth (8–12 days)
 
-- Skeleton `laravel/`, CI (`cargo fmt`, clippy, `cargo test`, `npm run check`,
-  `npm run build`), skill framework versi terkunci.
-- Model untuk seluruh tabel yang ada; policy Organization/Platform Admin;
-  pemetaan capability `use`/`manage`/`owner`.
-- Auth lengkap: signup, signin, logout, reset password, verifikasi email, session,
-  CSRF, OAuth Google/GitHub. Password memakai bcrypt Laravel; tidak ada verifier
-  hash Better Auth.
-- Layout, token warna, i18n, komponen shell, halaman auth.
-- `GET /api/health` tetap `{status,database,migrations}`.
+- The `laravel/` skeleton, CI (`cargo fmt`, clippy, `cargo test`, `npm run check`,
+  `npm run build`), pinned framework skills.
+- Models for every existing table; Organization/Platform Admin policies; capability
+  mapping for `use`/`manage`/`owner`.
+- Complete auth: signup, signin, logout, password reset, email verification, session,
+  CSRF, Google/GitHub OAuth. Passwords use Laravel bcrypt; no Better Auth hash
+  verifier.
+- Layout, color tokens, i18n, shell components, auth pages.
+- `GET /api/health` stays `{status,database,migrations}`.
 
-**Lulus bila:** signup → Organization pribadi → dashboard; login bcrypt; logout;
-reset password; health check. Salinan DB produksi sudah dibersihkan dari user lama.
+**Passes when:** signup → personal Organization → dashboard; bcrypt login; logout;
+password reset; health check. The production database copy is already purged of
+legacy users.
 
-### Fase 2 — Domain dan dashboard (20–28 hari)
+### Phase 2 — Domain and dashboard (20–28 days)
 
-- Model + service layer: projects, services, deployments, volumes, environment
+- Models + service layer: projects, services, deployments, volumes, environment
   variables, databases, storage, domains, backups, usage, members/invitations,
   abuse reports.
-- Handler resource-oriented; validasi `Valid<T>`; otorisasi policy.
-- Halaman Inertia untuk seluruh dashboard; form `useForm`; komponen lama dipakai
-  ulang; `lib/*-client.ts` dipensiunkan bertahap.
-- Quota, audit, suspension, custom domain, phpMyAdmin SSO.
+- Resource-oriented handlers; `Valid<T>` validation; policy authorization.
+- Inertia pages for the whole dashboard; `useForm` forms; reused legacy components;
+  `lib/*-client.ts` retired gradually.
+- Quota, audit, suspension, custom domains, phpMyAdmin SSO.
 
-**Lulus bila:** seluruh alur dashboard berjalan tanpa endpoint JSON lama, dan
-skenario parity untuk domain ini hijau.
+**Passes when:** every dashboard flow runs without the old JSON endpoints, and the
+parity scenarios for this domain are green.
 
-### Fase 3 — Deploy pipeline dan worker (15–20 hari)
+### Phase 3 — Deploy pipeline and worker (15–20 days)
 
-- `node-agent` seam di Rust: operasi bernama, timeout, perlakuan 404/409/502 sama.
-- Job build, rollback, backup, restore, scan; status Deployment tetap
+- The `node-agent` seam in Rust: named operations, timeouts, identical 404/409/502
+  handling.
+- Build, rollback, backup, restore, scan jobs; Deployment status stays
   `queued → building → deploying → running/failed/cancelled`.
 - Scheduled tasks: email outbox, auto-deploy poll, usage snapshot, preview expiry,
-  host metrics, retensi, backup harian.
-- Build log ditulis ke `build_log` saat stream berjalan.
-- Tabel `job` lama dipetakan ke queue Laravel; halaman `/admin/runs` membaca
-  status yang sama.
+  host metrics, retention, daily backup.
+- The build log is written to `build_log` while the stream runs.
+- The old `job` table is mapped to the Laravel queue; `/admin/runs` reads the same
+  status.
 
-**Lulus bila:** deploy, cancel, rollback, backup, restore, auto-deploy lulus dengan
-fake Agent; tidak ada Job yang diklaim dua worker.
+**Passes when:** deploy, cancel, rollback, backup, restore, and auto-deploy pass
+against a fake Agent; no Job is claimed by two workers.
 
-### Fase 4 — Admin Console (12–16 hari)
+### Phase 4 — Admin Console (12–16 days)
 
-- Seluruh halaman `app/admin/**` lewat Inertia, memakai `features/admin` tanpa edit.
-- API admin: overview, metrics, telemetry, incidents, runs, workers, users,
+- Every `app/admin/**` page goes through Inertia, using `features/admin` unedited.
+- Admin API: overview, metrics, telemetry, incidents, runs, workers, users,
   providers, usage, status, settings, findings, abuse reports.
-- Screenshot parity per halaman.
+- Screenshot parity per page.
 
-**Lulus bila:** parity visual dan seluruh skenario admin lulus.
+**Passes when:** visual parity and every admin scenario pass.
 
-### Fase 5 — AI Chat dan AI Agent (12–18 hari)
+### Phase 5 — AI Chat and AI Agent (12–18 days)
 
-- AI Chat pindah ke dalam aplikasi: provider client, transcript, usage, tool
-  read-only, SSE. Kredensial provider tetap hanya di server.
-- AI Agent: sesi, worktree, prompt, diff, event stream; eksekusi Codex tetap di
-  proses terpisah tanpa kredensial platform.
-- Hapus HMAC internal untuk chat; pertahankan HMAC untuk runtime Codex.
+- AI Chat moves into the application: provider clients, transcript, usage, read-only
+  tools, SSE. Provider credentials stay on the server only.
+- AI Agent: sessions, worktrees, prompts, diffs, event streams; Codex execution stays
+  in a separate process with no platform credentials.
+- Remove the internal HMAC for chat; keep the HMAC for the Codex runtime.
 
-**Lulus bila:** chat streaming, riwayat, budget token, dan sesi agent lulus.
+**Passes when:** streaming chat, history, token budget, and agent sessions pass.
 
-### Fase 6 — Node Agent dalam Rust (20–30 hari, setelah cutover)
+### Phase 6 — Node Agent in Rust (20–30 days, after cutover)
 
-- Port `agent/` dari Go: build BuildKit, Docker runtime, Caddy admin, MinIO,
-  database engine, backup/restore, scanner, host metrics.
-- Kontrak HTTP tidak berubah; test lama menjadi acuan perilaku.
-- Node Agent baru dijalankan berdampingan di staging, lalu menggantikan yang lama.
+- Port `agent/` from Go: BuildKit builds, Docker runtime, Caddy admin, MinIO,
+  database engines, backup/restore, scanner, host metrics.
+- The HTTP contract does not change; the old tests become the behavior reference.
+- The new Node Agent runs alongside in staging, then replaces the old one.
 
-**Lulus bila:** seluruh test Agent dan smoke test Docker/Caddy/MinIO lulus.
+**Passes when:** every Agent test and the Docker/Caddy/MinIO smoke tests pass.
 
-Fase ini sengaja diletakkan setelah cutover: nilainya paling kecil (Agent sudah
-Rust-friendly, stabil, dan teruji) dan risikonya paling besar (Docker socket,
+This phase is deliberately placed after cutover: its value is smallest (the Agent is
+already Rust-friendly, stable, and tested) and its risk is largest (Docker socket,
 BuildKit, Caddy, MinIO).
 
-### Fase 7 — Cutover dan pembersihan (5–8 hari)
+### Phase 7 — Cutover and cleanup (5–8 days)
 
-1. Restore DB produksi ke staging; jalankan seluruh test + smoke manual.
-2. Siapkan image `laravel-app` dan `laravel-worker`; tunnel masih ke Next.
-3. Maintenance window: hentikan Control Plane + worker lama, jalankan
-   `purge-legacy-users.sql` (hapus user Better Auth dan tenant-nya), jalankan
-   migrasi aditif, start service baru, pindahkan origin `console.*`, verifikasi.
-4. Rollback: kembalikan origin dan start image lama; schema tetap kompatibel.
-5. Hapus aplikasi Next, `worker/`, dependency yang tidak terpakai; perbarui
-   `AGENTS.md`, `README.md`, CI, dan runbook.
+1. Restore the production DB into staging; run every test + the manual smoke tests.
+2. Prepare the `laravel-app` and `laravel-worker` images; the tunnel still points at
+   Next.
+3. Maintenance window: stop the old Control Plane + worker, run
+   `purge-legacy-users.sql` (delete the Better Auth users and their tenants), run the
+   additive migrations, start the new services, move the `console.*` origin, verify.
+4. Rollback: restore the origin and start the old images; the schema stays compatible.
+5. Delete the Next application, `worker/`, and unused dependencies; update
+   `AGENTS.md`, `README.md`, CI, and the runbooks.
 
-**Lulus bila:** health `200`, login, deploy, backup, dan AI Chat berjalan di
-produksi; rollback sudah diuji sekali di staging.
+**Passes when:** health `200`, login, deploy, backup, and AI Chat run in production;
+rollback has been tested once in staging.
 
-## 6. Pemetaan istilah
+## 6. Term mapping
 
-| Sekarang                | Laravel for Rust                                 |
+| Now                     | Laravel for Rust                                 |
 | ----------------------- | ------------------------------------------------ |
 | `app/**/page.tsx`       | `src/http/handlers/**` + `resources/js/pages/**` |
 | `app/api/**/route.ts`   | `src/routes/api.rs` + handler                    |
 | `lib/platform/**`       | `src/platform/**` (service layer)                |
-| `lib/*-client.ts`       | props Inertia / `useForm`                        |
+| `lib/*-client.ts`       | Inertia props / `useForm`                        |
 | `components/**`         | `resources/js/components/**`                     |
-| `features/admin/**`     | disalin apa adanya + shim `next/*`               |
+| `features/admin/**`     | copied verbatim + `next/*` shims                 |
 | `worker/index.mts`      | `#[job]` + `laravel queue:work` + schedule       |
-| `scripts/migrate.mts`   | `laravel migrate` + baseline schema lama         |
-| Better Auth             | guard/session Laravel bawaan (bcrypt)            |
+| `scripts/migrate.mts`   | `laravel migrate` + the old schema baseline      |
+| Better Auth             | built-in Laravel guard/session (bcrypt)          |
 | `withOrg` / `withAdmin` | middleware + `#[policy]`                         |
-| `React.cache()` session | context/cache request Laravel                    |
+| `React.cache()` session | Laravel request context/cache                    |
 
-## 7. Risiko
+## 7. Risks
 
-| Risiko                                   | Dampak                     | Mitigasi                                                              |
-| ---------------------------------------- | -------------------------- | --------------------------------------------------------------------- |
-| Framework beta 0.x                       | build rusak saat upgrade   | pin versi + lockfile; upgrade hanya di luar migrasi                   |
-| Hash password tidak kompatibel           | user lama tidak bisa login | user lama dihapus sesuai keputusan; semua akun baru bcrypt            |
-| Enkripsi tidak byte-compatible           | secret lama tidak terbaca  | uji ciphertext produksi di Spike E                                    |
-| `features/admin` terpaksa diedit         | melanggar ADR-0008         | shim `next/*`, diff harus kosong                                      |
-| Dua penulis DB                           | data korup                 | satu writer, maintenance window                                       |
-| Inertia memaksa tulis ulang 123 komponen | Fase 2 membengkak          | komponen presentasional dipakai ulang; hanya wiring data yang berubah |
-| Port Go Agent                            | risiko Docker/Caddy/MinIO  | fase terpisah setelah produksi stabil                                 |
-| Scope merayap                            | tidak selesai              | ruang lingkup dikunci di Bagian 1                                     |
+| Risk                                     | Impact                      | Mitigation                                                              |
+| ---------------------------------------- | --------------------------- | ----------------------------------------------------------------------- |
+| Beta 0.x framework                       | build breaks on upgrade     | pin the version + lockfile; upgrade only outside the migration          |
+| Incompatible password hashes             | legacy users cannot log in  | legacy users deleted per the decision; every new account is bcrypt      |
+| Encryption not byte-compatible           | old secrets unreadable      | test production ciphertext in Spike E                                   |
+| `features/admin` forced to be edited     | violates ADR-0008           | `next/*` shims, the diff must be empty                                  |
+| Two database writers                     | data corruption             | one writer, maintenance window                                          |
+| Inertia forces rewriting 123 components  | Phase 2 balloons            | presentational components are reused; only the data wiring changes      |
+| Porting the Go Agent                     | Docker/Caddy/MinIO risk     | a separate phase once production is stable                              |
+| Scope creep                              | never finishes              | the scope is locked in Part 1                                           |
 
-## 8. Estimasi
+## 8. Estimate
 
-Satu developer yang familiar Rust, React, dan Laravel:
+One developer familiar with Rust, React, and Laravel:
 
-| Sampai                            | Hari kerja |
-| --------------------------------- | ---------- |
-| Cutover (Fase 0–5 + 7)            | 65–90      |
-| Termasuk Node Agent Rust (Fase 6) | 85–120     |
+| Up to                                | Working days |
+| ------------------------------------ | ------------ |
+| Cutover (Phases 0–5 + 7)             | 65–90        |
+| Including the Rust Node Agent (Phase 6) | 85–120    |
 
-Angka ini di luar masa belajar framework dan di luar cutover berulang. Fase 0
-adalah gerbang: lebih murah berhenti di sana daripada menemukannya di Fase 3.
+These numbers exclude framework learning time and repeated cutovers. Phase 0 is a
+gate: stopping there is cheaper than discovering it in Phase 3.
 
-## 9. Peta tiket (usulan)
+## 9. Ticket map (proposal)
 
-| #   | Tiket                                       | Fase |
-| --- | ------------------------------------------- | ---- |
-| 01  | Skeleton `laravel/`, CI, skill framework    | 0    |
-| 02  | Spike schema + auth bcrypt                  | 0    |
-| 03  | Spike Inertia + shim `next/*`               | 0    |
-| 04  | Spike stream + Agent client + enkripsi      | 0    |
-| 05  | Baseline migrasi schema lama                | 0    |
-| 06  | Model, policy, capability                   | 1    |
-| 07  | Auth lengkap + OAuth, pembersihan user lama | 1    |
-| 08  | Layout, token, i18n, shell                  | 1    |
-| 09  | Projects, Services, Deployments             | 2    |
-| 10  | Databases, Storage, Domains, Backups        | 2    |
-| 11  | Environment variables + enkripsi            | 2    |
-| 12  | Members, invitations, settings, abuse       | 2    |
-| 13  | Node Agent seam + job build/rollback        | 3    |
-| 14  | Backup, restore, scan                       | 3    |
-| 15  | Scheduled tasks + auto-deploy               | 3    |
-| 16  | Admin Console + metrics                     | 4    |
-| 17  | AI Chat                                     | 5    |
-| 18  | AI Agent runtime                            | 5    |
-| 19  | Node Agent Rust                             | 6    |
-| 20  | Cutover, rollback, pembersihan              | 7    |
+| #   | Ticket                                      | Phase |
+| --- | ------------------------------------------- | ----- |
+| 01  | `laravel/` skeleton, CI, framework skills   | 0     |
+| 02  | Schema + bcrypt auth spike                  | 0     |
+| 03  | Inertia + `next/*` shim spike               | 0     |
+| 04  | Stream + Agent client + encryption spike    | 0     |
+| 05  | Migration baseline for the old schema       | 0     |
+| 06  | Models, policies, capabilities              | 1     |
+| 07  | Complete auth + OAuth, legacy user purge    | 1     |
+| 08  | Layout, tokens, i18n, shell                 | 1     |
+| 09  | Projects, Services, Deployments             | 2     |
+| 10  | Databases, Storage, Domains, Backups        | 2     |
+| 11  | Environment variables + encryption          | 2     |
+| 12  | Members, invitations, settings, abuse       | 2     |
+| 13  | Node Agent seam + build/rollback jobs       | 3     |
+| 14  | Backup, restore, scan                       | 3     |
+| 15  | Scheduled tasks + auto-deploy               | 3     |
+| 16  | Admin Console + metrics                     | 4     |
+| 17  | AI Chat                                     | 5     |
+| 18  | AI Agent runtime                            | 5     |
+| 19  | Rust Node Agent                             | 6     |
+| 20  | Cutover, rollback, cleanup                  | 7     |
 
-## 10. Langkah pertama
+## 10. First step
 
-Fase 0, tiket 01–02: buat aplikasi Laravel for Rust di `laravel/`, arahkan ke
-salinan DB produksi, dan buktikan signup + login bcrypt + session guard bekerja.
-Itu satu-satunya bukti yang menentukan apakah sisa rencana ini layak dikerjakan.
+Phase 0, tickets 01–02: create the Laravel for Rust application in `laravel/`, point
+it at a copy of the production database, and prove that signup + bcrypt login +
+session guard work. That is the only piece of evidence that decides whether the rest
+of this plan is worth doing.

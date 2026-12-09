@@ -147,15 +147,15 @@ function App() {
     return (
         <main className="mx-auto flex max-w-4xl flex-col gap-5 px-6 py-10">
             <header>
-                <h1 className="text-2xl font-semibold tracking-tight text-kumo-strong">Pratinjau komponen</h1>
+                <h1 className="text-2xl font-semibold tracking-tight text-kumo-strong">Component preview</h1>
                 <p className="mt-1 text-sm text-kumo-subtle">
-                    Halaman sementara. Tidak ikut di-commit, tidak mengubah aplikasi.
+                    A temporary page. Not committed, does not change the application.
                 </p>
             </header>
 
             <Panel
                 title="deployment-process"
-                hint="Komponen asli dari commit 919755c, byte-identik, ikon asli Nucleo. Demo mengikuti preview resmi pembuatnya."
+                hint="The original component from commit 919755c, byte-identical, with its original Nucleo icons. The demo follows the author's official preview."
             >
                 <div className="flex flex-col gap-6">
                     <StageControl
@@ -181,7 +181,7 @@ function App() {
                 </div>
             </Panel>
 
-            <Panel title="Badge & Dot" hint="Peta status bersama dari components/ui.tsx.">
+            <Panel title="Badge & Dot" hint="The shared status map from components/ui.tsx.">
                 <div className="flex flex-wrap items-center gap-3">
                     {['running', 'ready', 'failed', 'queued', 'building', 'deploying'].map((s) => (
                         <Badge key={s} status={s} />
@@ -197,22 +197,22 @@ function App() {
                 </div>
             </Panel>
 
-            <Panel title="Stat" hint="Angka dari server saja, tanpa pembagi palsu.">
+            <Panel title="Stat" hint="Numbers from the server only, with no invented denominators.">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <Stat label="Job gagal" value={2} hint="Worker perlu ditinjau." />
-                    <Stat label="Node sehat" value={1} hint="Agent menjalankan container." />
-                    <Stat label="Belum diukur" value="—" hint="CPU/RAM belum tersedia." />
+                    <Stat label="Failed jobs" value={2} hint="The worker needs review." />
+                    <Stat label="Healthy nodes" value={1} hint="The Agent runs the containers." />
+                    <Stat label="Not measured" value="-" hint="CPU/RAM are not available yet." />
                 </div>
             </Panel>
 
-            <Panel title="Field" hint="Label, hint, dan error terhubung lewat id yang sama.">
+            <Panel title="Field" hint="The label, hint, and error are linked through the same id.">
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Email" hint="Kami kirim tautan verifikasi.">
+                    <Field label="Email" hint="We send a verification link.">
                         {({ id, describedBy }) => (
-                            <input id={id} aria-describedby={describedBy} className="h-10 rounded-lg border border-kumo-line bg-kumo-base px-3 text-sm" placeholder="nama@contoh.id" />
+                            <input id={id} aria-describedby={describedBy} className="h-10 rounded-lg border border-kumo-line bg-kumo-base px-3 text-sm" placeholder="name@example.com" />
                         )}
                     </Field>
-                    <Field label="Subdomain" error="Subdomain sudah dipakai.">
+                    <Field label="Subdomain" error="That subdomain is already taken.">
                         {({ id, describedBy }) => (
                             <input id={id} aria-describedby={describedBy} className="h-10 rounded-lg border border-kumo-danger bg-kumo-base px-3 text-sm" defaultValue="web" />
                         )}
@@ -221,23 +221,23 @@ function App() {
             </Panel>
 
             <Panel title="Empty">
-                <Empty title="Belum ada deployment" hint="Deploy pertama akan muncul di sini." />
+                <Empty title="No deployments yet" hint="The first deploy will appear here." />
             </Panel>
 
-            <Panel title="Tombol">
+            <Panel title="Buttons">
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button variant="primary">Simpan</Button>
-                    <Button variant="secondary">Batal</Button>
+                    <Button variant="primary">Save</Button>
+                    <Button variant="secondary">Cancel</Button>
                     <Button variant="primary" disabled>
-                        Diproses
+                        Processing
                     </Button>
                 </div>
             </Panel>
 
             <footer className="pb-6 text-[12px] text-kumo-subtle">
-                <SectionLabel>Catatan</SectionLabel>
+                <SectionLabel>Note</SectionLabel>
                 <p className="mt-2">
-                    Untuk mengubah nilai, edit <code className="font-mono">.scratch/component-preview/main.tsx</code>.
+                    To change a value, edit <code className="font-mono">.scratch/component-preview/main.tsx</code>.
                 </p>
             </footer>
         </main>

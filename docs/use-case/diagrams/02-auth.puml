@@ -1,5 +1,5 @@
 @startuml
-title Gambar 2 — Use Case Modul Autentikasi dan Onboarding
+title Figure 2 — Use Case Module: Authentication and Onboarding
 
 left to right direction
 skinparam shadowing false
@@ -14,17 +14,17 @@ actor "Customer" as C
 
 rectangle "Stealth Hosting — Console (Control Plane)" {
 
-  package "Akun" {
-    usecase "UC-01\nMendaftar Akun" as UC01
-    usecase "UC-02\nMasuk ke Aplikasi" as UC02
-    usecase "UC-03\nKeluar dari Aplikasi" as UC03
-    usecase "UC-04\nMereset Password" as UC04
+  package "Account" {
+    usecase "UC-01\nRegister an Account" as UC01
+    usecase "UC-02\nSign In" as UC02
+    usecase "UC-03\nSign Out" as UC03
+    usecase "UC-04\nReset Password" as UC04
   }
 
   package "Onboarding" {
-    usecase "UC-05\nMembuat Organisasi" as UC05
-    usecase "UC-06\nMemilih Organisasi Aktif" as UC06
-    usecase "UC-07\nMenerima Undangan" as UC07
+    usecase "UC-05\nCreate an Organization" as UC05
+    usecase "UC-06\nSelect the Active\nOrganization" as UC06
+    usecase "UC-07\nAccept an Invitation" as UC07
   }
 }
 

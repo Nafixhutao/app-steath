@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1580" viewBox="0 0 2400 1580" font-family="Liberation Sans, Helvetica, Arial, sans-serif">
   <rect width="2400" height="1580" fill="#FFFFFF"/>
   <text x="1200" y="72" text-anchor="middle" font-size="40" font-weight="bold" fill="#000000">Activity Diagram — Login</text>
-  <text x="1200" y="106" text-anchor="middle" font-size="19" fill="#333333" letter-spacing="1">SISTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
+  <text x="1200" y="106" text-anchor="middle" font-size="19" fill="#333333" letter-spacing="1">SYSTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
   <line x1="80" y1="130" x2="2320" y2="130" stroke="#111111" stroke-width="1.2"/>
 
   <rect x="80" y="150" width="740" height="1370" fill="none" stroke="#111111" stroke-width="1.4"/>
@@ -9,64 +9,64 @@
   <text x="450" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Customer</text>
   <rect x="820" y="150" width="900" height="1370" fill="none" stroke="#111111" stroke-width="1.4"/>
   <line x1="820" y1="204" x2="1720" y2="204" stroke="#111111" stroke-width="1.4"/>
-  <text x="1270" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Sistem — Control Plane</text>
+  <text x="1270" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">System — Control Plane</text>
   <rect x="1720" y="150" width="600" height="1370" fill="none" stroke="#111111" stroke-width="1.4"/>
   <line x1="1720" y1="204" x2="2320" y2="204" stroke="#111111" stroke-width="1.4"/>
   <text x="2020" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Identity Provider (OAuth)</text>
 
   <circle cx="360" cy="244" r="16" fill="#111111"/>
   <rect x="190" y="288" width="340" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="360" y="330" text-anchor="middle" font-size="17" fill="#000000">Buka halaman /login</text>
+  <text x="360" y="330" text-anchor="middle" font-size="17" fill="#000000">Open the /login page</text>
   <path d="M360,260 L360,288" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M360,288 L353.88359320410643,274.30366589531536 M360,288 L366.11640679589357,274.30366589531536" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="360,390 422,452 360,514 298,452" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="360" y="448" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Metode</text>
-  <text x="360" y="468" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">masuk?</text>
+  <text x="360" y="448" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Sign-in</text>
+  <text x="360" y="468" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">method?</text>
   <path d="M360,360 L360,390" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M360,390 L353.88359320410643,376.30366589531536 M360,390 L366.11640679589357,376.30366589531536" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="190" y="556" width="340" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="360" y="598" text-anchor="middle" font-size="17" fill="#000000">Isi email &amp; password</text>
+  <text x="360" y="598" text-anchor="middle" font-size="17" fill="#000000">Enter email &amp; password</text>
   <path d="M360,514 L360,556" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M360,556 L353.88359320410643,542.3036658953154 M360,556 L366.11640679589357,542.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <text x="372" y="540" font-size="16" fill="#111111">[Email &amp; password]</text>
   <rect x="1050" y="400" width="360" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1230" y="442" text-anchor="middle" font-size="17" fill="#000000">Alihkan ke provider OAuth</text>
+  <text x="1230" y="442" text-anchor="middle" font-size="17" fill="#000000">Redirect to the OAuth provider</text>
   <path d="M422,452 L1050,452" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1050,452 L1036.3036658953154,458.11640679589357 M1050,452 L1036.3036658953154,445.88359320410643" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <text x="560" y="440" font-size="16" fill="#111111">[OAuth: Google/GitHub]</text>
   <rect x="1760" y="400" width="460" height="80" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1990" y="435" text-anchor="middle" font-size="17" fill="#000000">Autentikasi &amp; setujui akses</text>
-  <text x="1990" y="457" text-anchor="middle" font-size="17" fill="#000000">di provider</text>
+  <text x="1990" y="435" text-anchor="middle" font-size="17" fill="#000000">Authenticate &amp; approve access</text>
+  <text x="1990" y="457" text-anchor="middle" font-size="17" fill="#000000">at the provider</text>
   <path d="M1410,436 L1760,436" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1760,436 L1746.3036658953154,442.11640679589357 M1760,436 L1746.3036658953154,429.88359320410643" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1350" y="560" width="360" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1530" y="597" text-anchor="middle" font-size="17" fill="#000000">Terima callback OAuth</text>
-  <text x="1530" y="619" text-anchor="middle" font-size="17" fill="#000000">&amp; buat/temukan akun</text>
+  <text x="1530" y="597" text-anchor="middle" font-size="17" fill="#000000">Receive the OAuth callback</text>
+  <text x="1530" y="619" text-anchor="middle" font-size="17" fill="#000000">&amp; create/find the account</text>
   <path d="M1990,480 L1990,520 L1530,520 L1530,560" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1530,560 L1523.8835932041065,546.3036658953154 M1530,560 L1536.1164067958935,546.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="880" y="560" width="360" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1060" y="602" text-anchor="middle" font-size="17" fill="#000000">Verifikasi kredensial</text>
+  <text x="1060" y="602" text-anchor="middle" font-size="17" fill="#000000">Verify the credentials</text>
   <path d="M530,596 L880,596" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M880,596 L866.3036658953154,602.1164067958936 M880,596 L866.3036658953154,589.8835932041064" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="1060,738 1122,800 1060,862 998,800" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1060" y="796" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Kredensial</text>
+  <text x="1060" y="796" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Credentials</text>
   <text x="1060" y="816" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">valid?</text>
   <path d="M1060,632 L1060,738" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1060,738 L1053.8835932041065,724.3036658953154 M1060,738 L1066.1164067958935,724.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="1530,738 1592,800 1530,862 1468,800" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1530" y="796" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Autentikasi</text>
-  <text x="1530" y="816" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">berhasil?</text>
+  <text x="1530" y="794" text-anchor="middle" font-size="14" font-weight="bold" fill="#000000">Authentication</text>
+  <text x="1530" y="814" text-anchor="middle" font-size="14" font-weight="bold" fill="#000000">succeeded?</text>
   <path d="M1530,644 L1530,738" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1530,738 L1523.8835932041065,724.3036658953154 M1530,738 L1536.1164067958935,724.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="660,774 686,800 660,826 634,800" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <path d="M998,800 L686,800" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M686,800 L699.6963341046846,793.8835932041064 M686,800 L699.6963341046846,806.1164067958936" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="860" y="788" font-size="16" fill="#111111">[tidak valid]</text>
+  <text x="860" y="788" font-size="16" fill="#111111">[invalid]</text>
   <path d="M1468,800 L1330,800 L1330,530 L660,530 L660,774" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M660,774 L653.8835932041064,760.3036658953154 M660,774 L666.1164067958936,760.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1398" y="786" font-size="16" fill="#111111">[gagal]</text>
+  <text x="1398" y="786" font-size="16" fill="#111111">[failed]</text>
   <rect x="520" y="840" width="280" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="660" y="882" text-anchor="middle" font-size="17" fill="#000000">Tampilkan pesan error</text>
+  <text x="660" y="882" text-anchor="middle" font-size="17" fill="#000000">Show the error message</text>
   <path d="M660,826 L660,840" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M660,840 L653.8835932041064,826.3036658953154 M660,840 L666.1164067958936,826.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <path d="M520,876 L400,876 L400,628" fill="none" stroke="#111111" stroke-width="1.6"/>
@@ -77,30 +77,30 @@
   <text x="1072" y="890" font-size="16" fill="#111111">[valid]</text>
   <path d="M1530,862 L1530,930 L1320,930" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1320,930 L1333.6963341046846,923.8835932041064 M1320,930 L1333.6963341046846,936.1164067958936" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1542" y="890" font-size="16" fill="#111111">[berhasil]</text>
+  <text x="1542" y="890" font-size="16" fill="#111111">[succeeded]</text>
   <rect x="1090" y="1010" width="380" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1280" y="1052" text-anchor="middle" font-size="17" fill="#000000">Buat sesi &amp; cookie</text>
+  <text x="1280" y="1052" text-anchor="middle" font-size="17" fill="#000000">Create the session &amp; cookie</text>
   <path d="M1280,970 L1280,1010" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1280,1010 L1273.8835932041065,996.3036658953154 M1280,1010 L1286.1164067958935,996.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="1280,1098 1342,1160 1280,1222 1218,1160" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1280" y="1156" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Admin</text>
-  <text x="1280" y="1176" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">platform?</text>
+  <text x="1280" y="1156" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Platform</text>
+  <text x="1280" y="1176" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">admin?</text>
   <path d="M1280,1082 L1280,1098" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1280,1098 L1273.8835932041065,1084.3036658953154 M1280,1098 L1286.1164067958935,1084.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="520" y="1124" width="280" height="76" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="660" y="1157" text-anchor="middle" font-size="17" fill="#000000">Tampilkan menu</text>
-  <text x="660" y="1179" text-anchor="middle" font-size="17" fill="#000000">Admin Console</text>
+  <text x="660" y="1157" text-anchor="middle" font-size="17" fill="#000000">Show the</text>
+  <text x="660" y="1179" text-anchor="middle" font-size="17" fill="#000000">Admin Console menu</text>
   <path d="M1218,1160 L800,1160" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M800,1160 L813.6963341046846,1153.8835932041065 M800,1160 L813.6963341046846,1166.1164067958935" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <text x="1024" y="1148" font-size="16" fill="#111111">[admin]</text>
   <polygon points="1280,1246 1314,1280 1280,1314 1246,1280" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <path d="M1280,1222 L1280,1246" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1280,1246 L1273.8835932041065,1232.3036658953154 M1280,1246 L1286.1164067958935,1232.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1292" y="1232" font-size="16" fill="#111111">[bukan admin]</text>
+  <text x="1292" y="1232" font-size="16" fill="#111111">[not admin]</text>
   <path d="M660,1200 L660,1280 L1246,1280" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1246,1280 L1232.3036658953154,1286.1164067958935 M1246,1280 L1232.3036658953154,1273.8835932041065" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1090" y="1350" width="380" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1280" y="1392" text-anchor="middle" font-size="17" fill="#000000">Alihkan ke returnTo / dashboard</text>
+  <text x="1280" y="1392" text-anchor="middle" font-size="17" fill="#000000">Redirect to returnTo / dashboard</text>
   <path d="M1280,1314 L1280,1350" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1280,1350 L1273.8835932041065,1336.3036658953154 M1280,1350 L1286.1164067958935,1336.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="1280" cy="1480" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>

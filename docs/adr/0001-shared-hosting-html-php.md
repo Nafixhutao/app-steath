@@ -2,6 +2,6 @@
 status: superseded by ADR-0004
 ---
 
-# Shared hosting HTML/PHP untuk MVP
+# Shared HTML/PHP hosting for the MVP
 
-Kami membangun MVP sebagai shared hosting untuk website HTML/PHP, bukan platform container. Ini jalur tercepat menuju produk yang benar-benar bisa dipakai dan sesuai dengan target yang sudah ditulis di README. Konsekuensinya: runtime selain PHP tidak didukung, isolasi dilakukan per Website, dan container PaaS menjadi jalur upgrade terpisah, bukan fitur MVP.
+We build the MVP as shared hosting for HTML/PHP websites, not a container platform. This is the fastest path to a product that is genuinely usable and matches the target already written in the README. The consequences: runtimes other than PHP are unsupported, isolation happens per Website, and the container PaaS becomes a separate upgrade path rather than an MVP feature.

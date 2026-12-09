@@ -2,10 +2,10 @@
 status: superseded by ADR-0015
 ---
 
-# `features/admin` sebagai salinan verbatim stealth-forge
+# `features/admin` as a verbatim copy of stealth-forge
 
-Seluruh UI Platform Admin di `features/admin/**` dipertahankan byte-identical dengan sumbernya di stealth-forge, termasuk token warna yang di-hardcode dan komentar aslinya. Tujuannya paritas visual dan kemudahan sinkron ulang: setiap file yang diubah lokal akan menjadi konflik saat upstream berubah, dan setiap token yang "dirapikan" akan membuat dua console berbeda tanpa ada yang bisa memutuskan mana yang benar. Konsekuensinya, adaptasi selalu dilakukan di sisi paas — halaman `app/admin/**` boleh mengganti jalur import, memberi `className` atau prop, atau menyusun ulang komposisi, tetapi tidak pernah mengedit file Forge. Perbedaan yang tidak bisa diselesaikan dari call site harus diperlakukan sebagai keputusan produk baru, bukan sebagai pembersihan kode.
+The entire Platform Admin UI in `features/admin/**` was kept byte-identical to its source in stealth-forge, including the hardcoded color tokens and the original comments. The purpose was visual parity and easy resyncing: every locally changed file becomes a conflict when upstream changes, and every "tidied" token makes two different consoles with nobody able to decide which is right. The consequence is that adaptation always happens on the paas side — `app/admin/**` pages may change import paths, pass `className` or props, or rearrange composition, but never edit a Forge file. Differences that cannot be resolved from the call site have to be treated as a new product decision, not as code cleanup.
 
-## Amandemen 2026-11-28
+## Amendment 2026-11-28
 
-Salinan lokal sekarang dinormalisasi Prettier (`printWidth: 100`) supaya seluruh repo lolos `npm run format:check`. Paritas byte dengan stealth-forge tidak lagi menjadi syarat; yang dipertahankan adalah paritas perilaku, markup, dan token visual. Saat menyinkronkan ulang dari upstream: salin file Forge, lalu jalankan `npx prettier --write features/admin`. Adaptasi tetap hanya di `app/admin/**`.
+The local copy is now normalized by Prettier (`printWidth: 100`) so the whole repo passes `npm run format:check`. Byte parity with stealth-forge is no longer a requirement; what is kept is parity of behavior, markup, and visual tokens. When resyncing from upstream: copy the Forge file, then run `npx prettier --write features/admin`. Adaptation still happens only in `app/admin/**`.

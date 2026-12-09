@@ -1,14 +1,11 @@
-﻿# Deploy ke satu VPS
+﻿# Deploy to one VPS
 
-Runbook ini memasang seluruh platform di satu VPS dengan Docker Compose dan
-Cloudflare Tunnel. Tidak ada port publik yang dibuka: satu-satunya jalan masuk
-adalah tunnel, dan satu-satunya proses yang memegang Docker socket adalah Node
-Agent.
+This runbook installs the whole platform on one VPS with Docker Compose and a Cloudflare Tunnel. No public port is opened: the only way in is the tunnel, and the only process holding the Docker socket is the Node Agent.
 
-## Bentuk deployment
+## Deployment shape
 
 ```
-Cloudflare (TLS publik)
+Cloudflare (public TLS)
    |
    | tunnel
    v
@@ -22,23 +19,14 @@ Compose network (internal):
                                                        +- /var/run/docker.sock
 ```
 
-- `migrate` jalan sekali per `up` dengan `./control-plane migrate --force`, mengambil
-  advisory lock PostgreSQL, lalu keluar. Control Plane, worker, dan scheduler
-  menunggu `service_completed_successfully`.
-- Control Plane **tidak** memegang Docker socket. Ia memanggil Node Agent lewat
-  `http://agent:8081` dengan bearer token.
-- Caddy tidak punya site block di Caddyfile. Node Agent membuat server `:443`
-  lewat admin API dan menulis ulang route setiap Deploy. Karena Caddy menolak dua
-  server pada listener yang sama, dashboard tidak lewat Caddy: tunnel
-  mengarahkannya langsung ke Control Plane.
-- Database tenant dan Bucket tinggal di server bersama (`stealth-pgdb`,
-  `stealth-mysql`, `stealth-minio`, `stealth-pma`). Lihat ADR-0012 dan ADR-0013.
+- `migrate` runs once per `up` with `./control-plane migrate --force`, takes a PostgreSQL advisory lock, then exits. The Control Plane, worker, and scheduler wait for `service_completed_successfully`.
+- The Control Plane does **not** hold the Docker socket. It calls the Node Agent at `http://agent:8081` with a bearer token.
+- Caddy has no site block in the Caddyfile. The Node Agent creates the `:443` server through the admin API and rewrites the route on every Deploy. Because Caddy rejects two servers on the same listener, the dashboard does not go through Caddy: the tunnel points it straight at the Control Plane.
+- Tenant Databases and Buckets live in the shared servers (`stealth-pgdb`, `stealth-mysql`, `stealth-minio`, `stealth-pma`). See ADR-0012 and ADR-0013.
 
-## 1. Prasyarat di VPS
+## 1. Prerequisites on the VPS
 
-Ubuntu 24.04, Docker 27+, Compose v2.20+ (butuh
-`service_completed_successfully`), Rust 1.100+ dan Node 24 untuk membangun
-binary serta aset di host.
+Ubuntu 24.04, Docker 27+, Compose v2.20+ (needs `service_completed_successfully`), Rust 1.100+ and Node 24 to build the binary and assets on the host.
 
 ```bash
 curl -fsSL https://get.docker.com | sh
@@ -47,104 +35,80 @@ newgrp docker
 docker compose version
 ```
 
-## 2. Kode dan env
+## 2. Code and env
 
 ```bash
 mkdir -p /home/ubuntu/paas
 cd /home/ubuntu/paas
-# salin repo (git clone, rsync, atau scp)
+# copy the repo (git clone, rsync, or scp)
 ```
 
-Satu file env di akar repo, `.env`, memuat default framework (`APP_KEY`, driver
-session/cache/queue, `APP_URL`) sekaligus rahasia produksi. Salin dari
-`.env.example` lalu isi `APP_KEY` dengan `openssl rand -base64 32`.
+One env file at the repo root, `.env`, holds the framework defaults (`APP_KEY`, session/cache/queue driver, `APP_URL`) as well as the production secrets. Copy it from `.env.example` then fill `APP_KEY` with `openssl rand -base64 32`.
 
-Jangan pernah menimpa `.env` di server dengan `.env.example`; isinya rahasia
-nyata.
+Never overwrite `.env` on the server with `.env.example`; it holds real secrets.
 
-Nilai minimal yang harus diisi:
+The minimum values to fill:
 
-| Key                         | Contoh                                                          |
+| Key                         | Example                                                         |
 | --------------------------- | --------------------------------------------------------------- |
 | `APP_URL`                   | `https://console.<domain>`                                      |
-| `POSTGRES_PASSWORD`         | password acak                                                   |
+| `POSTGRES_PASSWORD`         | a random password                                               |
 | `DATABASE_URL`              | `postgres://stealth:<password>@postgres:5432/stealth_hosting`   |
-| `ENV_ENCRYPTION_KEY`        | 32 byte base64 atau 64 hex                                      |
-| `PLATFORM_ADMIN_EMAILS`     | email admin, dipisah koma                                       |
-| `PLATFORM_DOMAIN`           | `<domain>` (satu level, mis. `cherome.my.id`)                   |
-| `PLATFORM_IP`               | IP publik VPS                                                   |
+| `ENV_ENCRYPTION_KEY`        | 32 bytes base64 or 64 hex                                       |
+| `PLATFORM_ADMIN_EMAILS`     | admin emails, comma separated                                   |
+| `PLATFORM_DOMAIN`           | `<domain>` (one level, e.g. `cherome.my.id`)                    |
+| `PLATFORM_IP`               | the VPS public IP                                               |
 | `AGENT_TOKEN`               | `openssl rand -hex 32`                                          |
-| `AGENT_ASK_TOKEN`           | token acak terpisah untuk `ask` Caddy                           |
-| `MINIO_ROOT_USER`           | user admin MinIO                                                |
-| `MINIO_ROOT_PASSWORD`       | password admin MinIO                                            |
-| `MYSQL_ROOT_PASSWORD`       | password root server MySQL tenant                               |
-| `PGDB_POSTGRES_PASSWORD`    | password superuser server PostgreSQL tenant                     |
-| `CLOUDFLARE_TUNNEL_TOKEN`   | dari dashboard Cloudflare                                       |
+| `AGENT_ASK_TOKEN`           | a separate random token for the Caddy `ask`                     |
+| `MINIO_ROOT_USER`           | the MinIO admin user                                            |
+| `MINIO_ROOT_PASSWORD`       | the MinIO admin password                                        |
+| `MYSQL_ROOT_PASSWORD`       | the root password of the tenant MySQL server                    |
+| `PGDB_POSTGRES_PASSWORD`    | the superuser password of the tenant PostgreSQL server          |
+| `CLOUDFLARE_TUNNEL_TOKEN`   | from the Cloudflare dashboard                                   |
 
-`x-control-plane` membaca satu `.env` di akar repo. `APP_ENV`, `APP_DEBUG`,
-`APP_URL`, `DATABASE_URL`, `SESSION_DRIVER`, `CACHE_STORE`, dan
-`QUEUE_CONNECTION` diisi langsung oleh Compose, jadi nilai dev di `.env` tidak
-dipakai di produksi.
+`x-control-plane` reads a single `.env` at the repo root. `APP_ENV`, `APP_DEBUG`, `APP_URL`, `DATABASE_URL`, `SESSION_DRIVER`, `CACHE_STORE`, and `QUEUE_CONNECTION` are set directly by Compose, so the dev values in `.env` are not used in production.
 
-Untuk database yang sudah berisi schema lama, pastikan tabel `migrations`
-memuat satu baris baseline (`0000_existing_schema_baseline`) agar dump di
-`database/schema/postgres-schema.sql` tidak dimuat ulang.
+For a database that already holds an old schema, make sure the `migrations` table holds one baseline row (`0000_existing_schema_baseline`) so the dump in `database/schema/postgres-schema.sql` is not loaded again.
 
-## 3. Build Control Plane
+## 3. Build the Control Plane
 
-Binary dikompilasi di host karena glibc harus sama dengan `ubuntu:24.04`; image
-hanya memaketkan binary, aset, view, dan storage.
+The binary is compiled on the host because glibc has to match `ubuntu:24.04`; the image only packages the binary, assets, views, and storage.
 
 ```bash
-cd control-plane
 npm ci
 npm run build
 cargo build --release
 cp "$(ls -t /home/ubuntu/.cargo/build/laravel-rust/release/build/control-plane/*/out/control_plane | head -1)" control-plane
-cd ..
 
 docker build -f Dockerfile.control-plane -t stealth-control-plane:local .
 ```
 
-Node Agent dibangun dari `Dockerfile.agent-rs` oleh Compose:
+The Node Agent is built from `Dockerfile.agent-rs` by Compose:
 
 ```bash
 docker build -f Dockerfile.agent-rs -t stealth-agent-rs:local .
 ```
 
-Commit hasil `npm run build` tidak diperlukan; image membaca `public`.
+Committing the `npm run build` output is not needed; the image reads `public`.
 
 ## 4. Cloudflare Tunnel
 
-1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** → pilih
-   **Cloudflared** → beri nama (mis. `paas`).
-2. Salin **token** dari halaman install. Token ini mengisi
-   `CLOUDFLARE_TUNNEL_TOKEN`.
-3. Di tab **Public Hostname**, tambahkan dua entri:
+1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** → pick **Cloudflared** → give it a name (e.g. `paas`).
+2. Copy the **token** from the install page. This token fills `CLOUDFLARE_TUNNEL_TOKEN`.
+3. On the **Public Hostname** tab, add two entries:
 
 | Subdomain | Domain              | Path | Service                     |
 | --------- | ------------------- | ---- | --------------------------- |
 | `console` | `<domain>`          | -    | `http://control-plane:3000` |
 | `*`       | `<platform-domain>` | -    | `https://caddy:443`         |
 
-Untuk entri wildcard, buka **Additional application settings → TLS** dan aktifkan
-**No TLS Verify** (Caddy memakai CA internal, bukan sertifikat publik).
+For the wildcard entry, open **Additional application settings → TLS** and enable **No TLS Verify** (Caddy uses an internal CA, not a public certificate).
 
-> **`PLATFORM_DOMAIN` harus satu level di bawah zona.** Universal SSL gratis
-> hanya mencakup `<domain>` dan `*.<domain>`; nama dua level seperti
-> `apps.<domain>` butuh **Total TLS** (Advanced Certificate Manager, berbayar).
-> Tanpa sertifikat edge, Cloudflare menolak handshake untuk setiap Service
-> (`sslv3 alert handshake failure`, error 552) walaupun container dan Caddy
-> sehat.
+> **`PLATFORM_DOMAIN` must be one level below the zone.** Free Universal SSL only covers `<domain>` and `*.<domain>`; a two-level name like `apps.<domain>` needs **Total TLS** (Advanced Certificate Manager, paid). Without an edge certificate, Cloudflare rejects the handshake for every Service (`sslv3 alert handshake failure`, error 552) even though the container and Caddy are healthy.
 
-> **SNI tunnel bukan hostname Service.** Cloudflared membuka koneksi ke
-> `https://caddy:443` dan mengirim nama host di URL origin (`caddy`) sebagai TLS
-> SNI; hostname publik tetap dikirim di header `Host` dan dipakai Caddy untuk
-> memilih route. Karena itu endpoint izin on-demand Caddy juga mengizinkan nama
-> `TUNNEL_ORIGIN_HOSTNAME` (default `caddy`). Tanpa izin ini, tunnel menjawab
-> `502` dengan `tls: internal error` di log cloudflared.
+> **The tunnel SNI is not the Service hostname.** Cloudflared opens the connection to `https://caddy:443` and sends the host name in the origin URL (`caddy`) as the TLS SNI; the public hostname is still sent in the `Host` header and used by Caddy to pick the route. That is why Caddy's on-demand permission endpoint also allows the `TUNNEL_ORIGIN_HOSTNAME` name (default `caddy`). Without that permission, the tunnel answers `502` with `tls: internal error` in the cloudflared log.
 
-## 5. Jalankan
+## 5. Run
 
 ```bash
 cd /home/ubuntu/paas
@@ -153,74 +117,67 @@ docker compose -f docker-compose.production.yml ps
 docker compose -f docker-compose.production.yml logs -f control-plane
 ```
 
-Cek kesehatan dari host:
+Check health from the host:
 
 ```bash
 curl -fsS https://console.<domain>/api/health
 ```
 
-Harapan: `200 {"status":"ok","database":"ok","migrations":"ok"}`.
+Expected: `200 {"status":"ok","database":"ok","migrations":"ok"}`.
 
-Lalu buka `https://console.<domain>`.
+Then open `https://console.<domain>`.
 
 ## 6. Health endpoint
 
-| Proses        | Endpoint          | Catatan                                     |
-| ------------- | ----------------- | ------------------------------------------- |
-| Control Plane | `GET /api/health` | cek DB + tabel migrasi; 503 kalau gagal     |
-| Node Agent    | `GET /v1/health`  | butuh `Authorization: Bearer $AGENT_TOKEN`  |
+| Process       | Endpoint          | Notes                                        |
+| ------------- | ----------------- | -------------------------------------------- |
+| Control Plane | `GET /api/health` | checks the DB + migrations table; 503 on failure |
+| Node Agent    | `GET /v1/health`  | needs `Authorization: Bearer $AGENT_TOKEN`    |
 
 ```bash
 docker compose -f docker-compose.production.yml exec -T agent \
   sh -c 'curl -fsS -H "Authorization: Bearer $AGENT_TOKEN" http://127.0.0.1:8081/v1/health'
 ```
 
-## 7. Console Assistant (opsional)
+## 7. Console Assistant (optional)
 
-`/admin/ai-chat` dilayani di dalam Control Plane: loop model, penyimpanan
-transkrip, penghitung pemakaian, dan eksekusi tool read-only. Tidak ada container
-`ai-chat` terpisah.
+`/admin/ai-chat` is served inside the Control Plane: the model loop, transcript storage, usage counter, and read-only tool execution. There is no separate `ai-chat` container.
 
-Nonaktif secara default. Isi di `.env`, lalu `up -d control-plane worker`:
+Disabled by default. Fill it in `.env`, then `up -d control-plane worker`:
 
-| Variabel                             | Isi                                                                  |
-| ------------------------------------ | -------------------------------------------------------------------- |
-| `ADMIN_ASSISTANT_ENABLED`            | `true`                                                               |
-| `ADMIN_ASSISTANT_MODEL`              | id model dari katalog provider, mis. `Laudddddd/deepseek-v4.1-flash` |
-| `ADMIN_ASSISTANT_PROVIDER_BASE_URL`  | `http://host.docker.internal:20128/v1` bila 9router di host          |
-| `ADMIN_ASSISTANT_PROVIDER_API_KEY`   | key provider                                                         |
-| `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | batas token per admin per hari (UTC), default `300000`               |
+| Variable                             | Value                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `ADMIN_ASSISTANT_ENABLED`            | `true`                                                                |
+| `ADMIN_ASSISTANT_MODEL`              | a model id from the provider catalog, e.g. `Laudddddd/deepseek-v4.1-flash` |
+| `ADMIN_ASSISTANT_PROVIDER_BASE_URL`  | `http://host.docker.internal:20128/v1` when 9router runs on the host   |
+| `ADMIN_ASSISTANT_PROVIDER_API_KEY`   | the provider key                                                      |
+| `ADMIN_ASSISTANT_DAILY_TOKEN_BUDGET` | token cap per admin per day (UTC), default `300000`                   |
 
-Provider di host dijangkau lewat `extra_hosts: host.docker.internal:host-gateway`.
-Jangan membuka port provider ke publik.
+A provider on the host is reached through `extra_hosts: host.docker.internal:host-gateway`. Do not open the provider port to the public.
 
-### AI Agent (opsional, profil terpisah)
+### AI Agent (optional, separate profile)
 
-`/dashboard/ai-agent` memakai service Rust `agent-runtime/` yang menjalankan sesi
-Codex di worktree terisolasi. Selama `AI_AGENT_RUNTIME_SECRET` kosong, Control
-Plane menampilkan notice konfigurasi dan service runtime tidak ikut dijalankan.
+`/dashboard/ai-agent` uses the Rust service `agent-runtime/`, which runs Codex sessions in isolated worktrees. While `AI_AGENT_RUNTIME_SECRET` is empty, the Control Plane shows a configuration notice and the runtime service is not started.
 
-Isi di `.env`:
+Fill in `.env`:
 
-| Variabel                  | Isi                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------ |
-| `AI_AGENT_RUNTIME_SECRET` | string acak minimal 16 karakter; dipakai Control Plane dan runtime untuk HMAC                    |
-| `AI_AGENT_CODEX_BASE_URL` | endpoint provider OpenAI-compatible, mis. `http://host.docker.internal:20128/v1` bila 9router di host |
-| `AI_AGENT_CODEX_API_KEY`  | key provider                                                                                     |
-| `AI_AGENT_CODEX_MODEL`    | id model dari provider; kosong memakai default Codex                                              |
-| `AI_AGENT_MAX_SESSIONS`   | sesi aktif per node, default `4`                                                                 |
+| Variable                  | Value                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------- |
+| `AI_AGENT_RUNTIME_SECRET` | a random string of at least 16 characters; used by the Control Plane and the runtime for HMAC      |
+| `AI_AGENT_CODEX_BASE_URL` | an OpenAI-compatible provider endpoint, e.g. `http://host.docker.internal:20128/v1` when 9router runs on the host |
+| `AI_AGENT_CODEX_API_KEY`  | the provider key                                                                                  |
+| `AI_AGENT_CODEX_MODEL`    | a model id from the provider; empty uses the Codex default                                        |
+| `AI_AGENT_MAX_SESSIONS`   | active sessions per node, default `4`                                                             |
 
-Runtime ada di profil Compose `ai-agent`, jadi `up` biasa melewatinya:
+The runtime is in the `ai-agent` Compose profile, so a normal `up` skips it:
 
 ```bash
 docker compose -f docker-compose.production.yml --profile ai-agent up -d --build
 ```
 
-`AI_AGENT_RUNTIME_URL` sudah default ke `http://ai-agent-runtime:8790`, jadi
-tidak perlu diisi selama memakai Compose. Build pertama mengunduh paket npm
-Codex dan prompt dari tag yang di-pin di `agent-runtime/Dockerfile`.
+`AI_AGENT_RUNTIME_URL` already defaults to `http://ai-agent-runtime:8790`, so it needs no value while using Compose. The first build downloads the Codex npm package and the prompt from the tag pinned in `agent-runtime/Dockerfile`.
 
-Verifikasi:
+Verify:
 
 ```bash
 docker compose -f docker-compose.production.yml logs --tail=50 control-plane | grep -i assistant
@@ -228,82 +185,60 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://console.<domain>/admin/ai-cha
 docker compose -f docker-compose.production.yml --profile ai-agent ps ai-agent-runtime
 ```
 
-Jendela konteks dan batas output dibaca dari `GET <provider>/v1/models` saat
-runtime, jadi mengganti model tidak perlu menebak angka.
+The context window and output limit are read from `GET <provider>/v1/models` at runtime, so switching models needs no guessed numbers.
 
 ## 8. Restart
 
-| Aksi                                   | Harapan                                                                                                   |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `docker compose restart control-plane` | Service user tetap jalan (container-nya tidak dikelola Control Plane)                                     |
-| `docker compose restart agent`         | Agent menjalankan `Reconcile`: container yang bertahan mendapat network alias dan route Caddy-nya kembali |
+| Action                                 | Expected                                                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `docker compose restart control-plane` | User Services keep running (their containers are not managed by the Control Plane)                        |
+| `docker compose restart agent`         | The Agent runs `Reconcile`: surviving containers get their network alias and Caddy route back              |
 
-Agent juga menjalankan housekeeping saat start (container/image/volume yatim dan
-prune cache build mingguan) setelah Reconcile selesai.
+The Agent also runs housekeeping at start (orphan containers/images/volumes and a weekly build cache prune) after Reconcile finishes.
 
 ## 9. Troubleshooting
 
-| Gejala                                      | Penyebab umum                                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Health `503 database: unavailable`          | `DATABASE_URL` salah, atau `postgres` belum healthy                                  |
-| Health `503 migrations: missing`            | `migrate` tidak selesai; cek `logs migrate`                                          |
-| Dashboard 502 di Cloudflare                 | Ingress menunjuk `caddy:443`, bukan `control-plane:3000`                             |
-| Service user 502                            | Ingress wildcard belum **No TLS Verify**, atau route Caddy belum dibuat (agent down) |
-| Sertifikat Caddy gagal                      | `local_certs` hilang dari Caddyfile, atau ingress wildcard memakai verifikasi TLS    |
-| `listener address repeated: tcp/:443`       | Caddyfile punya site block; dashboard harus lewat tunnel langsung                    |
-| Agent tidak bisa `docker`                   | Socket tidak di-mount, atau container tidak punya akses grup docker                  |
-| phpMyAdmin menolak login                    | Bridge `/_sso` harus di grup API; cookie `__Secure-pmaAuth-*` tidak boleh dibungkus  |
-| Aset UI 404 setelah deploy                  | `npm run build` belum dijalankan sebelum image dibangun                              |
+| Symptom                                     | Common cause                                                                          |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Health `503 database: unavailable`          | wrong `DATABASE_URL`, or `postgres` is not healthy yet                                 |
+| Health `503 migrations: missing`            | `migrate` did not finish; check `logs migrate`                                         |
+| Dashboard 502 at Cloudflare                 | the ingress points at `caddy:443`, not `control-plane:3000`                            |
+| User Service 502                            | the wildcard ingress lacks **No TLS Verify**, or the Caddy route was not created (agent down) |
+| Caddy certificate failure                   | `local_certs` is missing from the Caddyfile, or the wildcard ingress uses TLS verification |
+| `listener address repeated: tcp/:443`       | the Caddyfile has a site block; the dashboard must go through the tunnel directly       |
+| Agent cannot run `docker`                   | the socket is not mounted, or the container has no docker group access                  |
+| phpMyAdmin rejects the login                | the `/_sso` bridge must be in the API group; the `__Secure-pmaAuth-*` cookie must not be wrapped |
+| UI assets 404 after a deploy                | `npm run build` was not run before the image was built                                  |
 
 ### X-Real-IP / X-Forwarded-For
 
-Caddy wajib **menimpa** `X-Real-IP` dan `X-Forwarded-For` dengan alamat peer
-sebenarnya, bukan meneruskan header dari klien. Tanpa itu, rate limit dan audit
-mencatat IP palsu yang dikirim klien. Ini sempat jadi bug (commit `392689f`);
-kalau route ditulis ulang, pastikan perilaku ini tetap ada.
+Caddy must **overwrite** `X-Real-IP` and `X-Forwarded-For` with the real peer address, not forward the client's header. Without that, rate limiting and auditing record a fake IP sent by the client. This was a bug once (commit `392689f`); if the route is rewritten, make sure this behavior stays.
 
 ## 10. Backup
 
-Backup platform berjalan dari worker lewat Node Agent. Tanpa `S3_*`, hasilnya
-disimpan di volume `backups_data` dan diunduh Control Plane. Untuk produksi, isi
-`S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, dan
-`S3_SECRET_ACCESS_KEY` (MinIO atau S3 lain).
+Platform backups run from the worker through the Node Agent. Without `S3_*`, the result is stored in the `backups_data` volume and downloaded by the Control Plane. For production, fill `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` (MinIO or another S3).
 
-`PLATFORM_DB_CONTAINER` harus sama dengan `container_name` PostgreSQL
-(`stealth-postgres`), karena agent menjalankan `pg_dump` lewat `docker exec`.
+`PLATFORM_DB_CONTAINER` must match the PostgreSQL `container_name` (`stealth-postgres`), because the agent runs `pg_dump` through `docker exec`.
 
-## 11. Batasan yang diketahui
+## 11. Known limitations
 
-- Login masih email/password murni. OAuth Google/GitHub belum diimplementasikan
-  di Control Plane Rust dan menunggu kredensial provider.
-- Custom Domain dengan Cloudflare proxy: verifikasi `PLATFORM_IP` membandingkan A
-  record dengan IP VPS, sedangkan domain yang di-proxy Cloudflare menunjuk IP
-  Cloudflare. Untuk menguji Custom Domain, gunakan record **DNS only** (grey
-  cloud).
-- ClamAV tidak dibundel di image agent (database virus butuh ~1 GB RAM/disk).
-  Scanner melaporkan ketiadaannya sebagai temuan informasional, bukan kegagalan.
-- Container bantu untuk tes lokal (`stealth-test-pg`) **wajib** dipublish ke
-  `127.0.0.1`, bukan `0.0.0.0`, karena password-nya konstanta yang tertulis di
-  repo dan Redis tanpa auth. Verifikasi dengan `ss -ltn | grep 55432`.
+- Login is still plain email/password. Google/GitHub OAuth is not implemented in the Rust Control Plane yet and waits on provider credentials.
+- Custom Domains with the Cloudflare proxy: `PLATFORM_IP` verification compares the A record with the VPS IP, while a Cloudflare-proxied domain points at a Cloudflare IP. To test a Custom Domain, use a **DNS only** record (grey cloud).
+- ClamAV is not bundled in the agent image (a virus database needs ~1 GB RAM/disk). The scanner reports its absence as an informational finding, not a failure.
+- The helper container for local tests (`stealth-test-pg`) **must** be published to `127.0.0.1`, not `0.0.0.0`, because its password is a constant written in the repo and Redis has no auth. Verify with `ss -ltn | grep 55432`.
 
-## 12. Perawatan disk
+## 12. Disk housekeeping
 
-Setiap `docker compose ... up -d --build` meninggalkan build cache. Pada VPS
-kecil ini cache sempat mencapai ~25 GB dan mendorong disk ke 85%; prune
-mingguan menjaga ruang tetap lega tanpa memperlambat deploy berikutnya secara
-berarti:
+Every `docker compose ... up -d --build` leaves build cache behind. On this small VPS the cache once reached ~25 GB and pushed the disk to 85%; a weekly prune keeps the space comfortable without noticeably slowing the next deploy:
 
 ```
 docker builder prune -f --filter until=168h
 ```
 
-Jadwalkan mingguan (contoh cron untuk user yang ada di grup `docker`):
+Schedule it weekly (example cron for a user in the `docker` group):
 
 ```
 17 4 * * 0 /usr/bin/docker builder prune -f --filter until=168h >/dev/null 2>&1
 ```
 
-Jangan prune volume secara buta: volume database bisa sedang tidak terpasang
-ketika Service berhenti, dan `docker volume prune` akan menghapusnya. Untuk
-log sistem, `sudo journalctl --vacuum-size=200M` dan `sudo apt-get clean`
-membebaskan beberapa GB lagi.
+Do not prune volumes blindly: a database volume may be detached while a Service is stopped, and `docker volume prune` will delete it. For system logs, `sudo journalctl --vacuum-size=200M` and `sudo apt-get clean` free a few more GB.

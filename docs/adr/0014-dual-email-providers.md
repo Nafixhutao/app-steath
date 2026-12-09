@@ -1,15 +1,15 @@
-# Email transaksional: dua provider dengan outbox
+# Transactional email: two providers with an outbox
 
-Customer memerlukan email transaksional (verifikasi, reset password, notifikasi). Self-hosted MTA tidak memungkinkan di VPS ini: port 25 outbound diblokir provider dan PTR/MX/DKIM/DMARC belum ada, jadi pengiriman langsung ke MX pihak ketiga tidak bisa diandalkan (lihat diskusi tim 25 Nov 2026). Kami memilih **provider email transaksional**, dengan **Resend sebagai primary** dan **Mailjet sebagai fallback**, dikonfigurasi dari Admin Console → Settings.
+Customers need transactional email (verification, password reset, notifications). A self-hosted MTA is not possible on this VPS: the provider blocks outbound port 25 and there is no PTR/MX/DKIM/DMARC yet, so delivering directly to third-party MXs cannot be relied on (see the team discussion of 25 Nov 2026). We chose a **transactional email provider**, with **Resend as primary** and **Mailjet as fallback**, configured from Admin Console → Settings.
 
-Kedua provider punya free tier permanen: Resend 3.000 email/bulan (100/hari), Mailjet 6.000 email/bulan (200/hari). Worker menghitung pemakaian lokal per provider dan memindahkan pengiriman ke provider berikutnya ketika kuota lokal habis atau provider menjawab 429 — total ~9.000 email/bulan tanpa biaya.
+Both providers have a permanent free tier: Resend 3,000 emails/month (100/day), Mailjet 6,000 emails/month (200/day). The worker counts local usage per provider and moves sending to the next provider when the local quota runs out or the provider answers 429 — a total of ~9,000 emails/month at no cost.
 
-Setiap email ditulis ke tabel `email_outbox` sebelum dipanggil ke provider. Worker mengambil baris dengan `FOR UPDATE SKIP LOCKED`, memakai id baris sebagai **Idempotency-Key** di Resend dan **CustomID** di Mailjet, lalu mencatat hasilnya. Dengan demikian crash, timeout, atau failover tidak mengirim email yang sama dua kali. Kredensial dienkrip dengan `ENV_ENCRYPTION_KEY` dan tidak pernah dikembalikan oleh API.
+Every email is written to the `email_outbox` table before the provider is called. The worker picks rows with `FOR UPDATE SKIP LOCKED`, uses the row id as the **Idempotency-Key** in Resend and **CustomID** in Mailjet, then records the result. That way a crash, timeout, or failover never sends the same email twice. Credentials are encrypted with `ENV_ENCRYPTION_KEY` and never returned by the API.
 
-Konsekuensi yang diterima:
+Accepted consequences:
 
-- Admin Console konfigurasi email berada di `app/admin/settings/**` dan mengimpor primitive `features/admin/**`; file Forge tetap verbatim (ADR-0008). Tidak ada item navigasi baru di sidebar — panel muncul di halaman Settings yang sudah ada.
-- DNS wajib: satu record SPF yang meng-include kedua provider, dua selector DKIM, dan satu DMARC yang selaras dengan `From:`. Dua record SPF akan membuat `PermError`.
-- Kuota lokal adalah perkiraan; provider tetap menjadi sumber kebenaran. Jika provider mengubah batas, admin bisa mengubah angka di panel tanpa deploy.
-- Message yang gagal setelah 5 percobaan berstatus `failed` dan bisa dicoba ulang dari panel. Tidak ada webhook bounce/complaint pada iterasi ini.
-- Template email belum terhubung ke alur Better Auth; iterasi berikutnya akan memakai `enqueueEmail()` dari alur verifikasi/reset password.
+- The Admin Console email configuration lives in `app/admin/settings/**` and imports the `features/admin/**` primitives; the Forge files stay verbatim (ADR-0008). There is no new sidebar navigation item — the panel appears on the existing Settings page.
+- DNS is required: one SPF record that includes both providers, two DKIM selectors, and one DMARC aligned with `From:`. Two SPF records cause a `PermError`.
+- The local quota is an estimate; the provider remains the source of truth. If a provider changes its limit, an admin can change the number in the panel without a deploy.
+- A message that fails after 5 attempts is `failed` and can be retried from the panel. There is no bounce/complaint webhook in this iteration.
+- The email templates are not yet connected to the Better Auth flow; the next iteration will use `enqueueEmail()` from the verification/password reset flow.

@@ -1,5 +1,5 @@
 @startuml
-title Gambar 6 — Use Case Modul Database, Domain, dan Backup
+title Figure 6 — Use Case Module: Database, Domain, and Backup
 
 left to right direction
 skinparam shadowing false
@@ -11,29 +11,29 @@ skinparam usecase {
 }
 
 actor "Customer" as C
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
 rectangle "Stealth Hosting — Console (Control Plane)" {
 
   package "Database" {
-    usecase "UC-33\nMenyediakan Database" as UC33
-    usecase "UC-34\nMelihat Detail Database" as UC34
-    usecase "UC-35\nMenampilkan Password\nDatabase" as UC35
-    usecase "UC-36\nMerotasi Kredensial\nDatabase" as UC36
-    usecase "UC-37\nMenghapus Database" as UC37
-    usecase "UC-38\nMembuka phpMyAdmin" as UC38
+    usecase "UC-33\nProvision a Database" as UC33
+    usecase "UC-34\nView Database Details" as UC34
+    usecase "UC-35\nReveal a Database\nPassword" as UC35
+    usecase "UC-36\nRotate Database\nCredentials" as UC36
+    usecase "UC-37\nDelete a Database" as UC37
+    usecase "UC-38\nOpen phpMyAdmin" as UC38
   }
 
   package "Custom Domain" {
-    usecase "UC-39\nMenambahkan Custom\nDomain" as UC39
-    usecase "UC-40\nMemverifikasi Custom\nDomain" as UC40
-    usecase "UC-41\nMenghapus Custom\nDomain" as UC41
+    usecase "UC-39\nAdd a Custom\nDomain" as UC39
+    usecase "UC-40\nVerify a Custom\nDomain" as UC40
+    usecase "UC-41\nDelete a Custom\nDomain" as UC41
   }
 
   package "Backup & Restore" {
-    usecase "UC-42\nMelihat Daftar Backup" as UC42
-    usecase "UC-43\nMemulihkan Backup" as UC43
-    usecase "UC-44\nMelihat Status Restore" as UC44
+    usecase "UC-42\nView the Backup List" as UC42
+    usecase "UC-43\nRestore a Backup" as UC43
+    usecase "UC-44\nView Restore Status" as UC44
   }
 }
 

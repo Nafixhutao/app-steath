@@ -1,14 +1,15 @@
--- Cutover: hapus seluruh user lama Better Auth beserta tenant-nya.
+-- Cutover: delete every legacy Better Auth user together with its tenants.
 --
--- Keputusan produk: hash scrypt Better Auth tidak dimigrasikan ke bcrypt. User lama
--- dihapus, dan aplikasi Laravel mulai dengan akun baru (bcrypt) lewat /register.
+-- Product decision: the Better Auth scrypt hash is not migrated to bcrypt. The legacy
+-- users are deleted, and the Laravel application starts with new accounts (bcrypt) via
+-- /register.
 --
--- Jalankan sekali pada database produksi di dalam maintenance window, sebelum
--- `laravel migrate` menambahkan kolom password/remember_token. Backup penuh ada di
+-- Run once against the production database inside the maintenance window, before
+-- `laravel migrate` adds the password/remember_token columns. The full backup lives at
 -- /home/ubuntu/stealth-migration-backup/stealth_hosting.sql.gz.
 --
--- Schema lama tidak punya foreign key, jadi urutan TRUNCATE tidak penting, tetapi
--- CASCADE dipakai agar aman bila kelak ada constraint.
+-- The old schema has no foreign keys, so the TRUNCATE order does not matter, but
+-- CASCADE is used to stay safe if constraints are ever added.
 
 BEGIN;
 
@@ -59,5 +60,5 @@ CASCADE;
 
 COMMIT;
 
--- Tetap disimpan: node, node_host_metric, email_provider, oauth_provider_config,
+-- Kept: node, node_host_metric, email_provider, oauth_provider_config,
 -- assistant_provider, migrations, platform_schema_migrations.
