@@ -251,7 +251,7 @@ pub async fn execute(name: &str, input: &Value, admin_user_id: &str, max_chars: 
 
     match outcome {
         Ok(outcome) => outcome,
-        Err(error) => failed(format!("{name} tidak bisa membaca data saat ini: {error}"), None),
+        Err(error) => failed(format!("{name} cannot read the current data: {error}"), None),
     }
 }
 

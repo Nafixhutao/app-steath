@@ -24,7 +24,7 @@ pub(crate) fn require_admin(user: &User) -> laravel::Result<()> {
     if user.is_platform_admin() {
         Ok(())
     } else {
-        laravel::abort!(403, "Hanya platform admin.")
+        laravel::abort!(403, "Platform admins only.")
     }
 }
 
@@ -694,7 +694,7 @@ pub async fn service_suspension(
             )
             .await?;
         }
-        _ => laravel::abort!(400, "Action harus suspend atau unsuspend."),
+        _ => laravel::abort!(400, "The action must be suspend or unsuspend."),
     }
 
     Ok(Redirect::to("/admin/abuse-reports"))
@@ -727,7 +727,7 @@ pub async fn organization_suspension(
             )
             .await?;
         }
-        _ => laravel::abort!(400, "Action harus suspend atau unsuspend."),
+        _ => laravel::abort!(400, "The action must be suspend or unsuspend."),
     }
 
     Ok(Redirect::to("/admin/abuse-reports"))

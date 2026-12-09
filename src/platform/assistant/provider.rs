@@ -52,10 +52,10 @@ pub async fn list() -> laravel::Result<Vec<ProviderSummary>> {
 fn label(value: Option<&str>) -> laravel::Result<String> {
     let value = value.unwrap_or_default().trim();
     if value.is_empty() {
-        return Err(invalid("Masukkan nama provider."));
+        return Err(invalid("Enter the provider name."));
     }
     if value.chars().count() > 80 {
-        return Err(invalid("Nama provider terlalu panjang."));
+        return Err(invalid("The provider name is too long."));
     }
     Ok(value.to_owned())
 }
@@ -63,21 +63,22 @@ fn label(value: Option<&str>) -> laravel::Result<String> {
 fn base_url(value: Option<&str>) -> laravel::Result<String> {
     let value = value.unwrap_or_default().trim();
     if value.is_empty() {
-        return Err(invalid("Masukkan base URL provider."));
+        return Err(invalid("Enter the provider base URL."));
     }
     if value.chars().count() > 2_048 {
         return Err(invalid("Base URL provider terlalu panjang."));
     }
-    let url =
-        url::Url::parse(value).map_err(|_| invalid("Masukkan URL lengkap seperti https://api.example.com/v1."))?;
+    let url = url::Url::parse(value).map_err(|_| invalid("Enter the full URL, such as https://api.example.com/v1."))?;
     let Some(host) = url.host_str().filter(|host| !host.is_empty()) else {
-        return Err(invalid("Base URL provider harus http atau https dan punya host."));
+        return Err(invalid("The provider base URL must be http or https and have a host."));
     };
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(invalid("Base URL provider harus http atau https dan punya host."));
+        return Err(invalid("The provider base URL must be http or https and have a host."));
     }
     if is_metadata_host(host) {
-        return Err(invalid("Base URL provider tidak boleh menunjuk alamat metadata cloud."));
+        return Err(invalid(
+            "The provider base URL must not point at a cloud metadata address.",
+        ));
     }
     Ok(value.trim_end_matches('/').to_owned())
 }
@@ -300,7 +301,7 @@ pub async fn test(
         })),
         Err(error) => Ok(serde_json::json!({
             "ok": false,
-            "message": format!("Provider tidak dapat dihubungi: {error}"),
+            "message": format!("The provider cannot be reached: {error}"),
         })),
     }
 }

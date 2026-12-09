@@ -51,12 +51,12 @@ pub struct BucketSecret {
 pub struct InvalidBucket(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not provision the Bucket. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not provision the Bucket. Try again when the node is healthy.")]
 #[status(502)]
 pub struct ProvisioningFailed;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not remove the Bucket. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not remove the Bucket. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RemovalFailed;
 
@@ -92,7 +92,7 @@ pub fn normalize_name(value: &str) -> laravel::Result<String> {
 
     if !valid {
         return Err(invalid(
-            "Nama Bucket harus 3-63 huruf kecil, angka, atau tanda hubung, dan tidak diawali/diakhiri tanda hubung.",
+            "The Bucket name must be 3-63 lowercase letters, digits, or hyphens, and must not start or end with a hyphen.",
         ));
     }
 
@@ -103,7 +103,7 @@ fn normalize_quota(value: Option<i32>) -> laravel::Result<i32> {
     let value = value.unwrap_or(Quotas::BUCKET_STORAGE_MB);
     if !(1..=Quotas::BUCKET_STORAGE_MB).contains(&value) {
         return Err(invalid(format!(
-            "Kuota Bucket harus antara 1 dan {} MB.",
+            "The Bucket quota must be between 1 and {} MB.",
             Quotas::BUCKET_STORAGE_MB
         )));
     }
@@ -120,7 +120,7 @@ fn object_names(bucket_id: &str) -> (String, String) {
 
 fn random_secret() -> laravel::Result<String> {
     let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Tidak bisa membuat secret key Bucket."))?;
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Could not create the Bucket secret key."))?;
     Ok(hex::encode(bytes))
 }
 
@@ -218,7 +218,7 @@ pub async fn create_bucket(
         )
         .insert_returning_as::<StorageBucket>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Bucket tidak tersimpan."))
+        .ok_or_else(|| laravel::Error::msg("The Bucket was not saved."))
     })
     .await?;
 
@@ -296,10 +296,7 @@ pub async fn delete_bucket(
         .await?
         .or_abort(404)?;
     if confirmation.trim() != bucket.name {
-        return Err(invalid(format!(
-            "Ketik \"{}\" dengan tepat untuk konfirmasi.",
-            bucket.name
-        )));
+        return Err(invalid(format!("Type \"{}\" exactly to confirm.", bucket.name)));
     }
 
     let removed = match nodes::healthy().await? {

@@ -29,7 +29,7 @@ void createInertiaApp({
     withApp: (app, { page }) => (
         <ErrorBoundary key={page.url}>
             <LinkProvider component={InertiaLink}>
-                <KumoLocaleProvider translations={{ layerDialog: { close: 'Tutup', cancel: 'Batal' } }}>
+                <KumoLocaleProvider translations={{ layerDialog: { close: 'Close', cancel: 'Cancel' } }}>
                     <ToastProvider>{app}</ToastProvider>
                 </KumoLocaleProvider>
             </LinkProvider>

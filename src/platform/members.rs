@@ -53,13 +53,13 @@ pub async fn update_role(
 ) -> laravel::Result<MemberSummary> {
     let role = role.trim().to_lowercase();
     if role != "admin" && role != "member" {
-        laravel::abort!(422, "Role hanya boleh admin atau member.");
+        laravel::abort!(422, "The role must be admin or member.");
     }
 
     let mut member = member_in_org(organization_id, member_id).await?.or_abort(404)?;
 
     if has_role(&member.role, "owner") {
-        laravel::abort!(403, "Owner tidak bisa diubah role-nya.");
+        laravel::abort!(403, "The owner's role cannot be changed.");
     }
 
     laravel::model::update!(member { role: role.clone() }).await?;
@@ -89,7 +89,7 @@ pub async fn remove(organization_id: &str, actor_user_id: &str, member_id: &str)
     let member = member_in_org(organization_id, member_id).await?.or_abort(404)?;
 
     if has_role(&member.role, "owner") {
-        laravel::abort!(403, "Owner tidak bisa dikeluarkan dari Organization.");
+        laravel::abort!(403, "The owner cannot be removed from the Organization.");
     }
 
     db::table("member").filter(col("id").eq(member_id)).delete().await?;

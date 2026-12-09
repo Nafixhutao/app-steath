@@ -93,6 +93,6 @@ fn require_manage(member: &Member) -> laravel::Result<()> {
     if allows(&member.role, Capability::Manage) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh membuka phpMyAdmin.")
+        laravel::abort!(403, "This role cannot open phpMyAdmin.")
     }
 }

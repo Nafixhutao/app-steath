@@ -154,7 +154,7 @@ pub async fn download_to_file(key: &str, provider: Provider, dest: &Path) -> lar
         Provider::S3 => {
             if !config.has_s3_credentials() {
                 return Err(laravel::Error::msg(format!(
-                    "Backup {key} ada di S3 tetapi kredensial S3 tidak dikonfigurasi."
+                    "Backup {key} is in S3 but S3 credentials are not configured."
                 )));
             }
             s3_download_to_file(&config, key, dest).await
@@ -179,7 +179,7 @@ pub async fn open_stream(key: &str, provider: Provider) -> laravel::Result<Artif
         Provider::S3 => {
             if !config.has_s3_credentials() {
                 return Err(laravel::Error::msg(format!(
-                    "Backup {key} ada di S3 tetapi kredensial S3 tidak dikonfigurasi."
+                    "Backup {key} is in S3 but S3 credentials are not configured."
                 )));
             }
             let signed = sign(&config, "GET", key, &sha256_hex(b""), &[])?;
@@ -190,7 +190,7 @@ pub async fn open_stream(key: &str, provider: Provider) -> laravel::Result<Artif
             let response = request.stream().await?;
             if !response.successful() {
                 return Err(laravel::Error::msg(format!(
-                    "S3 GET {key} gagal dengan status {}.",
+                    "S3 GET {key} failed with status {}.",
                     response.status().as_u16()
                 )));
             }
@@ -206,7 +206,7 @@ pub async fn get(key: &str, provider: Provider) -> laravel::Result<Vec<u8>> {
         Provider::S3 => {
             if !config.has_s3_credentials() {
                 return Err(laravel::Error::msg(format!(
-                    "Backup {key} ada di S3 tetapi kredensial S3 tidak dikonfigurasi."
+                    "Backup {key} is in S3 but S3 credentials are not configured."
                 )));
             }
             s3_get(&config, key).await
@@ -221,7 +221,7 @@ pub async fn remove(key: &str, provider: Provider) -> laravel::Result<()> {
         Provider::S3 => {
             if !config.has_s3_credentials() {
                 return Err(laravel::Error::msg(format!(
-                    "Tidak bisa menghapus Backup S3 {key} tanpa kredensial S3."
+                    "Cannot delete S3 Backup {key} without S3 credentials."
                 )));
             }
             s3_remove(&config, key).await
@@ -233,9 +233,7 @@ pub async fn remove(key: &str, provider: Provider) -> laravel::Result<()> {
 /// by the platform, but rejecting `..` keeps a malformed row from escaping.
 fn safe_local_path(dir: &Path, key: &str) -> laravel::Result<PathBuf> {
     if key.is_empty() || key.starts_with('/') || key.split('/').any(|part| part == "..") {
-        return Err(laravel::Error::msg(format!(
-            "Kunci penyimpanan Backup tidak valid: {key}"
-        )));
+        return Err(laravel::Error::msg(format!("The Backup storage key is invalid: {key}")));
     }
 
     Ok(dir.join(key))
@@ -289,9 +287,7 @@ async fn local_remove(dir: &Path, key: &str) -> laravel::Result<()> {
 
 fn encode_key(key: &str) -> laravel::Result<String> {
     if key.is_empty() || key.starts_with('/') || key.split('/').any(|part| part == "..") {
-        return Err(laravel::Error::msg(format!(
-            "Kunci penyimpanan Backup tidak valid: {key}"
-        )));
+        return Err(laravel::Error::msg(format!("The Backup storage key is invalid: {key}")));
     }
 
     Ok(key.split('/').map(percent_encode).collect::<Vec<_>>().join("/"))
@@ -372,28 +368,28 @@ fn sign(
     let endpoint = config
         .endpoint
         .as_deref()
-        .ok_or_else(|| laravel::Error::msg("S3_ENDPOINT tidak disetel."))?
+        .ok_or_else(|| laravel::Error::msg("S3_ENDPOINT is not set."))?
         .trim_end_matches('/')
         .to_owned();
     let bucket = config
         .bucket
         .as_deref()
-        .ok_or_else(|| laravel::Error::msg("S3_BUCKET tidak disetel."))?;
+        .ok_or_else(|| laravel::Error::msg("S3_BUCKET is not set."))?;
     let access_key_id = config
         .access_key_id
         .as_deref()
-        .ok_or_else(|| laravel::Error::msg("S3_ACCESS_KEY_ID tidak disetel."))?;
+        .ok_or_else(|| laravel::Error::msg("S3_ACCESS_KEY_ID is not set."))?;
     let secret_access_key = config
         .secret_access_key
         .as_deref()
-        .ok_or_else(|| laravel::Error::msg("S3_SECRET_ACCESS_KEY tidak disetel."))?;
+        .ok_or_else(|| laravel::Error::msg("S3_SECRET_ACCESS_KEY is not set."))?;
 
     let encoded_key = encode_key(key)?;
     let url = format!("{endpoint}/{bucket}/{encoded_key}");
     let parsed = url::Url::parse(&url)?;
     let host = parsed
         .host_str()
-        .ok_or_else(|| laravel::Error::msg("S3_ENDPOINT tidak punya host."))?
+        .ok_or_else(|| laravel::Error::msg("S3_ENDPOINT has no host."))?
         .to_owned();
     let host = match parsed.port() {
         Some(port) => format!("{host}:{port}"),
@@ -462,7 +458,7 @@ async fn s3_put(config: &Config, key: &str, body: &[u8]) -> laravel::Result<()> 
     let response = request.body(body.to_vec(), "application/octet-stream").await?;
     if !response.successful() {
         return Err(laravel::Error::msg(format!(
-            "S3 PUT {key} gagal dengan status {}.",
+            "S3 PUT {key} failed with status {}.",
             response.status().as_u16()
         )));
     }
@@ -487,7 +483,7 @@ async fn s3_put_file(config: &Config, key: &str, src_path: &Path, payload_hash: 
     let response = request.body_file(src_path, "application/octet-stream").await?;
     if !response.successful() {
         return Err(laravel::Error::msg(format!(
-            "S3 PUT {key} gagal dengan status {}.",
+            "S3 PUT {key} failed with status {}.",
             response.status().as_u16()
         )));
     }
@@ -505,7 +501,7 @@ async fn s3_download_to_file(config: &Config, key: &str, dest: &Path) -> laravel
     let response = request.stream().await?;
     if !response.successful() {
         return Err(laravel::Error::msg(format!(
-            "S3 GET {key} gagal dengan status {}.",
+            "S3 GET {key} failed with status {}.",
             response.status().as_u16()
         )));
     }
@@ -533,7 +529,7 @@ async fn s3_get(config: &Config, key: &str) -> laravel::Result<Vec<u8>> {
     let response = request.await?;
     if !response.successful() {
         return Err(laravel::Error::msg(format!(
-            "S3 GET {key} gagal dengan status {}.",
+            "S3 GET {key} failed with status {}.",
             response.status().as_u16()
         )));
     }
@@ -551,7 +547,7 @@ async fn s3_remove(config: &Config, key: &str) -> laravel::Result<()> {
     let response = request.await?;
     if !response.successful() {
         return Err(laravel::Error::msg(format!(
-            "S3 DELETE {key} gagal dengan status {}.",
+            "S3 DELETE {key} failed with status {}.",
             response.status().as_u16()
         )));
     }

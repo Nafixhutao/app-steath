@@ -107,6 +107,6 @@ fn require_manage(member: &Member) -> laravel::Result<()> {
     if allows(&member.role, Capability::Manage) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh mengubah Custom Domain.")
+        laravel::abort!(403, "This role cannot change Custom Domains.")
     }
 }

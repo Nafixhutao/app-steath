@@ -664,7 +664,7 @@ pub async fn open_build_logs(
         .query([("after", after.max(0))])
         .stream()
         .await
-        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Log Build tidak dapat dibuka."))?;
+        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Build logs cannot be opened."))?;
 
     if !response.successful() {
         return Err(laravel::abort_with(
@@ -688,7 +688,7 @@ pub async fn open_service_logs(
         .query([("tail", tail.clamp(0, 1000))])
         .stream()
         .await
-        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Log Service tidak dapat dibuka."))?;
+        .map_err(|_| laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, "Service logs cannot be opened."))?;
 
     if !response.successful() {
         return Err(laravel::abort_with(

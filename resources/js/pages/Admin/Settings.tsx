@@ -58,7 +58,7 @@ export default function AdminSettings({
             <AdminShell
                 user={user}
                 title="Settings"
-                description="Konfigurasi platform yang aktif. Secret hanya ditampilkan sebagai status tersimpan."
+                description="The active platform configuration. Secrets are only shown as a stored status."
             >
                 <div className="grid gap-4">
                     <Card title="Aplikasi">
@@ -78,14 +78,14 @@ export default function AdminSettings({
 
                     <Card title="OAuth">
                         {oauth.length === 0 ? (
-                            <Empty>Belum ada provider OAuth.</Empty>
+                            <Empty>No OAuth providers yet.</Empty>
                         ) : (
                             <Table>
                                 <thead>
                                     <tr>
                                         <Th>Provider</Th>
                                         <Th>Client ID</Th>
-                                        <Th>Diperbarui</Th>
+                                        <Th>Updated</Th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -110,18 +110,18 @@ export default function AdminSettings({
                                     <Th>Provider</Th>
                                     <Th>Status</Th>
                                     <Th>Prioritas</Th>
-                                    <Th>Kuota</Th>
+                                    <Th>Quota</Th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {email.map((provider) => (
                                     <tr key={provider.provider}>
                                         <Td className="text-kumo-strong capitalize">{provider.provider}</Td>
-                                        <Td className="text-kumo-subtle">{provider.enabled ? 'aktif' : 'nonaktif'}</Td>
+                                        <Td className="text-kumo-subtle">{provider.enabled ? 'active' : 'inactive'}</Td>
                                         <Td className="tabular-nums">{provider.priority}</Td>
                                         <Td className="tabular-nums text-kumo-subtle">
-                                            {provider.usedMonth}/{provider.monthlyLimit} bulan · {provider.usedDay}/
-                                            {provider.dailyLimit} hari
+                                            {provider.usedMonth}/{provider.monthlyLimit} month · {provider.usedDay}/
+                                            {provider.dailyLimit} day
                                         </Td>
                                     </tr>
                                 ))}
@@ -130,18 +130,18 @@ export default function AdminSettings({
                     </Card>
                     <Card title="Delivery outbox">
                         {outbox.length === 0 ? (
-                            <Empty>Belum ada email yang dikirim.</Empty>
+                            <Empty>No emails sent yet.</Empty>
                         ) : (
                             <Table>
                                 <thead>
                                     <tr>
-                                        <Th>Penerima</Th>
-                                        <Th>Subjek</Th>
+                                        <Th>Recipient</Th>
+                                        <Th>Subject</Th>
                                         <Th>Status</Th>
                                         <Th>Provider</Th>
-                                        <Th>Percobaan</Th>
-                                        <Th>Dibuat</Th>
-                                        <Th>Aksi</Th>
+                                        <Th>Attempts</Th>
+                                        <Th>Created</Th>
+                                        <Th>Action</Th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -160,7 +160,7 @@ export default function AdminSettings({
                                                 <StatusBadge status={row.status} />
                                             </Td>
                                             <Td className="text-[12px] capitalize text-kumo-subtle">
-                                                {row.provider ?? 'belum ada'}
+                                                {row.provider ?? 'none yet'}
                                             </Td>
                                             <Td className="tabular-nums text-kumo-subtle">{row.attempts}</Td>
                                             <Td className="text-[11.5px] text-kumo-subtle">
@@ -176,7 +176,7 @@ export default function AdminSettings({
                                                                 type="submit"
                                                                 disabled={processing}
                                                             >
-                                                                Coba lagi
+                                                                Try again
                                                             </Button>
                                                         )}
                                                     </Form>

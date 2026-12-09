@@ -31,17 +31,17 @@ export interface AdminUser {
 
 const navigation: ShellNavGroup[] = [
     {
-        label: 'Utama',
+        label: 'Main',
         items: [
-            { href: '/admin', label: 'Ringkasan', icon: SquaresFour },
-            { href: '/admin/usage', label: 'Pemakaian', icon: ChartBar },
+            { href: '/admin', label: 'Overview', icon: SquaresFour },
+            { href: '/admin/usage', label: 'Usage', icon: ChartBar },
             { href: '/admin/status', label: 'Status', icon: Pulse },
         ],
     },
     {
         label: 'Pelanggan',
         items: [
-            { href: '/admin/users', label: 'Pengguna', icon: Users },
+            { href: '/admin/users', label: 'Users', icon: Users },
             { href: '/admin/providers', label: 'Provider', icon: Plugs },
             { href: '/admin/abuse-reports', label: 'Abuse', icon: Flag },
         ],
@@ -59,8 +59,8 @@ const navigation: ShellNavGroup[] = [
         items: [
             { href: '/admin/logs', label: 'Log', icon: Scroll },
             { href: '/admin/errors', label: 'Error', icon: WarningOctagon },
-            { href: '/admin/incidents', label: 'Insiden', icon: Siren },
-            { href: '/admin/findings', label: 'Temuan', icon: MagnifyingGlass },
+            { href: '/admin/incidents', label: 'Incidents', icon: Siren },
+            { href: '/admin/findings', label: 'Findings', icon: MagnifyingGlass },
             { href: '/admin/traces', label: 'Trace', icon: Path },
         ],
     },
@@ -68,17 +68,17 @@ const navigation: ShellNavGroup[] = [
         label: 'Platform',
         items: [
             { href: '/admin/ai-chat', label: 'AI Chat', icon: ChatCircleDots },
-            { href: '/admin/settings', label: 'Pengaturan', icon: Gear },
+            { href: '/admin/settings', label: 'Settings', icon: Gear },
         ],
     },
 ];
 
 /** Way back to the tenant console; the admin area is a separate shell. */
-const footerNavigation: ShellNavItem[] = [{ href: '/dashboard', label: 'Dashboard saya', icon: House }];
+const footerNavigation: ShellNavItem[] = [{ href: '/dashboard', label: 'My dashboard', icon: House }];
 
 export function formatTime(value: string | null): string {
     if (!value) {
-        return 'belum ada';
+        return 'none yet';
     }
 
     return new Date(value).toLocaleString('id-ID', {

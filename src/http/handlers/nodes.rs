@@ -19,10 +19,10 @@ pub async fn heartbeat(request: Request) -> laravel::Result<Json<Value>> {
         laravel::abort!(401, "Missing Node Agent token.");
     };
     let Some(name) = nodes::authenticate_token(token).await? else {
-        laravel::abort!(401, "Node Agent token ditolak.");
+        laravel::abort!(401, "Node Agent token rejected.");
     };
     let Some(config) = nodes::config() else {
-        laravel::abort!(500, "Node Agent belum dikonfigurasi.");
+        laravel::abort!(500, "The Node Agent is not configured yet.");
     };
 
     // A heartbeat without a body is still useful, so an unreadable body falls

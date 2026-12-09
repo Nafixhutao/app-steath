@@ -45,7 +45,7 @@ impl From<EnvironmentVariable> for EnvironmentVariableSummary {
 pub struct InvalidVariable(pub String);
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Environment Variable dengan key ini sudah ada.")]
+#[error("An Environment Variable with this key already exists.")]
 #[status(409)]
 pub struct DuplicateKey;
 
@@ -56,7 +56,7 @@ fn invalid(message: impl Into<String>) -> laravel::Error {
 pub fn normalize_key(value: &str) -> laravel::Result<String> {
     let key = value.trim();
     if key.is_empty() {
-        return Err(invalid("Key Environment Variable wajib diisi."));
+        return Err(invalid("The Environment Variable key is required."));
     }
 
     let valid = key.len() <= MAX_KEY_LENGTH
@@ -65,18 +65,18 @@ pub fn normalize_key(value: &str) -> laravel::Result<String> {
 
     if !valid {
         return Err(invalid(
-            "Key hanya boleh berisi huruf, angka, dan garis bawah, serta diawali huruf atau garis bawah.",
+            "The key may contain only letters, digits, and underscores, and must start with a letter or underscore.",
         ));
     }
 
     let upper = key.to_uppercase();
     if RESERVED_KEYS.contains(&upper.as_str()) {
         return Err(invalid(format!(
-            "{upper} disediakan platform dan tidak bisa dijadikan Environment Variable."
+            "{upper} is provided by the platform and cannot be set as an Environment Variable."
         )));
     }
     if upper.starts_with(RESERVED_PREFIX) {
-        return Err(invalid("Key yang diawali STEALTH_ dicadangkan oleh platform."));
+        return Err(invalid("Keys starting with STEALTH_ are reserved by the platform."));
     }
 
     Ok(key.to_owned())
@@ -85,11 +85,11 @@ pub fn normalize_key(value: &str) -> laravel::Result<String> {
 pub fn normalize_value(value: &str) -> laravel::Result<String> {
     if value.len() > MAX_VALUE_LENGTH {
         return Err(invalid(format!(
-            "Nilai Environment Variable maksimal {MAX_VALUE_LENGTH} karakter."
+            "The Environment Variable value must be at most {MAX_VALUE_LENGTH} characters."
         )));
     }
     if value.contains('\0') {
-        return Err(invalid("Nilai tidak boleh memuat karakter NUL."));
+        return Err(invalid("The value must not contain NUL characters."));
     }
 
     Ok(value.to_owned())
@@ -178,7 +178,7 @@ pub async fn update_variable(
     };
 
     if new_key.is_none() && new_value.is_none() {
-        return Err(invalid("Isi key atau value yang ingin diubah."));
+        return Err(invalid("Enter the key or value you want to change."));
     }
 
     if let Some(key) = new_key.as_ref() {

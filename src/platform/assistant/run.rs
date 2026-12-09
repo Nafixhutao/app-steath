@@ -27,7 +27,7 @@ pub async fn execute(request: RunRequest, tx: UnboundedSender<Event>) {
         Err(_) => {
             let _ = tx.send(Event::Error {
                 code: "run_timeout".to_owned(),
-                message: "Assistant berjalan terlalu lama dan dihentikan.".to_owned(),
+                message: "The Assistant ran too long and was stopped.".to_owned(),
             });
         }
     }
@@ -107,7 +107,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
     let Some(service) = provider::active().await.ok().flatten() else {
         let _ = tx.send(Event::Error {
             code: "provider_not_configured".to_owned(),
-            message: "Belum ada provider AI yang aktif. Tambahkan provider di pengaturan AI Chat.".to_owned(),
+            message: "No active AI provider yet. Add a provider in the AI Chat settings.".to_owned(),
         });
         return;
     };
@@ -123,7 +123,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
     let Some(model) = model.filter(|value| !value.trim().is_empty()) else {
         let _ = tx.send(Event::Error {
             code: "model_not_configured".to_owned(),
-            message: "Belum ada model default. Pilih model pada pengaturan AI Chat.".to_owned(),
+            message: "No default model yet. Choose a model in the AI Chat settings.".to_owned(),
         });
         return;
     };
@@ -140,7 +140,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
     if wire.is_empty() {
         let _ = tx.send(Event::Error {
             code: "empty_conversation".to_owned(),
-            message: "Tidak ada pesan untuk dijawab.".to_owned(),
+            message: "There is no message to reply to.".to_owned(),
         });
         return;
     }
@@ -153,7 +153,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
             let _ = tx.send(Event::Error {
                 code: "quota_exceeded".to_owned(),
                 message: format!(
-                    "Budget token harian ({} token) sudah habis. Coba lagi besok.",
+                    "The daily token budget ({} tokens) is exhausted. Try again tomorrow.",
                     config.daily_token_budget
                 ),
             });
@@ -162,7 +162,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
         Err(error) => {
             let _ = tx.send(Event::Error {
                 code: "usage_failed".to_owned(),
-                message: format!("Tidak bisa memeriksa budget token: {error}"),
+                message: format!("Could not check the token budget: {error}"),
             });
             return;
         }
@@ -180,7 +180,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
     loop {
         if steps >= max_steps {
             let note = format!(
-                "\n\nSaya berhenti setelah mencapai batas {max_steps} langkah, jadi jawaban ini mungkin belum lengkap. Ajukan pertanyaan yang lebih sempit untuk melanjutkan."
+                "\n\nI stopped after reaching the {max_steps} step limit, so this answer may be incomplete. Ask a narrower question to continue."
             );
             assistant_text.push_str(&note);
             let _ = tx.send(Event::Text { delta: note });
@@ -196,7 +196,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
             let _ = tx.send(Event::Error {
                 code: "context_too_small".to_owned(),
                 message: format!(
-                    "Model ini punya context window {} token, tetapi system prompt dan definisi tool sudah memakai sekitar {fixed} token. Pilih model dengan context window lebih besar.",
+                    "This model has a {} token context window, but the system prompt and tool definitions already use about {fixed} tokens. Choose a model with a larger context window.",
                     info.context_window
                 ),
             });
@@ -246,7 +246,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
         if turn.content.trim().is_empty() && turn.tool_calls.is_empty() {
             let _ = tx.send(Event::Error {
                 code: "empty_response".to_owned(),
-                message: "Model mengembalikan respons kosong. Coba lagi atau ganti model.".to_owned(),
+                message: "The model returned an empty response. Try again or switch models.".to_owned(),
             });
             return;
         }
@@ -287,7 +287,7 @@ async fn run(config: &config::AssistantConfig, request: RunRequest, tx: &Unbound
                 Ok(Value::Object(map)) => Value::Object(map),
                 _ => {
                     let message = format!(
-                        "Model mengirim argumen untuk {} yang bukan objek JSON, jadi tool tidak dijalankan.",
+                        "The model sent arguments for {} that are not a JSON object, so the tool was not run.",
                         call.function.name
                     );
                     let _ = tx.send(Event::ToolCall {

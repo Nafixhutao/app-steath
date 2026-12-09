@@ -38,22 +38,22 @@ pub struct ServiceVolume {
 pub struct InvalidVolume(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Service ini sudah punya Volume.")]
+#[error("This Service already has a Volume.")]
 #[status(409)]
 pub struct VolumeExists;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Service ini belum punya Volume.")]
+#[error("This Service has no Volume yet.")]
 #[status(404)]
 pub struct VolumeNotFound;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not remove the Volume. Hentikan Service dulu, lalu coba lagi.")]
+#[error("The Node Agent could not remove the Volume. Stop the Service first, then try again.")]
 #[status(409)]
 pub struct VolumeInUse;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not remove the Volume. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not remove the Volume. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RemovalFailed;
 
@@ -66,7 +66,7 @@ fn invalid(message: impl Into<String>) -> laravel::Error {
 pub fn normalize_mount_path(value: &str) -> laravel::Result<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err(invalid("Mount path Volume wajib diisi."));
+        return Err(invalid("The Volume mount path is required."));
     }
 
     let mount_path = if trimmed.len() > 1 {
@@ -86,7 +86,7 @@ pub fn normalize_mount_path(value: &str) -> laravel::Result<String> {
 
     if !valid {
         return Err(invalid(
-            "Mount path harus path absolut seperti /data, memakai huruf, angka, titik, tanda hubung, dan garis bawah.",
+            "The mount path must be absolute, such as /data, using letters, digits, dots, hyphens, and underscores.",
         ));
     }
 
@@ -97,7 +97,7 @@ fn normalize_size_mb(value: Option<i32>) -> laravel::Result<i32> {
     let value = value.unwrap_or(Quotas::VOLUME_MB_PER_SERVICE);
     if !(1..=Quotas::VOLUME_MB_PER_SERVICE).contains(&value) {
         return Err(invalid(format!(
-            "Ukuran Volume harus bilangan bulat MB antara 1 dan {}.",
+            "The Volume size must be a whole number of MB between 1 and {}.",
             Quotas::VOLUME_MB_PER_SERVICE
         )));
     }
@@ -189,7 +189,7 @@ pub async fn create_volume(
     )
     .insert_returning_as::<Volume>()
     .await?
-    .ok_or_else(|| laravel::Error::msg("Volume tidak tersimpan."))?;
+    .ok_or_else(|| laravel::Error::msg("The Volume was not saved."))?;
 
     revisions::bump_revision(service_id).await?;
 

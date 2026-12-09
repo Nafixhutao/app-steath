@@ -17,10 +17,10 @@ export default function AdminTraces({ user, traces }: { user: AdminUser; traces:
         <>
             <Head title="Admin · Traces" />
 
-            <AdminShell user={user} title="Traces" description={`${traces.total} baris build log.`}>
+            <AdminShell user={user} title="Traces" description={`${traces.total} build log lines.`}>
                 <Card>
                     {traces.data.length === 0 ? (
-                        <Empty>Belum ada build log.</Empty>
+                        <Empty>No build logs yet.</Empty>
                     ) : (
                         <>
                             <div className="divide-y divide-kumo-hairline font-mono text-[11.5px]">

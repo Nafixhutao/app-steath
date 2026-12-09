@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { csrfToken, statusLabel } from './ui';
 
 describe('ui helpers', () => {
-    it('formats known platform statuses in Indonesian', () => {
-        expect(statusLabel('running')).toBe('Berjalan');
-        expect(statusLabel('FAILED')).toBe('Gagal');
-        expect(statusLabel('not_deployed')).toBe('Belum di-deploy');
+    it('formats known platform statuses in English', () => {
+        expect(statusLabel('running')).toBe('Running');
+        expect(statusLabel('FAILED')).toBe('Failed');
+        expect(statusLabel('not_deployed')).toBe('Not deployed yet');
         expect(statusLabel('custom_state')).toBe('custom state');
     });
 

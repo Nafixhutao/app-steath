@@ -11,7 +11,7 @@ export default function LogStream({
     url,
     event = 'log',
     live = true,
-    empty = 'Belum ada log.',
+    empty = 'No logs yet.',
     height = 'h-[320px]',
 }: {
     url: string;
@@ -110,12 +110,12 @@ export default function LogStream({
                 />
                 <span className="text-[11px] tracking-wide text-kumo-subtle uppercase">
                     {state === 'open'
-                        ? 'Terhubung'
+                        ? 'Connected'
                         : state === 'error'
-                          ? 'Menyambung ulang'
+                          ? 'Reconnecting'
                           : state === 'closed'
-                            ? 'Selesai'
-                            : 'Menyambung'}
+                            ? 'Finished'
+                            : 'Connecting'}
                 </span>
                 <span className="ml-auto font-mono text-[11px] text-kumo-subtle tabular-nums">
                     {lines.length} baris

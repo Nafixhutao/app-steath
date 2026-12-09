@@ -65,13 +65,13 @@ async fn a_project_is_created_listed_renamed_and_deleted(app: Application) -> la
 
     app.patch(format!("/dashboard/projects/{}", project.id))
         .acting_as(&owner)
-        .form([("name", "Alpha Dua"), ("slug", "alpha-dua")])
+        .form([("name", "Alpha Two"), ("slug", "alpha-two")])
         .await
         .assert_redirect_to(format!("/dashboard/projects/{}", project.id));
 
     let project = Project::find(project.id).await?.expect("the Project still exists");
-    assert_eq!(project.name, "Alpha Dua");
-    assert_eq!(project.slug, "alpha-dua");
+    assert_eq!(project.name, "Alpha Two");
+    assert_eq!(project.slug, "alpha-two");
 
     app.delete(format!("/dashboard/projects/{}", project.id))
         .acting_as(&owner)
@@ -83,7 +83,7 @@ async fn a_project_is_created_listed_renamed_and_deleted(app: Application) -> la
 
     app.delete(format!("/dashboard/projects/{}", project.id))
         .acting_as(&owner)
-        .form([("confirmation", "Alpha Dua")])
+        .form([("confirmation", "Alpha Two")])
         .await
         .assert_redirect_to("/dashboard/projects");
 
@@ -106,7 +106,7 @@ async fn a_project_is_created_listed_renamed_and_deleted(app: Application) -> la
 async fn a_fourth_project_is_rejected_by_the_organization_quota(app: Application) -> laravel::Result<()> {
     let owner = user("owner@example.com").await?;
 
-    for name in ["Satu", "Dua", "Tiga"] {
+    for name in ["First", "Second", "Third"] {
         app.post("/dashboard/projects")
             .acting_as(&owner)
             .form([("name", name)])

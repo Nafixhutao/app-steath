@@ -172,7 +172,7 @@ pub async fn save_messages(
         let Some(id) = message.get("id").and_then(Value::as_str) else {
             return Err(laravel::abort_with(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "Pesan tanpa id tidak bisa disimpan.",
+                "A message without an id cannot be saved.",
             ));
         };
         let role = message.get("role").and_then(Value::as_str).unwrap_or_default();
@@ -192,7 +192,7 @@ pub async fn save_messages(
         if changed.rows_affected() == 0 {
             return Err(laravel::abort_with(
                 StatusCode::CONFLICT,
-                "Id pesan dari percakapan lain tidak bisa dipakai ulang.",
+                "A message id from another conversation cannot be reused.",
             ));
         }
     }

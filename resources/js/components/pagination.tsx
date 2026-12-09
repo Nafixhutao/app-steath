@@ -52,18 +52,18 @@ export function Pagination<T>({ paginator }: { paginator: Paginator<T> }) {
                 totalCount={paginator.total}
                 setPage={(page) => goToPage(paginator as Paginator<unknown>, page)}
                 labels={{
-                    navigation: 'Navigasi halaman',
-                    firstPage: 'Halaman pertama',
-                    previousPage: 'Halaman sebelumnya',
-                    nextPage: 'Halaman berikutnya',
-                    lastPage: 'Halaman terakhir',
-                    pageNumber: 'Nomor halaman',
+                    navigation: 'Page navigation',
+                    firstPage: 'First page',
+                    previousPage: 'Previous page',
+                    nextPage: 'Next page',
+                    lastPage: 'Last page',
+                    pageNumber: 'Page number',
                 }}
             >
                 <KumoPagination.Info>
                     {() => (
                         <span className="text-[12px] text-kumo-subtle tabular-nums">
-                            Menampilkan {paginator.from ?? 0}–{paginator.to ?? 0} dari {paginator.total}
+                            Showing {paginator.from ?? 0}–{paginator.to ?? 0} of {paginator.total}
                         </span>
                     )}
                 </KumoPagination.Info>

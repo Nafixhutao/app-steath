@@ -31,7 +31,7 @@ struct TokenPayload {
 }
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Tautan sign-in ini tidak valid atau sudah kedaluwarsa.")]
+#[error("This sign-in link is invalid or has expired.")]
 #[status(404)]
 pub struct InvalidToken;
 
@@ -47,11 +47,11 @@ fn now_seconds() -> u64 {
 fn signing_key() -> laravel::Result<HmacSha256> {
     let material = secrets::key_material()?;
     let mut derive = HmacSha256::new_from_slice(b"stealth-phpmyadmin-sso")
-        .map_err(|_| laravel::Error::msg("Kunci SSO tidak valid."))?;
+        .map_err(|_| laravel::Error::msg("The SSO key is invalid."))?;
     derive.update(&material);
     let derived = derive.finalize().into_bytes();
 
-    HmacSha256::new_from_slice(&derived).map_err(|_| laravel::Error::msg("Kunci SSO tidak valid."))
+    HmacSha256::new_from_slice(&derived).map_err(|_| laravel::Error::msg("The SSO key is invalid."))
 }
 
 fn sign(body: &str) -> laravel::Result<String> {
@@ -63,7 +63,7 @@ fn sign(body: &str) -> laravel::Result<String> {
 /// Issues a signed link token that expires in one minute.
 pub fn issue_token(database_id: &str) -> laravel::Result<String> {
     let mut nonce = [0u8; 12];
-    getrandom::fill(&mut nonce).map_err(|_| laravel::Error::msg("Gagal membuat token SSO."))?;
+    getrandom::fill(&mut nonce).map_err(|_| laravel::Error::msg("Failed to create the SSO token."))?;
 
     let payload = TokenPayload {
         database_id: database_id.to_owned(),
@@ -71,7 +71,7 @@ pub fn issue_token(database_id: &str) -> laravel::Result<String> {
         nonce: URL_SAFE_NO_PAD.encode(nonce),
     };
     let body = URL_SAFE_NO_PAD
-        .encode(serde_json::to_vec(&payload).map_err(|_| laravel::Error::msg("Token SSO tidak bisa dibuat."))?);
+        .encode(serde_json::to_vec(&payload).map_err(|_| laravel::Error::msg("The SSO token could not be created."))?);
 
     Ok(format!("{body}.{}", sign(&body)?))
 }
@@ -183,7 +183,7 @@ async fn sign_in(credentials: &PhpMyAdminCredentials) -> laravel::Result<Vec<Str
     let page = base.get("/index.php").await.map_err(|error| {
         laravel::abort_with(
             laravel::http::StatusCode::BAD_GATEWAY,
-            format!("phpMyAdmin GET {host}:{port} ({address}) gagal: {error}"),
+            format!("phpMyAdmin GET {host}:{port} ({address}) failed: {error}"),
         )
     })?;
     if !page.successful() {
@@ -196,13 +196,13 @@ async fn sign_in(credentials: &PhpMyAdminCredentials) -> laravel::Result<Vec<Str
     let token = hidden_input(&html, "token").ok_or_else(|| {
         laravel::abort_with(
             laravel::http::StatusCode::BAD_GATEWAY,
-            "phpMyAdmin tidak mengirim token form login.",
+            "phpMyAdmin did not send the login form token.",
         )
     })?;
     let set_session = hidden_input(&html, "set_session").ok_or_else(|| {
         laravel::abort_with(
             laravel::http::StatusCode::BAD_GATEWAY,
-            "phpMyAdmin tidak mengirim set_session.",
+            "phpMyAdmin did not send set_session.",
         )
     })?;
 
@@ -227,7 +227,7 @@ async fn sign_in(credentials: &PhpMyAdminCredentials) -> laravel::Result<Vec<Str
     let login = login.map_err(|error| {
         laravel::abort_with(
             laravel::http::StatusCode::BAD_GATEWAY,
-            format!("phpMyAdmin POST gagal: {error}"),
+            format!("phpMyAdmin POST failed: {error}"),
         )
     })?;
 
@@ -316,10 +316,10 @@ fn dial() -> laravel::Result<(String, u16)> {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "https://caddy:443".to_owned());
 
-    let url = url::Url::parse(&configured).map_err(|_| laravel::Error::msg("PHPMYADMIN_INTERNAL_URL tidak valid."))?;
+    let url = url::Url::parse(&configured).map_err(|_| laravel::Error::msg("PHPMYADMIN_INTERNAL_URL is invalid."))?;
     let host = url
         .host_str()
-        .ok_or_else(|| laravel::Error::msg("PHPMYADMIN_INTERNAL_URL tidak punya host."))?
+        .ok_or_else(|| laravel::Error::msg("PHPMYADMIN_INTERNAL_URL has no host."))?
         .to_owned();
     let port = url.port().unwrap_or(if url.scheme() == "https" { 443 } else { 80 });
 
@@ -328,17 +328,17 @@ fn dial() -> laravel::Result<(String, u16)> {
 
 async fn resolve(host: &str, port: u16) -> laravel::Result<SocketAddr> {
     let resolver = TokioResolver::builder_tokio()
-        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?
+        .map_err(|_| laravel::Error::msg("The DNS resolver is unavailable."))?
         .build()
-        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?;
+        .map_err(|_| laravel::Error::msg("The DNS resolver is unavailable."))?;
     let addresses = resolver
         .lookup_ip(host)
         .await
-        .map_err(|_| laravel::Error::msg(format!("Host {host} tidak bisa di-resolve.")))?;
+        .map_err(|_| laravel::Error::msg(format!("Host {host} cannot be resolved.")))?;
 
     addresses
         .iter()
         .next()
         .map(|address| SocketAddr::new(address, port))
-        .ok_or_else(|| laravel::Error::msg(format!("Host {host} tidak punya alamat.")))
+        .ok_or_else(|| laravel::Error::msg(format!("Host {host} has no address.")))
 }

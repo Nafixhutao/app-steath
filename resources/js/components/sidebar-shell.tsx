@@ -153,7 +153,7 @@ export function AppShell({
                                 size="sm"
                                 shape="square"
                                 icon={SignOut}
-                                aria-label="Keluar"
+                                aria-label="Sign out"
                                 disabled={processing}
                             />
                         )}
@@ -165,7 +165,7 @@ export function AppShell({
                 <div className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:px-6 sm:py-8">
                     <div className="flex flex-wrap items-end justify-between gap-4">
                         <div className="flex min-w-0 items-start gap-2">
-                            <Sidebar.Trigger className="mt-0.5 md:hidden" aria-label="Buka navigasi" />
+                            <Sidebar.Trigger className="mt-0.5 md:hidden" aria-label="Open navigation" />
                             <div className="min-w-0">
                                 <h1 className="text-[24px] font-semibold tracking-tight text-kumo-strong">{title}</h1>
                                 {description && <p className="mt-1 text-[13px] text-kumo-subtle">{description}</p>}

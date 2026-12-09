@@ -4,7 +4,7 @@ import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react';
 import { CheckMark, EyeMark } from './oauth-marks';
 
 /**
- * The sign-in screen's own skin, shared by Daftar and Atur ulang so the three
+ * The sign-in screen's own skin, shared by Sign up and Reset so the three
  * auth pages read as one design instead of three. Every value is one the
  * Next.js console shipped (graphite ramp `#0d0e0e` → `#141615`, hairline
  * `#2a2d2a`, ink `#f6f7f4`); nothing here is a new colour.
@@ -164,7 +164,7 @@ export function AuthPasswordField({
                     type="button"
                     className={EYE_BUTTON_CLASS}
                     onClick={onToggle}
-                    aria-label={reveal ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    aria-label={reveal ? 'Hide password' : 'Show password'}
                     aria-pressed={reveal}
                     disabled={input.disabled}
                 >
@@ -185,12 +185,12 @@ export function AuthSubmit({ processing, idle, busy }: { processing: boolean; id
     );
 }
 
-/** "atau" divider between the provider buttons and the form. */
+/** "or" divider between the provider buttons and the form. */
 export function AuthDivider() {
     return (
         <div className="mx-0 my-5 flex items-center gap-3 text-[12px] text-[#8b918a]" aria-hidden="true">
             <span className="h-px flex-1 bg-[#2a2d2a]" />
-            atau
+            or
             <span className="h-px flex-1 bg-[#2a2d2a]" />
         </div>
     );

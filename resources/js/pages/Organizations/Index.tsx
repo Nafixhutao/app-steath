@@ -40,7 +40,7 @@ export default function OrganizationsIndex({
                 organization={organization}
                 member={member}
                 title="Organization"
-                description="Pindah antar Organization atau buat yang baru."
+                description="Switch between Organizations or create a new one."
             >
                 <Card as="section" className="mb-6 overflow-hidden">
                     {organizations.map((entry) => {
@@ -56,18 +56,18 @@ export default function OrganizationsIndex({
                                         {entry.name}
                                         {active && (
                                             <span className="ml-2 rounded bg-kumo-success-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kumo-success">
-                                                Aktif
+                                                Active
                                             </span>
                                         )}
                                     </p>
                                     <p className="text-[11.5px] text-kumo-subtle">
-                                        {roleLabel(entry.role)} · {entry.memberCount} anggota · {entry.projectCount}{' '}
+                                        {roleLabel(entry.role)} · {entry.memberCount} members · {entry.projectCount}{' '}
                                         project
                                     </p>
                                 </div>
 
                                 {active ? (
-                                    <span className="text-[11.5px] text-kumo-subtle">Sedang dipakai</span>
+                                    <span className="text-[11.5px] text-kumo-subtle">In use</span>
                                 ) : (
                                     <Form action="/dashboard/organizations/switch" method="post">
                                         {({ processing }) => (
@@ -91,9 +91,9 @@ export default function OrganizationsIndex({
                 </Card>
 
                 <Card as="section" padding="lg">
-                    <CardTitle>Organization baru</CardTitle>
+                    <CardTitle>New Organization</CardTitle>
                     <CardDescription>
-                        Kamu otomatis jadi owner, dan Organization ini langsung dipakai setelah dibuat.
+                        You become the owner automatically, and this Organization is used right after it is created.
                     </CardDescription>
                     <Form
                         action="/dashboard/organizations"
@@ -103,7 +103,7 @@ export default function OrganizationsIndex({
                         {({ errors, processing }) => (
                             <>
                                 <label className="block">
-                                    <FieldLabel>Nama</FieldLabel>
+                                    <FieldLabel>Name</FieldLabel>
                                     <input
                                         name="name"
                                         required
@@ -115,7 +115,7 @@ export default function OrganizationsIndex({
                                     {errors.name && <FieldError id="org-name-error">{errors.name}</FieldError>}
                                 </label>
                                 <Button variant="primary" type="submit" disabled={processing}>
-                                    {processing ? 'Membuat…' : 'Buat Organization'}
+                                    {processing ? 'Creating…' : 'Create Organization'}
                                 </Button>
                             </>
                         )}

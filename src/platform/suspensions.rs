@@ -27,32 +27,32 @@ pub struct AdminResource {
 }
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Organization tidak ditemukan.")]
+#[error("Organization not found.")]
 #[status(404)]
 pub struct OrganizationNotFound;
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Service tidak ditemukan.")]
+#[error("Service not found.")]
 #[status(404)]
 pub struct ServiceNotFound;
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Service ini tidak sedang ditangguhkan.")]
+#[error("This Service is not suspended.")]
 #[status(409)]
 pub struct ServiceNotSuspended;
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Organization ini tidak sedang ditangguhkan.")]
+#[error("This Organization is not suspended.")]
 #[status(409)]
 pub struct OrganizationNotSuspended;
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Buka penangguhan Organization dulu sebelum memulihkan Service ini.")]
+#[error("Lift the Organization suspension before restoring this Service.")]
 #[status(409)]
 pub struct OrganizationSuspended;
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Node Agent tidak bisa menangguhkan Service. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not suspend the Service. Try again when the node is healthy.")]
 #[status(502)]
 pub struct AgentFailed;
 

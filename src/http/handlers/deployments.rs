@@ -24,7 +24,7 @@ async fn load_service_deployment(
     if deployment.service_id != service.id {
         return Err(laravel::abort_with(
             laravel::http::StatusCode::NOT_FOUND,
-            "Deployment tidak ditemukan pada Service ini.",
+            "Deployment not found on this Service.",
         ));
     }
 
@@ -211,7 +211,7 @@ fn require_use(member: &crate::models::Member) -> laravel::Result<()> {
     if crate::platform::capabilities::allows(&member.role, crate::platform::capabilities::Capability::Use) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh menjalankan Deployment.")
+        laravel::abort!(403, "This role cannot run Deployments.")
     }
 }
 
@@ -219,6 +219,6 @@ fn require_manage(member: &crate::models::Member) -> laravel::Result<()> {
     if crate::platform::capabilities::allows(&member.role, crate::platform::capabilities::Capability::Manage) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh mengubah Deployment.")
+        laravel::abort!(403, "This role cannot change Deployments.")
     }
 }

@@ -227,8 +227,8 @@ pub async fn stream_chat(
                 return Err(AgentError::new(
                     "provider_quota",
                     format!(
-                        "Provider menolak run ini karena kuota atau billing: {}. Isi ulang \
-                         akun provider atau ganti provider/model di pengaturan AI Chat.",
+                        "The provider rejected this run because of quota or billing: {}. Top up \
+                         the provider account or switch provider/model in the AI Chat settings.",
                         truncate(&detail, 240, "…")
                     ),
                 ));
@@ -332,7 +332,7 @@ async fn read_stream(
     if turn.finish_reason.is_empty() {
         return Err(AgentError::new(
             "stream_truncated",
-            "Provider menutup stream sebelum jawaban selesai, jadi balasan ini tidak lengkap.",
+            "The provider closed the stream before the answer finished, so this reply is incomplete.",
         ));
     }
     complete(turn, calls)
@@ -343,7 +343,7 @@ fn complete(turn: Turn, calls: BTreeMap<u64, (String, String, String)>) -> Resul
     if turn.finish_reason == "tool_calls" && turn.tool_calls.is_empty() {
         return Err(AgentError::new(
             "provider_protocol_error",
-            "Model meminta tool tetapi tidak mengirim call yang bisa dipakai.",
+            "The model asked for a tool but sent no usable call.",
         ));
     }
     Ok(turn)

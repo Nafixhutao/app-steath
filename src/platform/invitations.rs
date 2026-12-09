@@ -42,22 +42,22 @@ pub struct InvitationView {
 pub struct InvalidInvitation(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Email ini sudah menjadi anggota Organization.")]
+#[error("This email is already a Member of the Organization.")]
 #[status(409)]
 pub struct AlreadyMember;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Email ini sudah punya undangan yang menunggu.")]
+#[error("This email already has a pending invitation.")]
 #[status(409)]
 pub struct AlreadyInvited;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Undangan tidak ditemukan atau sudah tidak berlaku.")]
+#[error("The invitation was not found or is no longer valid.")]
 #[status(404)]
 pub struct InvitationNotFound;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Undangan ini ditujukan untuk alamat email lain.")]
+#[error("This invitation is meant for a different email address.")]
 #[status(403)]
 pub struct WrongEmail;
 
@@ -68,7 +68,7 @@ fn invalid(message: impl Into<String>) -> laravel::Error {
 fn normalize_email(value: &str) -> laravel::Result<String> {
     let email = value.trim().to_lowercase();
     if email.is_empty() || email.len() > 254 || !email.contains('@') || !email.contains('.') {
-        return Err(invalid("Masukkan alamat email yang valid."));
+        return Err(invalid("Enter a valid email address."));
     }
     Ok(email)
 }
@@ -76,7 +76,7 @@ fn normalize_email(value: &str) -> laravel::Result<String> {
 fn normalize_role(value: Option<&str>) -> laravel::Result<String> {
     let role = value.unwrap_or("member").trim().to_lowercase();
     if role != "admin" && role != "member" {
-        return Err(invalid("Role undangan harus \"admin\" atau \"member\"."));
+        return Err(invalid("The invitation role must be \"admin\" or \"member\"."));
     }
     Ok(role)
 }
@@ -146,7 +146,7 @@ pub async fn create_invitation(
         )
         .insert_returning_as::<Invitation>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Undangan tidak tersimpan."))
+        .ok_or_else(|| laravel::Error::msg("The invitation was not saved."))
     })
     .await?;
 

@@ -48,10 +48,10 @@ export default function AdminInfrastructure({ user, nodes }: { user: AdminUser; 
         <>
             <Head title="Admin · Infrastructure" />
 
-            <AdminShell user={user} title="Infrastructure" description="Node Agent dan metrik host terakhir.">
+            <AdminShell user={user} title="Infrastructure" description="The Node Agent and the latest host metrics.">
                 {nodes.length === 0 ? (
                     <Card>
-                        <Empty>Belum ada Node terdaftar.</Empty>
+                        <Empty>No Node registered yet.</Empty>
                     </Card>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-2">
@@ -61,10 +61,10 @@ export default function AdminInfrastructure({ user, nodes }: { user: AdminUser; 
                                     <div className="flex w-full items-center justify-between">
                                         <div>
                                             <p className="text-[11.5px] text-kumo-subtle">
-                                                Terakhir terlihat {formatTime(node.lastSeenAt)}
+                                                Last seen {formatTime(node.lastSeenAt)}
                                             </p>
                                             <p className="text-[11.5px] text-kumo-subtle">
-                                                Sampel {formatTime(node.capturedAt)}
+                                                Sample {formatTime(node.capturedAt)}
                                             </p>
                                         </div>
                                         <StatusBadge status={node.status} />

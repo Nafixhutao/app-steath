@@ -10,7 +10,7 @@ export default function AdminRuns({ user, jobs }: { user: AdminUser; jobs: Pagin
         <>
             <Head title="Admin · Runs" />
 
-            <AdminShell user={user} title="Runs" description={`${jobs.total} Job, terbaru lebih dulu.`}>
+            <AdminShell user={user} title="Runs" description={`${jobs.total} Jobs, newest first.`}>
                 <Card>
                     <JobTable jobs={jobs.data} />
                     {jobs.data.length > 0 && <Pagination paginator={jobs} />}

@@ -6,9 +6,9 @@ use serde_json::json;
 
 use app::models::User;
 
-/// `configure` menulis variabel env global proses yang dibaca ulang setiap
-/// request, jadi dua test tidak boleh saling menyela di antara `configure`
-/// dan request-nya.
+/// `configure` writes process-global env vars that are re-read on every
+/// request, so two tests must not interleave between `configure` and their
+/// request.
 static CONFIG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn user(email: &str, platform_admin: bool) -> laravel::Result<User> {

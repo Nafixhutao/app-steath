@@ -19,7 +19,7 @@ async fn fail_domain_row(job: &jobs::Job, message: &str) -> laravel::Result<()> 
 #[command("worker", long_running)]
 pub async fn worker(console: &mut Console) -> laravel::Result<()> {
     for job in jobs::requeue_stale().await? {
-        fail_domain_row(&job, "Worker berhenti sebelum percobaan terakhir selesai.").await?;
+        fail_domain_row(&job, "The worker stopped before the last attempt finished.").await?;
         console.warn(format!("Job {} habis percobaannya.", job.id));
     }
 
@@ -27,7 +27,7 @@ pub async fn worker(console: &mut Console) -> laravel::Result<()> {
     // pending by a dead process would block every later Restore of that target.
     let stale_restores = restores::recover_stale_restores().await?;
     if stale_restores > 0 {
-        console.warn(format!("{stale_restores} Restore yatim ditandai gagal."));
+        console.warn(format!("{stale_restores} orphaned Restores marked as failed."));
     }
 
     console.info("Worker siap.");
@@ -45,7 +45,7 @@ pub async fn worker(console: &mut Console) -> laravel::Result<()> {
             "restore" => restores::run_restore_job(&job).await,
             _ => {
                 jobs::complete(&job.id, "failed").await?;
-                console.warn(format!("Tidak ada handler untuk Job {}.", job.kind));
+                console.warn(format!("No handler for Job {}.", job.kind));
                 continue;
             }
         };
@@ -70,7 +70,7 @@ pub async fn worker(console: &mut Console) -> laravel::Result<()> {
                 {
                     fail_domain_row(&failed, &message).await?;
                 }
-                console.error(format!("{} gagal: {message}", job.kind));
+                console.error(format!("{} failed: {message}", job.kind));
             }
         }
     }

@@ -64,14 +64,14 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
             message?: string;
             error?: { message?: string };
         };
-        throw new Error(payload.message ?? payload.error?.message ?? 'Permintaan gagal.');
+        throw new Error(payload.message ?? payload.error?.message ?? 'The request failed.');
     }
 
     return (await response.json()) as T;
 }
 
 function formatClock(value: number): string {
-    if (!Number.isFinite(value) || value <= 0) return 'belum ada';
+    if (!Number.isFinite(value) || value <= 0) return 'none yet';
     const date = new Date(value);
     return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 }
@@ -103,7 +103,7 @@ function eventText(event: AgentEvent): string {
     if (event.kind === 'status') return `status: ${scalar(data.status)}`;
     if (event.kind === 'turn') return `turn ${scalar(data.status)}`;
     if (event.kind === 'usage') {
-        return `token masuk ${scalar(data.inputTokens) || '0'} · keluar ${scalar(data.outputTokens) || '0'}`;
+        return `${scalar(data.inputTokens) || '0'} input tokens · ${scalar(data.outputTokens) || '0'} output`;
     }
     return JSON.stringify(data);
 }
@@ -270,15 +270,14 @@ export default function AiAgentIndex({
                 organization={organization}
                 member={member}
                 title="AI Agent"
-                description="Sesi Codex pada repository publik, berjalan di runtime terpisah."
+                description="A Codex session on a public repository, running in a separate runtime."
             >
                 {!enabled ? (
                     <Card padding="lg">
-                        <p className="text-[13px] text-kumo-default">AI Agent runtime belum dikonfigurasi.</p>
+                        <p className="text-[13px] text-kumo-default">The AI Agent runtime is not configured.</p>
                         <p className="mt-1 text-[12.5px] text-kumo-subtle">
-                            Isi <code className="text-kumo-default">AI_AGENT_RUNTIME_URL</code> dan{' '}
-                            <code className="text-kumo-default">AI_AGENT_RUNTIME_SECRET</code> untuk mengaktifkan sesi
-                            Codex.
+                            Set <code className="text-kumo-default">AI_AGENT_RUNTIME_URL</code> and{' '}
+                            <code className="text-kumo-default">AI_AGENT_RUNTIME_SECRET</code> to enable Codex.
                         </p>
                     </Card>
                 ) : (
@@ -286,17 +285,17 @@ export default function AiAgentIndex({
                         <aside className="space-y-3">
                             <Card padding="sm">
                                 <div className="flex items-center justify-between">
-                                    <p className="text-[12px] font-medium text-kumo-default">Sesi</p>
+                                    <p className="text-[12px] font-medium text-kumo-default">Sessions</p>
                                     {info && (
                                         <span className="text-[10.5px] text-kumo-subtle">
-                                            {info.activeSessions}/{info.maxSessions} aktif
+                                            {info.activeSessions}/{info.maxSessions} active
                                         </span>
                                     )}
                                 </div>
 
                                 <div className="mt-2 space-y-1">
                                     {sessions.length === 0 && (
-                                        <p className="text-[11.5px] text-kumo-subtle">Belum ada sesi.</p>
+                                        <p className="text-[11.5px] text-kumo-subtle">No sessions yet.</p>
                                     )}
                                     {sessions.map((item) => (
                                         <div
@@ -330,7 +329,7 @@ export default function AiAgentIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => setDeleting(item)}
-                                                aria-label={`Hapus sesi ${item.title}`}
+                                                aria-label={`Delete session ${item.title}`}
                                                 className="flex size-8 shrink-0 items-center justify-center rounded-md text-[13px] text-kumo-subtle transition hover:bg-kumo-tint hover:text-kumo-danger"
                                             >
                                                 <span aria-hidden="true">×</span>
@@ -347,7 +346,7 @@ export default function AiAgentIndex({
                                     void createSession();
                                 }}
                             >
-                                <p className="text-[12px] font-medium text-kumo-default">Sesi baru</p>
+                                <p className="text-[12px] font-medium text-kumo-default">New session</p>
                                 <input
                                     value={repoUrl}
                                     onChange={(event) => setRepoUrl(event.target.value)}
@@ -373,7 +372,7 @@ export default function AiAgentIndex({
                                     disabled={busy || !repoUrl.trim()}
                                     className="w-full justify-center"
                                 >
-                                    {busy ? 'Membuat…' : 'Mulai sesi'}
+                                    {busy ? 'Creating…' : 'Start session'}
                                 </Button>
                             </form>
                         </aside>
@@ -397,7 +396,7 @@ export default function AiAgentIndex({
                                         <div className="flex items-center gap-1.5">
                                             <div
                                                 role="tablist"
-                                                aria-label="Tampilan sesi"
+                                                aria-label="Session view"
                                                 className="flex items-center gap-1"
                                             >
                                                 <button
@@ -424,7 +423,7 @@ export default function AiAgentIndex({
                                                             : 'border-transparent text-kumo-subtle hover:text-kumo-default'
                                                     }`}
                                                 >
-                                                    Perubahan
+                                                    Changes
                                                 </button>
                                             </div>
                                             <Button
@@ -446,7 +445,7 @@ export default function AiAgentIndex({
                                             >
                                                 {events.length === 0 && (
                                                     <p className="text-[12px] text-kumo-subtle">
-                                                        Belum ada event. Kirim prompt untuk memulai.
+                                                        No events yet. Send a prompt to start.
                                                     </p>
                                                 )}
                                                 {events.map((event) => (
@@ -480,11 +479,11 @@ export default function AiAgentIndex({
                                                     value={prompt}
                                                     onChange={(event) => setPrompt(event.target.value)}
                                                     rows={2}
-                                                    placeholder="Tulis instruksi untuk agent…"
+                                                    placeholder="Write instructions for the agent…"
                                                     className={`${inputClass} min-h-[40px] flex-1 resize-y`}
                                                 />
                                                 <Button variant="primary" type="submit" disabled={!prompt.trim()}>
-                                                    Kirim
+                                                    Send
                                                 </Button>
                                             </form>
                                         </>
@@ -493,7 +492,7 @@ export default function AiAgentIndex({
                                             {diff === null ? (
                                                 <p className="text-[12px] text-kumo-subtle">Memuat diff…</p>
                                             ) : diff.files.length === 0 ? (
-                                                <p className="text-[12px] text-kumo-subtle">Belum ada perubahan.</p>
+                                                <p className="text-[12px] text-kumo-subtle">No changes yet.</p>
                                             ) : (
                                                 <>
                                                     <p className="mb-2 text-[11.5px] text-kumo-subtle">
@@ -509,7 +508,7 @@ export default function AiAgentIndex({
                                 </>
                             ) : (
                                 <div className="flex flex-1 items-center justify-center px-4 py-10">
-                                    <p className="text-[12.5px] text-kumo-subtle">Pilih sesi atau buat sesi baru.</p>
+                                    <p className="text-[12.5px] text-kumo-subtle">Select a session or create a new one.</p>
                                 </div>
                             )}
                         </Card>
@@ -521,14 +520,14 @@ export default function AiAgentIndex({
                 <ConfirmModal
                     open
                     onClose={() => setDeleting(null)}
-                    title="Hapus sesi AI Agent"
+                    title="Delete AI Agent session"
                     description={deleting.title}
                     onConfirm={() => void confirmRemoveSession()}
                     processing={deletingBusy}
-                    confirmLabel="Hapus sesi"
+                    confirmLabel="Delete session"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Sesi dihentikan dan riwayat percakapannya dihapus dari daftar. Perubahan yang sudah di-push ke
+                        The session is stopped and its conversation history is removed from the list. Changes already pushed to
                         branch tetap aman.
                     </p>
                 </ConfirmModal>

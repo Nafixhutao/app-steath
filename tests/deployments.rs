@@ -247,7 +247,7 @@ async fn a_failed_build_leaves_the_service_undeployed(app: Application) -> larav
             json!({
                 "buildId": "ignored",
                 "status": "failed",
-                "error": "Dockerfile tidak ditemukan."
+                "error": "The Dockerfile was not found."
             })
         } else {
             json!({ "buildId": "ignored", "status": "running" })
@@ -262,13 +262,16 @@ async fn a_failed_build_leaves_the_service_undeployed(app: Application) -> larav
     let job = jobs::claim().await?.expect("the Build Job is claimable");
     let (status, message) = deployments::run_build_job(&job).await?;
     assert_eq!(status, "failed");
-    assert_eq!(message, "Dockerfile tidak ditemukan.");
+    assert_eq!(message, "The Dockerfile was not found.");
 
     let deployment = app::models::Deployment::first_where(app::models::Deployment::service_id.eq(&service.id))
         .await?
         .expect("the Deployment exists");
     assert_eq!(deployment.status, "failed");
-    assert_eq!(deployment.error_message.as_deref(), Some("Dockerfile tidak ditemukan."));
+    assert_eq!(
+        deployment.error_message.as_deref(),
+        Some("The Dockerfile was not found.")
+    );
     assert_eq!(
         Service::find(service.id).await?.expect("the Service exists").status,
         "not_deployed"

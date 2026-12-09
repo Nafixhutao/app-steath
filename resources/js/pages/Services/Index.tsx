@@ -27,7 +27,7 @@ interface ServiceSummary {
 }
 
 function serviceStatusLabel(status: string): string {
-    return status === 'not_deployed' ? 'Belum di-deploy' : statusLabel(status);
+    return status === 'not_deployed' ? 'Not deployed yet' : statusLabel(status);
 }
 
 export default function ServicesIndex({
@@ -50,16 +50,16 @@ export default function ServicesIndex({
                 organization={organization}
                 member={member}
                 title="Service"
-                description={`${services.length} Service di ${organization.name}`}
+                description={`${services.length} Services in ${organization.name}`}
             >
                 {services.length === 0 ? (
                     <Card>
                         <Empty
-                            title="Belum ada Service"
-                            hint="Service dibuat dari halaman Project. Setiap Service dibangun dari repository Git."
+                            title="No Services yet"
+                            hint="Services are created from the Project page. Each Service is built from a Git repository."
                             action={
                                 <LinkButton variant="primary" href="/dashboard/projects">
-                                    Buka Project
+                                    Open a Project
                                 </LinkButton>
                             }
                         />

@@ -21,7 +21,7 @@ const KINDS: [&str; 7] = [
 pub struct InvalidIncident(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Insiden tidak ditemukan.")]
+#[error("Incident not found.")]
 #[status(404)]
 pub struct IncidentNotFound;
 
@@ -41,20 +41,20 @@ pub async fn create(
 ) -> laravel::Result<String> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 200 {
-        return Err(invalid("Judul insiden wajib diisi, maksimal 200 karakter."));
+        return Err(invalid("The incident title is required, at most 200 characters."));
     }
     if !SEVERITIES.contains(&severity) {
-        return Err(invalid("Severity insiden tidak dikenal."));
+        return Err(invalid("Unknown incident severity."));
     }
     if !STATUSES.contains(&status) {
-        return Err(invalid("Status insiden tidak dikenal."));
+        return Err(invalid("Unknown incident status."));
     }
 
     let mut services_clean = Vec::with_capacity(services.len());
     for service in services {
         let service = service.trim();
         if service.is_empty() || service.len() > 200 {
-            return Err(invalid("Nama Service pada insiden tidak valid."));
+            return Err(invalid("The Service name on the incident is invalid."));
         }
         services_clean.push(service.to_owned());
     }
@@ -84,7 +84,7 @@ pub async fn create(
         )
         .insert_returning_as::<Inserted>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Insiden tidak tersimpan."))?;
+        .ok_or_else(|| laravel::Error::msg("The Incident was not saved."))?;
 
         if let Some(message) = message {
             let incident_id = inserted.id.clone();
@@ -115,7 +115,7 @@ pub async fn create(
 /// explains why the public Status Page changed.
 pub async fn update_status(incident_id: &str, status: &str, actor_user_id: &str) -> laravel::Result<()> {
     if !STATUSES.contains(&status) {
-        return Err(invalid("Status insiden tidak dikenal."));
+        return Err(invalid("Unknown incident status."));
     }
 
     let id = incident_id;
@@ -143,7 +143,7 @@ pub async fn update_status(incident_id: &str, status: &str, actor_user_id: &str)
     add_event(
         incident_id,
         "note",
-        &format!("Status diubah menjadi {status}."),
+        &format!("Status changed to {status}."),
         Some(actor_user_id),
     )
     .await?;
@@ -164,12 +164,14 @@ pub async fn add_event(
     actor_user_id: Option<&str>,
 ) -> laravel::Result<()> {
     if !KINDS.contains(&kind) {
-        return Err(invalid("Jenis event insiden tidak dikenal."));
+        return Err(invalid("The incident event type is unknown."));
     }
 
     let message = message.trim();
     if message.is_empty() || message.chars().count() > 2000 {
-        return Err(invalid("Pesan event insiden wajib diisi, maksimal 2000 karakter."));
+        return Err(invalid(
+            "The incident event message is required, at most 2000 characters.",
+        ));
     }
 
     let id = incident_id;

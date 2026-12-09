@@ -13,19 +13,19 @@ export interface JobRow {
 
 export function JobTable({ jobs }: { jobs: JobRow[] }) {
     if (jobs.length === 0) {
-        return <Empty hint="Jalankan Deployment agar Job muncul di sini.">Belum ada Job.</Empty>;
+        return <Empty hint="Run a Deployment so Jobs show up here.">No Jobs yet.</Empty>;
     }
 
     return (
         <Table>
             <thead>
                 <tr>
-                    <Th>Jenis</Th>
+                    <Th>Kind</Th>
                     <Th>Status</Th>
-                    <Th>Percobaan</Th>
+                    <Th>Attempts</Th>
                     <Th>Error</Th>
-                    <Th>Dibuat</Th>
-                    <Th>Diperbarui</Th>
+                    <Th>Created</Th>
+                    <Th>Updated</Th>
                 </tr>
             </thead>
             <tbody>
@@ -36,7 +36,7 @@ export function JobTable({ jobs }: { jobs: JobRow[] }) {
                             <StatusBadge status={job.status} />
                         </Td>
                         <Td className="tabular-nums">{job.attempts}</Td>
-                        <Td className="max-w-[320px] truncate text-kumo-danger">{job.lastError ?? 'belum ada'}</Td>
+                        <Td className="max-w-[320px] truncate text-kumo-danger">{job.lastError ?? 'none yet'}</Td>
                         <Td className="text-kumo-subtle">{formatTime(job.createdAt)}</Td>
                         <Td className="text-kumo-subtle">{formatTime(job.updatedAt)}</Td>
                     </tr>

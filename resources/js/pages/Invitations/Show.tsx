@@ -25,29 +25,29 @@ export default function InvitationShow({
 
     return (
         <>
-            <Head title="Undangan Organization" />
+            <Head title="Organization invitation" />
 
             <main className="flex min-h-[100dvh] items-center justify-center bg-kumo-canvas px-4 py-14 text-kumo-strong">
                 <Card as="section" className="w-full max-w-[520px] p-7">
-                    <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">Undangan</p>
+                    <p className="text-[11.5px] tracking-wide text-kumo-subtle uppercase">Invitation</p>
                     <h1 className="mt-1 text-[22px] font-semibold tracking-tight">
-                        Bergabung dengan {invitation.organizationName}
+                        Join {invitation.organizationName}
                     </h1>
                     <p className="mt-2 text-[13px] leading-relaxed text-kumo-subtle">
                         {invitation.inviterName} mengundang{' '}
-                        <span className="text-kumo-default">{invitation.email}</span> sebagai{' '}
+                        <span className="text-kumo-default">{invitation.email}</span> as{' '}
                         {invitation.role === 'admin' ? 'Admin' : 'Member'}.
                     </p>
 
                     {invitation.accepted && (
-                        <Banner className="mt-4" size="sm" variant="alert" description="Undangan ini sudah dipakai." />
+                        <Banner className="mt-4" size="sm" variant="alert" description="This invitation has already been used." />
                     )}
                     {!invitation.accepted && invitation.expired && (
                         <Banner
                             className="mt-4"
                             size="sm"
                             variant="error"
-                            description="Undangan ini sudah kedaluwarsa. Minta undangan baru."
+                            description="This invitation has expired. Ask for a new one."
                         />
                     )}
 
@@ -56,14 +56,14 @@ export default function InvitationShow({
                             {!signed_in ? (
                                 <>
                                     <p className="text-[12.5px] text-kumo-subtle">
-                                        Masuk atau daftar dengan email yang diundang, lalu buka tautan ini lagi.
+                                        Sign in or sign up with the invited email, then open this link again.
                                     </p>
                                     <div className="mt-3 flex gap-2">
                                         <LinkButton variant="primary" href="/login">
-                                            Masuk
+                                            Sign in
                                         </LinkButton>
                                         <LinkButton variant="secondary" href="/register">
-                                            Daftar
+                                            Sign up
                                         </LinkButton>
                                     </div>
                                 </>
@@ -71,7 +71,7 @@ export default function InvitationShow({
                                 <Form action={`/invite/${invitation.id}/accept`} method="post">
                                     {({ processing }) => (
                                         <Button variant="primary" type="submit" disabled={processing}>
-                                            {processing ? 'Bergabung…' : 'Terima undangan'}
+                                            {processing ? 'Bergabung…' : 'Accept invitation'}
                                         </Button>
                                     )}
                                 </Form>
@@ -79,7 +79,7 @@ export default function InvitationShow({
                                 <Banner
                                     size="sm"
                                     variant="error"
-                                    description={`Anda masuk dengan email lain. Keluar lalu masuk dengan ${invitation.email}.`}
+                                    description={`You are signed in with a different email. Sign out and sign in as ${invitation.email}.`}
                                 />
                             )}
                         </div>

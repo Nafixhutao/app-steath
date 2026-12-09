@@ -21,7 +21,7 @@ export default function AdminLogs({ user, events }: { user: AdminUser; events: P
             <AdminShell user={user} title="Logs" description={`${events.total} Audit Event.`}>
                 <Card>
                     {events.data.length === 0 ? (
-                        <Empty>Belum ada Audit Event.</Empty>
+                        <Empty>No Audit Events yet.</Empty>
                     ) : (
                         <>
                             {events.data.map((event) => (

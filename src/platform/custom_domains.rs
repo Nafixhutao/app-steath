@@ -59,17 +59,17 @@ pub struct InvalidDomain(pub String);
 pub struct DomainConflict(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Deploy Service sebelum memverifikasi Custom Domain.")]
+#[error("Deploy the Service before verifying the Custom Domain.")]
 #[status(409)]
 pub struct ServiceNotRunning;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not route the hostname. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not route the hostname. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RoutingFailed;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not remove the hostname route. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not remove the hostname route. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RemovalFailed;
 
@@ -102,7 +102,7 @@ fn platform_ip() -> Option<String> {
 pub fn normalize_hostname(value: &str) -> laravel::Result<String> {
     let hostname = value.trim().to_lowercase().trim_end_matches('.').to_owned();
     if hostname.is_empty() {
-        return Err(invalid("Hostname wajib diisi."));
+        return Err(invalid("Hostname is required."));
     }
     if hostname.len() > MAX_HOSTNAME_LENGTH
         || hostname.contains("://")
@@ -112,7 +112,7 @@ pub fn normalize_hostname(value: &str) -> laravel::Result<String> {
         || hostname.parse::<std::net::IpAddr>().is_ok()
     {
         return Err(invalid(
-            "Masukkan hostname polos seperti app.example.com, tanpa skema atau port.",
+            "Enter a bare hostname such as app.example.com, without a scheme or port.",
         ));
     }
 
@@ -128,7 +128,7 @@ pub fn normalize_hostname(value: &str) -> laravel::Result<String> {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         })
     {
-        return Err(invalid("Hostname bukan nama domain yang valid."));
+        return Err(invalid("The hostname is not a valid domain name."));
     }
 
     Ok(hostname)
@@ -257,16 +257,16 @@ pub async fn add_domain(
 
     if load_for_service(service_id).await?.is_some() {
         return Err(DomainConflict(
-            "Service ini sudah punya Custom Domain. Hapus dulu sebelum menambah yang lain.".into(),
+            "This Service already has a Custom Domain. Delete it before adding another.".into(),
         )
         .into());
     }
     if !hostname_available(&hostname, service_id).await? {
-        return Err(DomainConflict("Hostname itu sudah dipakai Service lain.".into()).into());
+        return Err(DomainConflict("That hostname is already used by another Service.".into()).into());
     }
 
     let mut token = [0u8; 16];
-    getrandom::fill(&mut token).map_err(|_| laravel::Error::msg("Tidak bisa membuat token verifikasi."))?;
+    getrandom::fill(&mut token).map_err(|_| laravel::Error::msg("Could not create the verification token."))?;
     let verification_token = hex::encode(token);
 
     let domain = db::query!(
@@ -276,7 +276,7 @@ pub async fn add_domain(
     )
     .insert_returning_as::<CustomDomain>()
     .await?
-    .ok_or_else(|| laravel::Error::msg("Custom Domain tidak tersimpan."))?;
+    .ok_or_else(|| laravel::Error::msg("The Custom Domain was not saved."))?;
 
     audit::record(
         "custom_domain.created",
@@ -300,15 +300,15 @@ async fn resolver() -> laravel::Result<TokioResolver> {
     // hickory-resolver 0.26 made `build()` fallible: reading the system config
     // now reports its own error instead of panicking or silently defaulting.
     TokioResolver::builder_tokio()
-        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))?
+        .map_err(|_| laravel::Error::msg("The DNS resolver is unavailable."))?
         .build()
-        .map_err(|_| laravel::Error::msg("DNS resolver tidak tersedia."))
+        .map_err(|_| laravel::Error::msg("The DNS resolver is unavailable."))
 }
 
 async fn check_dns(domain: &CustomDomain) -> Option<String> {
     let resolver = match resolver().await {
         Ok(resolver) => resolver,
-        Err(_) => return Some("DNS resolver tidak tersedia.".to_owned()),
+        Err(_) => return Some("The DNS resolver is unavailable.".to_owned()),
     };
 
     let txt_name = format!("_stealth-verify.{}", domain.hostname);
@@ -327,30 +327,32 @@ async fn check_dns(domain: &CustomDomain) -> Option<String> {
             })
             .collect::<Vec<_>>(),
         Err(_) => {
-            return Some(format!("TXT record {txt_name} tidak bisa dibaca."));
+            return Some(format!("The TXT record {txt_name} cannot be read."));
         }
     };
 
     if !txt.iter().any(|value| value == &domain.verification_token) {
-        return Some(format!("TXT record {txt_name} tidak memuat nilai verifikasi."));
+        return Some(format!(
+            "The TXT record {txt_name} does not contain the verification value."
+        ));
     }
 
     let addresses = match resolver.lookup_ip(domain.hostname.as_str()).await {
         Ok(addresses) => addresses.iter().map(|address| address.to_string()).collect::<Vec<_>>(),
         Err(_) => {
-            return Some(format!("Hostname {} tidak mengarah ke platform.", domain.hostname));
+            return Some(format!("Hostname {} does not point at the platform.", domain.hostname));
         }
     };
 
     if addresses.is_empty() {
-        return Some(format!("Hostname {} tidak mengarah ke platform.", domain.hostname));
+        return Some(format!("Hostname {} does not point at the platform.", domain.hostname));
     }
 
     if let Some(expected) = platform_ip()
         && !addresses.iter().any(|address| address == &expected)
     {
         return Some(format!(
-            "Hostname {} tidak mengarah ke platform ({}).",
+            "Hostname {} does not point at the platform ({}).",
             domain.hostname, expected
         ));
     }
@@ -416,7 +418,7 @@ pub async fn verify_domain(
         node_agent::Reply::Refused(404) => return Err(ServiceNotRunning.into()),
         node_agent::Reply::Refused(409) => return Err(ServiceNotRunning.into()),
         node_agent::Reply::Accepted(_) | node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => {
-            let failure = "The Node Agent could not route the hostname. Coba lagi saat node sehat.";
+            let failure = "The Node Agent could not route the hostname. Try again when the node is healthy.";
             persist_verification(&domain, "failed", "failed", Some(failure), None).await?;
             audit::record(
                 "custom_domain.verification_failed",
@@ -459,7 +461,7 @@ async fn reload(service_id: &str) -> laravel::Result<CustomDomainSummary> {
     load_row(service_id)
         .await?
         .map(Into::into)
-        .ok_or_else(|| laravel::Error::msg("Custom Domain tidak ditemukan."))
+        .ok_or_else(|| laravel::Error::msg("Custom Domain not found."))
 }
 
 pub async fn delete_domain(organization_id: &str, service_id: &str, actor_user_id: &str) -> laravel::Result<()> {

@@ -27,11 +27,11 @@ pub struct MailInput {
 pub async fn enqueue(input: &MailInput) -> laravel::Result<String> {
     let to = input.to.trim().to_lowercase();
     if to.is_empty() || to.len() > 254 || !to.contains('@') || !to.contains('.') {
-        return Err(InvalidEmail("Alamat email penerima tidak valid.".into()).into());
+        return Err(InvalidEmail("The recipient email address is invalid.".into()).into());
     }
     let subject = input.subject.trim();
     if subject.is_empty() || input.html.trim().is_empty() {
-        return Err(InvalidEmail("Subjek dan isi email wajib diisi.".into()).into());
+        return Err(InvalidEmail("The email subject and body are required.".into()).into());
     }
 
     let id = laravel::str::uuid().to_string();
@@ -64,15 +64,15 @@ pub async fn enqueue_invitation(
 
     enqueue(&MailInput {
         to: to.to_owned(),
-        subject: format!("Undangan bergabung dengan {organization_name} di Stealth"),
+        subject: format!("Invitation to join {organization_name} on Stealth"),
         html: format!(
-            "<p>{escaped_inviter} mengundang Anda bergabung dengan <strong>{escaped_org}</strong> di Stealth.</p>\
-             <p><a href=\"{link}\">Terima undangan</a></p>\
-             <p>Tautan ini berlaku selama 7 hari.</p>"
+            "<p>{escaped_inviter} invited you to join <strong>{escaped_org}</strong> on Stealth.</p>\
+             <p><a href=\"{link}\">Accept the invitation</a></p>\
+             <p>This link is valid for 7 days.</p>"
         ),
         text: format!(
-            "{inviter_name} mengundang Anda bergabung dengan {organization_name} di Stealth.\n\
-             Buka tautan ini untuk menerima: {link}\nTautan berlaku 7 hari."
+            "{inviter_name} invited you to join {organization_name} on Stealth.\n\
+             Open this link to accept: {link}\nThe link is valid for 7 days."
         ),
     })
     .await
@@ -93,16 +93,16 @@ pub async fn enqueue_password_reset(to: &str, reset_url: &str) -> laravel::Resul
 
     enqueue(&MailInput {
         to: to.to_owned(),
-        subject: "Reset password akun Stealth".to_owned(),
+        subject: "Reset your Stealth account password".to_owned(),
         html: format!(
-            "<p>Kami menerima permintaan untuk mengatur ulang password akun Stealth Anda.</p>\
-             <p><a href=\"{escaped_url}\">Atur ulang password</a></p>\
-             <p>Tautan ini berlaku selama 60 menit. Abaikan email ini jika Anda tidak memintanya.</p>"
+            "<p>We received a request to reset the password for your Stealth account.</p>\
+             <p><a href=\"{escaped_url}\">Reset the password</a></p>\
+             <p>This link is valid for 60 minutes. Ignore this email if you did not ask for it.</p>"
         ),
         text: format!(
-            "Kami menerima permintaan untuk mengatur ulang password akun Stealth Anda.\n\
-             Buka tautan berikut untuk melanjutkan: {reset_url}\n\
-             Tautan berlaku selama 60 menit."
+            "We received a request to reset the password for your Stealth account.\n\
+             Open this link to continue: {reset_url}\n\
+             The link is valid for 60 minutes."
         ),
     })
     .await
@@ -272,7 +272,7 @@ async fn deliver_with_fallback(row: &OutboxRow) -> Result<(String, String), Stri
         let provider = match pick_provider(&attempted).await {
             Ok(Some(provider)) => provider,
             Ok(None) => {
-                return Err("Tidak ada provider email yang punya kuota. Atur di Admin Settings.".into());
+                return Err("No email provider has quota left. Configure one in Admin Settings.".into());
             }
             Err(error) => return Err(error.to_string()),
         };
@@ -294,7 +294,7 @@ async fn deliver_with_fallback(row: &OutboxRow) -> Result<(String, String), Stri
         }
     }
 
-    Err("Tidak ada provider email yang punya kuota. Atur di Admin Settings.".into())
+    Err("No email provider has quota left. Configure one in Admin Settings.".into())
 }
 
 async fn pick_provider(excluded: &[String]) -> laravel::Result<Option<String>> {
@@ -333,15 +333,15 @@ async fn deliver(row: &OutboxRow, provider: &str) -> Result<String, DeliveryErro
     let credentials = load_provider(provider)
         .await
         .map_err(|error| DeliveryError::Refused(error.to_string()))?
-        .ok_or_else(|| DeliveryError::Refused("Provider email tidak ditemukan.".into()))?;
+        .ok_or_else(|| DeliveryError::Refused("Email provider not found.".into()))?;
 
     let api_key = credentials
         .api_key_encrypted
         .as_deref()
-        .ok_or_else(|| DeliveryError::Refused("Provider email belum punya API key.".into()))
+        .ok_or_else(|| DeliveryError::Refused("The email provider has no API key yet.".into()))
         .and_then(|sealed| secrets::decrypt(sealed).map_err(|error| DeliveryError::Refused(error.to_string())))?;
     if credentials.from_email.trim().is_empty() {
-        return Err(DeliveryError::Refused("Alamat pengirim email belum diisi.".into()));
+        return Err(DeliveryError::Refused("The sender email address is not set.".into()));
     }
 
     match provider {
@@ -350,15 +350,13 @@ async fn deliver(row: &OutboxRow, provider: &str) -> Result<String, DeliveryErro
             let secret = credentials
                 .api_secret_encrypted
                 .as_deref()
-                .ok_or_else(|| DeliveryError::Refused("Mailjet belum punya API secret.".into()))
+                .ok_or_else(|| DeliveryError::Refused("Mailjet has no API secret yet.".into()))
                 .and_then(|sealed| {
                     secrets::decrypt(sealed).map_err(|error| DeliveryError::Refused(error.to_string()))
                 })?;
             deliver_mailjet(row, &credentials, &api_key, &secret).await
         }
-        other => Err(DeliveryError::Refused(format!(
-            "Provider email tidak dikenal: {other}."
-        ))),
+        other => Err(DeliveryError::Refused(format!("Unknown email provider: {other}."))),
     }
 }
 
@@ -388,7 +386,7 @@ async fn deliver_resend(row: &OutboxRow, provider: &ProviderRow, api_key: &str) 
     let status = response.status().as_u16();
     let body = String::from_utf8_lossy(response.bytes()).into_owned();
     if status == 429 {
-        return Err(DeliveryError::Quota("Kuota provider tercapai.".into()));
+        return Err(DeliveryError::Quota("Provider quota reached.".into()));
     }
     if !response.successful() {
         return Err(DeliveryError::Refused(sanitize(
@@ -402,11 +400,11 @@ async fn deliver_resend(row: &OutboxRow, provider: &ProviderRow, api_key: &str) 
     }
 
     let parsed: serde_json::Value =
-        serde_json::from_str(&body).map_err(|_| DeliveryError::Refused("Resend tidak mengembalikan JSON.".into()))?;
+        serde_json::from_str(&body).map_err(|_| DeliveryError::Refused("Resend did not return JSON.".into()))?;
     parsed["id"]
         .as_str()
         .map(str::to_owned)
-        .ok_or_else(|| DeliveryError::Refused("Resend tidak mengembalikan message id.".into()))
+        .ok_or_else(|| DeliveryError::Refused("Resend did not return a message id.".into()))
 }
 
 async fn deliver_mailjet(
@@ -435,7 +433,7 @@ async fn deliver_mailjet(
     let status = response.status().as_u16();
     let body = String::from_utf8_lossy(response.bytes()).into_owned();
     if status == 429 {
-        return Err(DeliveryError::Quota("Kuota provider tercapai.".into()));
+        return Err(DeliveryError::Quota("Provider quota reached.".into()));
     }
     if !response.successful() {
         return Err(DeliveryError::Refused(sanitize(
@@ -449,15 +447,15 @@ async fn deliver_mailjet(
     }
 
     let parsed: serde_json::Value =
-        serde_json::from_str(&body).map_err(|_| DeliveryError::Refused("Mailjet tidak mengembalikan JSON.".into()))?;
+        serde_json::from_str(&body).map_err(|_| DeliveryError::Refused("Mailjet did not return JSON.".into()))?;
     let message = &parsed["Messages"][0];
     let id = message["To"][0]["MessageUUID"].as_str();
     if message["Status"].as_str() != Some("success") {
-        return Err(DeliveryError::Refused("Mailjet menolak pesan.".into()));
+        return Err(DeliveryError::Refused("Mailjet refused the message.".into()));
     }
 
     id.map(str::to_owned)
-        .ok_or_else(|| DeliveryError::Refused("Mailjet tidak mengembalikan message id.".into()))
+        .ok_or_else(|| DeliveryError::Refused("Mailjet did not return a message id.".into()))
 }
 
 fn sanitize(value: &str, secret: &str) -> String {

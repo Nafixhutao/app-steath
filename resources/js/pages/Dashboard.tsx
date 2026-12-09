@@ -60,7 +60,7 @@ interface RecentDeployment {
 }
 
 function formatTime(value: string | null): string {
-    if (!value) return 'belum ada';
+    if (!value) return 'none yet';
     return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
@@ -79,7 +79,7 @@ function Meter({ label, value, limit, unit }: { label: string; value: number | n
         return (
             <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[12.5px] text-kumo-subtle">{label}</span>
-                <span className="text-[11.5px] text-kumo-subtle">Belum diukur</span>
+                <span className="text-[11.5px] text-kumo-subtle">Not measured yet</span>
             </div>
         );
     }
@@ -127,18 +127,18 @@ export default function Dashboard({
 
     return (
         <>
-            <Head title="Ringkasan" />
+            <Head title="Overview" />
 
             <ConsoleShell
                 user={user}
                 organization={organization}
                 member={member}
-                title="Ringkasan"
-                description={`Kondisi ${organization.name} dalam satu tampilan.`}
+                title="Overview"
+                description={`The state of ${organization.name} at a glance.`}
                 actions={
                     can_manage ? (
                         <LinkButton href="/dashboard/projects" variant="primary" icon={Plus}>
-                            Project baru
+                            New Project
                         </LinkButton>
                     ) : undefined
                 }
@@ -147,25 +147,25 @@ export default function Dashboard({
                     <Stat
                         label="Project"
                         value={`${usage.counts.projects.used} / ${usage.limits.projectsPerOrganization}`}
-                        hint="Project di Organization ini"
+                        hint="Projects in this Organization"
                     />
                     <Stat
                         label="Service"
                         value={`${usage.counts.services.used} / ${serviceLimit}`}
-                        hint={`${runningServices} berjalan`}
+                        hint={`${runningServices} running`}
                     />
                     <Stat
                         label="Database"
                         value={`${usage.counts.databases} / ${databaseLimit}`}
-                        hint="Database terkelola"
+                        hint="Managed Database"
                     />
                     <Stat
-                        label="Service berjalan"
+                        label="Running Services"
                         value={String(runningServices)}
                         hint={
                             runningServices === usage.counts.services.used
-                                ? 'Semua Service aktif'
-                                : 'Ada Service berhenti'
+                                ? 'All Services active'
+                                : 'Some Services are stopped'
                         }
                     />
                 </div>
@@ -173,19 +173,19 @@ export default function Dashboard({
                 <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                     <Card as="section" className="overflow-hidden">
                         <div className="flex items-center justify-between border-b border-kumo-line px-5 py-3">
-                            <h2 className="text-[13.5px] font-medium text-kumo-default">Deployment terakhir</h2>
+                            <h2 className="text-[13.5px] font-medium text-kumo-default">Latest deployment</h2>
                             <Link
                                 href="/dashboard/services"
                                 className="text-[12px] text-kumo-subtle no-underline transition hover:text-kumo-default"
                             >
-                                Semua Service
+                                All Services
                             </Link>
                         </div>
 
                         {recent_deployments.length === 0 ? (
                             <Empty
-                                title="Belum ada Deployment"
-                                hint="Buat Service lalu jalankan deploy pertama dari halaman Service."
+                                title="No Deployments yet"
+                                hint="Create a Service, then run the first deployment from the Service page."
                                 compact
                             />
                         ) : (
@@ -225,8 +225,8 @@ export default function Dashboard({
                     </Card>
 
                     <Card as="section" padding="lg">
-                        <h2 className="text-[13.5px] font-medium text-kumo-default">Kapasitas</h2>
-                        <p className="mt-0.5 text-[11.5px] text-kumo-subtle">Pemakaian terakhir dari Node Agent.</p>
+                        <h2 className="text-[13.5px] font-medium text-kumo-default">Capacity</h2>
+                        <p className="mt-0.5 text-[11.5px] text-kumo-subtle">Latest usage from the Node Agent.</p>
 
                         <div className="mt-4 space-y-3.5">
                             <Meter
@@ -264,26 +264,26 @@ export default function Dashboard({
                         <div>
                             <h2 className="text-[13.5px] font-medium text-kumo-default">Project</h2>
                             <p className="text-[11.5px] text-kumo-subtle">
-                                Satu Project menampung Service, Database, dan Domain.
+                                A Project holds Services, a Database, and Domains.
                             </p>
                         </div>
                         <Link
                             href="/dashboard/projects"
                             className="text-[12px] text-kumo-subtle no-underline transition hover:text-kumo-default"
                         >
-                            Lihat semua
+                            View all
                         </Link>
                     </div>
 
                     {projects.length === 0 ? (
                         <Card>
                             <Empty
-                                title="Belum ada Project"
-                                hint="Mulai dengan membuat Project, lalu tambahkan Service dari repository Git."
+                                title="No Projects yet"
+                                hint="Start by creating a Project, then add a Service from a Git repository."
                                 action={
                                     can_manage ? (
                                         <LinkButton href="/dashboard/projects" variant="primary" icon={Plus}>
-                                            Project baru
+                                            New Project
                                         </LinkButton>
                                     ) : undefined
                                 }
@@ -313,7 +313,7 @@ export default function Dashboard({
                                                     : 'bg-kumo-tint text-kumo-subtle'
                                             }`}
                                         >
-                                            {project.status === 'active' ? 'Aktif' : 'Kosong'}
+                                            {project.status === 'active' ? 'Active' : 'Empty'}
                                         </span>
                                     </div>
                                     <p className="mt-3 text-[11.5px] text-kumo-subtle">

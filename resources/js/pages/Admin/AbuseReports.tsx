@@ -7,8 +7,8 @@ import { Card, Empty, Row, Table, Td, Th } from '../../components/admin-ui';
 import { inputClass, statusLabel } from '../../components/ui';
 
 const reportStatusLabels: Record<string, string> = {
-    new: 'Baru',
-    dismissed: 'Diabaikan',
+    new: 'New',
+    dismissed: 'Dismissed',
 };
 
 function reportStatusLabel(status: string): string {
@@ -50,10 +50,10 @@ export default function AdminAbuseReports({
         <>
             <Head title="Admin · Abuse" />
 
-            <AdminShell user={user} title="Laporan abuse" description="Laporan penyalahgunaan yang masuk.">
+            <AdminShell user={user} title="Abuse reports" description="Incoming abuse reports.">
                 <Card>
                     {reports.data.length === 0 ? (
-                        <Empty>Belum ada laporan.</Empty>
+                        <Empty>No reports yet.</Empty>
                     ) : (
                         <>
                             {reports.data.map((report) => (
@@ -76,7 +76,7 @@ export default function AdminAbuseReports({
                                                 <>
                                                     <select
                                                         name="status"
-                                                        aria-label="Status laporan"
+                                                        aria-label="Report status"
                                                         defaultValue={report.status}
                                                         className={inputClass}
                                                     >
@@ -95,7 +95,7 @@ export default function AdminAbuseReports({
                                                         type="submit"
                                                         disabled={processing}
                                                     >
-                                                        Simpan
+                                                        Save
                                                     </Button>
                                                 </>
                                             )}
@@ -110,31 +110,31 @@ export default function AdminAbuseReports({
 
                 <div className="mt-8">
                     <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-kumo-default uppercase">
-                        Cari lintas Organization
+                        Search across Organizations
                     </h2>
                     <p className="mb-3 text-[12px] text-kumo-subtle">
-                        Cari Organization atau Service, lalu tangguhkan atau pulihkan.
+                        Search for an Organization or Service, then suspend or restore it.
                     </p>
 
                     <form method="get" action="/admin/abuse-reports" className="mb-3 flex gap-2">
                         <input
                             type="search"
                             name="q"
-                            aria-label="Cari Organization atau Service"
+                            aria-label="Search Organization or Service"
                             defaultValue={query}
-                            placeholder="Nama Organization, slug, Service, atau hostname"
+                            placeholder="Organization name, slug, Service, or hostname"
                             className={`${inputClass} min-w-0 flex-1`}
                         />
                         <Button variant="secondary" size="sm" type="submit">
-                            Cari
+                            Search
                         </Button>
                     </form>
 
                     <Card>
                         {query.trim().length === 0 ? (
-                            <Empty>Ketik minimal satu karakter untuk mencari.</Empty>
+                            <Empty>Type at least one character to search.</Empty>
                         ) : resources.length === 0 ? (
-                            <Empty>Tidak ada Organization atau Service yang cocok.</Empty>
+                            <Empty>No matching Organization or Service.</Empty>
                         ) : (
                             <Table>
                                 <thead>
@@ -174,18 +174,18 @@ export default function AdminAbuseReports({
                                                             </p>
                                                         </>
                                                     ) : (
-                                                        <span className="text-[12px] text-kumo-subtle">belum ada</span>
+                                                        <span className="text-[12px] text-kumo-subtle">none yet</span>
                                                     )}
                                                 </Td>
                                                 <Td>
                                                     {organizationSuspended ? (
                                                         <span className="text-[11.5px] text-kumo-warning">
-                                                            Organization ditangguhkan
+                                                            Organization suspended
                                                         </span>
                                                     ) : resource.status ? (
                                                         <StatusBadge status={resource.status} />
                                                     ) : (
-                                                        <span className="text-[12px] text-kumo-subtle">belum ada</span>
+                                                        <span className="text-[12px] text-kumo-subtle">none yet</span>
                                                     )}
                                                 </Td>
                                                 <Td>

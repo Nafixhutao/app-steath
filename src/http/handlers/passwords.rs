@@ -56,7 +56,7 @@ pub async fn send_reset_link(
         passwords.send_reset_link(&form.email).await?;
     }
 
-    Ok(Redirect::back().with("status", "Kalau email itu punya akun, tautan reset sudah dikirim."))
+    Ok(Redirect::back().with("status", "If that email has an account, a reset link has been sent."))
 }
 
 #[laravel::auth::page(reset_password)]

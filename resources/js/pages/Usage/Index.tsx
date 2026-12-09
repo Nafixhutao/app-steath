@@ -89,7 +89,7 @@ function Meter({ used, limit }: { used: number; limit: number }) {
 }
 
 function serviceStatusLabel(status: string): string {
-    return status === 'not_deployed' ? 'Belum di-deploy' : statusLabel(status);
+    return status === 'not_deployed' ? 'Not deployed yet' : statusLabel(status);
 }
 
 export default function UsageIndex({
@@ -114,8 +114,8 @@ export default function UsageIndex({
                 title="Usage"
                 description={
                     usage.capturedAt
-                        ? `Pengukuran terakhir ${new Date(usage.capturedAt).toLocaleString('id-ID')}`
-                        : 'Hitungan langsung dari basis data. Angka CPU/RAM belum tersedia.'
+                        ? `Last measured ${new Date(usage.capturedAt).toLocaleString('en-US')}`
+                        : 'Counted straight from the database. CPU and RAM figures are not available yet.'
                 }
             >
                 <section className="grid gap-3 sm:grid-cols-3">
@@ -135,7 +135,7 @@ export default function UsageIndex({
                 </section>
 
                 <Card as="section" padding="lg" className="mt-4">
-                    <SectionLabel>Batas Resource</SectionLabel>
+                    <SectionLabel>Resource limits</SectionLabel>
                     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[12px] sm:grid-cols-5">
                         <Limit label="Project / Org" value={usage.limits.projectsPerOrganization} />
                         <Limit label="Service / Project" value={usage.limits.servicesPerProject} />
@@ -145,7 +145,7 @@ export default function UsageIndex({
                         <Limit label="Volume / Service" value={`${usage.limits.volumeMbPerService} MB`} />
                         <Limit label="Database" value={`${usage.limits.databaseStorageMb} MB`} />
                         <Limit label="Build / Node" value={usage.limits.buildConcurrencyPerNode} />
-                        <Limit label="Log" value={`${usage.limits.logRetentionDays} hari`} />
+                        <Limit label="Log" value={`${usage.limits.logRetentionDays} days`} />
                     </dl>
                 </Card>
 
@@ -170,7 +170,7 @@ export default function UsageIndex({
                             </div>
                         ))}
                         {usage.projects.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Project.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">No Projects yet.</p>
                         )}
                     </div>
                 </Card>
@@ -194,13 +194,13 @@ export default function UsageIndex({
                                     {serviceStatusLabel(service.status)}
                                 </span>
                                 <span className="text-[11.5px] text-kumo-subtle tabular-nums">
-                                    CPU {service.cpuUsage ?? 'belum ada'}/{service.cpuLimit} · RAM{' '}
-                                    {service.memoryUsageMb ?? 'belum ada'}/{service.memoryLimitMb} MB
+                                    CPU {service.cpuUsage ?? 'none yet'}/{service.cpuLimit} · RAM{' '}
+                                    {service.memoryUsageMb ?? 'none yet'}/{service.memoryLimitMb} MB
                                 </span>
                             </div>
                         ))}
                         {usage.services.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Service.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">No Services yet.</p>
                         )}
                     </div>
                 </Card>
@@ -221,12 +221,12 @@ export default function UsageIndex({
                                 </span>
                                 <span className="text-[11.5px] text-kumo-subtle">{statusLabel(database.status)}</span>
                                 <span className="text-[11.5px] text-kumo-subtle tabular-nums">
-                                    {database.usageMb ?? 'belum ada'}/{database.storageLimitMb} MB
+                                    {database.usageMb ?? 'none yet'}/{database.storageLimitMb} MB
                                 </span>
                             </div>
                         ))}
                         {usage.databases.length === 0 && (
-                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">Belum ada Database.</p>
+                            <p className="px-4 py-6 text-[12.5px] text-kumo-subtle">No Databases yet.</p>
                         )}
                     </div>
                 </Card>

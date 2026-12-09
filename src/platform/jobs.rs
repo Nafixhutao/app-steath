@@ -34,7 +34,7 @@ pub async fn enqueue(kind: &str, payload: &Value) -> laravel::Result<String> {
     )
     .insert_returning_as::<Inserted>()
     .await?
-    .ok_or_else(|| laravel::Error::msg("Job tidak tersimpan."))?;
+    .ok_or_else(|| laravel::Error::msg("The Job was not saved."))?;
 
     Ok(job.id)
 }

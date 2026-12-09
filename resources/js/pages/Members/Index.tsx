@@ -69,21 +69,21 @@ export default function MembersIndex({
 
     return (
         <>
-            <Head title="Anggota" />
+            <Head title="Members" />
 
             <ConsoleShell
                 user={user}
                 organization={organization}
                 member={member}
-                title="Anggota"
-                description={`${members.length} anggota di ${organization.name}`}
+                title="Members"
+                description={`${members.length} members in ${organization.name}`}
             >
                 {can_manage && (
                     <Card as="section" padding="lg" className="mb-6">
-                        <CardTitle>Undang anggota</CardTitle>
+                        <CardTitle>Invite members</CardTitle>
                         <CardDescription>
-                            Undangan berlaku 7 hari. Email dikirim lewat konfigurasi mail platform; tautannya juga bisa
-                            disalin dari daftar di bawah.
+                            Invitations are valid for 7 days. The email is sent through the platform mail configuration; the link can also
+                            copied from the list below.
                         </CardDescription>
                         <Form
                             action="/dashboard/members/invite"
@@ -115,7 +115,7 @@ export default function MembersIndex({
                                         </select>
                                     </label>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Mengirim…' : 'Kirim undangan'}
+                                        {processing ? 'Sending…' : 'Send invitation'}
                                     </Button>
                                 </>
                             )}
@@ -126,7 +126,7 @@ export default function MembersIndex({
                 {invitations.length > 0 && (
                     <Card as="section" className="mb-6 overflow-hidden">
                         <div className="border-b border-kumo-line px-4 py-2.5 text-[11.5px] text-kumo-subtle">
-                            Undangan menunggu
+                            Pending invitations
                         </div>
                         {invitations.map((invitation) => {
                             const link = `/invite/${invitation.id}`;
@@ -148,13 +148,13 @@ export default function MembersIndex({
                                         onClick={() => {
                                             void navigator.clipboard
                                                 .writeText(`${window.location.origin}${link}`)
-                                                .then(() => toast('Tautan undangan disalin.'))
+                                                .then(() => toast('Invitation link copied.'))
                                                 .catch(() =>
-                                                    toast('Tautan gagal disalin. Salin manual dari browser.', 'error'),
+                                                    toast('Failed to copy the link. Copy it from the browser manually.', 'error'),
                                                 );
                                         }}
                                     >
-                                        Salin tautan
+                                        Copy link
                                     </Button>
                                     {can_manage && (
                                         <Button
@@ -163,7 +163,7 @@ export default function MembersIndex({
                                             type="button"
                                             onClick={() => setCancelling(invitation)}
                                         >
-                                            Batalkan
+                                            Cancel
                                         </Button>
                                     )}
                                 </div>
@@ -185,7 +185,7 @@ export default function MembersIndex({
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-[13px] font-medium text-kumo-strong">
                                         {entry.name}
-                                        {isSelf && <span className="ml-2 text-[11px] text-kumo-subtle">(Anda)</span>}
+                                        {isSelf && <span className="ml-2 text-[11px] text-kumo-subtle">(you)</span>}
                                     </p>
                                     <p className="truncate text-[11.5px] text-kumo-subtle">{entry.email}</p>
                                 </div>
@@ -212,7 +212,7 @@ export default function MembersIndex({
                                                     type="submit"
                                                     disabled={processing}
                                                 >
-                                                    Simpan
+                                                    Save
                                                 </Button>
                                             </>
                                         )}
@@ -230,7 +230,7 @@ export default function MembersIndex({
                                         type="button"
                                         onClick={() => setRemoving(entry)}
                                     >
-                                        Keluarkan
+                                        Remove
                                     </Button>
                                 )}
                             </div>
@@ -243,13 +243,13 @@ export default function MembersIndex({
                 <ConfirmModal
                     open
                     onClose={() => setCancelling(null)}
-                    title="Batalkan undangan"
+                    title="Cancel invitation"
                     description={cancelling.email}
                     action={`/dashboard/members/invitations/${cancelling.id}`}
-                    confirmLabel="Batalkan undangan"
+                    confirmLabel="Cancel invitation"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Tautan undangan berhenti berlaku. Orang ini tidak bisa bergabung memakai tautan tersebut.
+                        The invitation link stops working. This person can no longer join with that link.
                     </p>
                 </ConfirmModal>
             )}
@@ -258,14 +258,14 @@ export default function MembersIndex({
                 <ConfirmModal
                     open
                     onClose={() => setRemoving(null)}
-                    title="Keluarkan anggota"
+                    title="Remove member"
                     description={removing.name}
                     action={`/dashboard/members/${removing.id}`}
-                    confirmLabel="Keluarkan"
+                    confirmLabel="Remove"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        {removing.email} kehilangan akses ke {organization.name}. Tindakan ini bisa diulang dengan
-                        mengundang kembali.
+                        {removing.email} loses access to {organization.name}. This action can be undone by
+                        inviting them again.
                     </p>
                 </ConfirmModal>
             )}

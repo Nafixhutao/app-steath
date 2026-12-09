@@ -180,14 +180,14 @@ async fn head_sha(repo_url: &str, candidate_branches: &[String]) -> laravel::Res
     let output = match tokio::time::timeout(GIT_TIMEOUT, command.output()).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
-            return Err(laravel::Error::msg(format!("git ls-remote gagal: {error}")));
+            return Err(laravel::Error::msg(format!("git ls-remote failed: {error}")));
         }
-        Err(_) => return Err(laravel::Error::msg("git ls-remote melewati batas waktu")),
+        Err(_) => return Err(laravel::Error::msg("git ls-remote timed out")),
     };
 
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
-        return Err(laravel::Error::msg(format!("git ls-remote gagal: {}", message.trim())));
+        return Err(laravel::Error::msg(format!("git ls-remote failed: {}", message.trim())));
     }
 
     Ok(pick_longest_head(&String::from_utf8_lossy(&output.stdout), &references))
