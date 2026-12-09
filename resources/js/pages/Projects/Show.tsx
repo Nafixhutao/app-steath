@@ -165,7 +165,7 @@ export default function ProjectShow({
                         ? project.databaseEngine === 'mysql'
                             ? 'MySQL 8'
                             : 'PostgreSQL 16'
-                         : 'No Database'
+                        : 'No Database'
                 }`}
                 actions={
                     can_manage ? (
@@ -311,8 +311,8 @@ export default function ProjectShow({
                         <Card padding="lg">
                             <h3 className="text-[14px] font-medium">No Databases yet</h3>
                             <p className="mt-1 max-w-lg text-[12.5px] text-kumo-subtle">
-                                The platform Database runs on the same Project network and is reached by Services through the alias{' '}
-                                <span className="font-mono text-kumo-default">db</span>.
+                                The platform Database runs on the same Project network and is reached by Services
+                                through the alias <span className="font-mono text-kumo-default">db</span>.
                             </p>
                             {can_manage ? (
                                 <Form
@@ -631,8 +631,8 @@ export default function ProjectShow({
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
                                     Every object in the Bucket is deleted too. Type{' '}
-                                    <span className="font-mono text-kumo-default">{bucketDelete.name}</span> to
-                                    to confirm.
+                                    <span className="font-mono text-kumo-default">{bucketDelete.name}</span> to to
+                                    confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -684,8 +684,7 @@ export default function ProjectShow({
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
                                     Deleting the Database deletes all of its data too. Type{' '}
-                                    <span className="font-mono text-kumo-default">{project.name}</span> to
-                                    to confirm.
+                                    <span className="font-mono text-kumo-default">{project.name}</span> to to confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -854,8 +853,7 @@ export default function ProjectShow({
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
                                     This action cannot be undone. Type{' '}
-                                    <span className="font-mono text-kumo-default">{project.name}</span> to
-                                    to confirm.
+                                    <span className="font-mono text-kumo-default">{project.name}</span> to to confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -884,8 +882,8 @@ export default function ProjectShow({
                 tone="primary"
             >
                 <p className="text-[12.5px] text-kumo-subtle">
-                    A new password is created and the old one stops working at once. Redeploy the Service so the
-                    new DATABASE_URL is used.
+                    A new password is created and the old one stops working at once. Redeploy the Service so the new
+                    DATABASE_URL is used.
                 </p>
             </ConfirmModal>
         </>

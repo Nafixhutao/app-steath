@@ -21,9 +21,7 @@ export default function AdminUsers({ user, users }: { user: AdminUser; users: Pa
             <AdminShell user={user} title="Users" description={`${users.total} registered accounts.`}>
                 <Card>
                     {users.data.length === 0 ? (
-                        <Empty hint="New users show up here after they sign up.">
-                            No Users yet.
-                        </Empty>
+                        <Empty hint="New users show up here after they sign up.">No Users yet.</Empty>
                     ) : (
                         <>
                             <Table>

@@ -14,8 +14,8 @@ export default function AbuseReport() {
                 <Card as="section" className="w-full max-w-[560px] p-6 sm:p-7">
                     <h1 className="text-[22px] font-semibold tracking-tight">Report abuse</h1>
                     <p className="mt-1 text-[13px] leading-relaxed text-kumo-subtle">
-                        Report a Service that may break the platform rules. Include enough detail
-                        for the team to review it.
+                        Report a Service that may break the platform rules. Include enough detail for the team to review
+                        it.
                     </p>
 
                     {sent && (

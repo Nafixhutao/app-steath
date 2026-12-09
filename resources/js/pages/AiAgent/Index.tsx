@@ -490,7 +490,7 @@ export default function AiAgentIndex({
                                     ) : (
                                         <div className="flex-1 overflow-auto px-4 py-3">
                                             {diff === null ? (
-                                                <p className="text-[12px] text-kumo-subtle">Memuat diff…</p>
+                                                <p className="text-[12px] text-kumo-subtle">Loading diff…</p>
                                             ) : diff.files.length === 0 ? (
                                                 <p className="text-[12px] text-kumo-subtle">No changes yet.</p>
                                             ) : (
@@ -508,7 +508,9 @@ export default function AiAgentIndex({
                                 </>
                             ) : (
                                 <div className="flex flex-1 items-center justify-center px-4 py-10">
-                                    <p className="text-[12.5px] text-kumo-subtle">Select a session or create a new one.</p>
+                                    <p className="text-[12.5px] text-kumo-subtle">
+                                        Select a session or create a new one.
+                                    </p>
                                 </div>
                             )}
                         </Card>
@@ -527,8 +529,8 @@ export default function AiAgentIndex({
                     confirmLabel="Delete session"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        The session is stopped and its conversation history is removed from the list. Changes already pushed to
-                        branch tetap aman.
+                        The session is stopped and its conversation history is removed from the list. Changes already
+                        pushed to the branch stay safe.
                     </p>
                 </ConfirmModal>
             )}

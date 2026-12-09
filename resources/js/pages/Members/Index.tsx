@@ -82,8 +82,8 @@ export default function MembersIndex({
                     <Card as="section" padding="lg" className="mb-6">
                         <CardTitle>Invite members</CardTitle>
                         <CardDescription>
-                            Invitations are valid for 7 days. The email is sent through the platform mail configuration; the link can also
-                            copied from the list below.
+                            Invitations are valid for 7 days. The email is sent through the platform mail configuration;
+                            the link can also copied from the list below.
                         </CardDescription>
                         <Form
                             action="/dashboard/members/invite"
@@ -150,7 +150,10 @@ export default function MembersIndex({
                                                 .writeText(`${window.location.origin}${link}`)
                                                 .then(() => toast('Invitation link copied.'))
                                                 .catch(() =>
-                                                    toast('Failed to copy the link. Copy it from the browser manually.', 'error'),
+                                                    toast(
+                                                        'Failed to copy the link. Copy it from the browser manually.',
+                                                        'error',
+                                                    ),
                                                 );
                                         }}
                                     >
@@ -264,8 +267,8 @@ export default function MembersIndex({
                     confirmLabel="Remove"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        {removing.email} loses access to {organization.name}. This action can be undone by
-                        inviting them again.
+                        {removing.email} loses access to {organization.name}. This action can be undone by inviting them
+                        again.
                     </p>
                 </ConfirmModal>
             )}

@@ -321,7 +321,8 @@ export default function EnvironmentVariablesIndex({
                     action={`/dashboard/services/${service.id}/environment-variables/${deleting.id}`}
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        This variable is removed from the Service. Redeploy so the Service uses the latest configuration.
+                        This variable is removed from the Service. Redeploy so the Service uses the latest
+                        configuration.
                     </p>
                 </ConfirmModal>
             )}

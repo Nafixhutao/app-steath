@@ -135,7 +135,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                             ? project.databaseEngine === 'mysql'
                                                 ? 'MySQL 8'
                                                 : 'PostgreSQL 16'
-                                             : 'No Database'}
+                                            : 'No Database'}
                                     </span>
                                     <span className="ml-auto inline-flex items-center gap-1.5">
                                         <span

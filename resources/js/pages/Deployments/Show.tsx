@@ -194,8 +194,8 @@ export default function DeploymentShow({
                 tone="primary"
             >
                 <p className="text-[12.5px] text-kumo-subtle">
-                    This Deployment's image runs again without a rebuild. The active Deployment that is currently running will
-                    digantikan.
+                    This Deployment's image runs again without a rebuild. The active Deployment that is currently
+                    running will be replaced.
                 </p>
             </ConfirmModal>
         </>

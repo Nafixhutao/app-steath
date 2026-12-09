@@ -94,7 +94,9 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                         <p className="truncate text-[13px] text-kumo-strong">{incident.title}</p>
                                         <p className="text-[11.5px] text-kumo-subtle">
                                             Started {formatTime(incident.startedAt)}
-                                            {incident.resolvedAt ? ` · resolved ${formatTime(incident.resolvedAt)}` : ''}
+                                            {incident.resolvedAt
+                                                ? ` · resolved ${formatTime(incident.resolvedAt)}`
+                                                : ''}
                                         </p>
                                         {Array.isArray(incident.services) && incident.services.length > 0 && (
                                             <p className="mt-0.5 truncate text-[11px] text-kumo-subtle">

@@ -170,8 +170,8 @@ export default function SettingsIndex({
                     <DangerCard className="mt-8">
                         <CardTitle tone="danger">Delete Organization</CardTitle>
                         <p className="mt-1 max-w-xl text-[12.5px] text-kumo-subtle">
-                            Deleting the Organization deletes every Project, Service, Database, Domain, and Backup inside
-                            it. This action cannot be undone.
+                            Deleting the Organization deletes every Project, Service, Database, Domain, and Backup
+                            inside it. This action cannot be undone.
                         </p>
                         <Button
                             variant="secondary-destructive"

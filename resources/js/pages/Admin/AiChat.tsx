@@ -582,7 +582,8 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                     <Card padding="lg">
                         <p className="text-[13px] text-kumo-default">The Console Assistant is not enabled yet.</p>
                         <p className="mt-1 text-[12.5px] text-kumo-subtle">
-                            Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> on this deployment.
+                            Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> on this
+                            deployment.
                         </p>
                     </Card>
                 ) : (
@@ -840,8 +841,8 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     <div className="rounded-lg bg-kumo-elevated px-3 py-2.5 ring ring-kumo-hairline">
                                         <p className="text-[12.5px] text-kumo-default">Ask about platform status.</p>
                                         <p className="mt-1 text-[11.5px] text-kumo-subtle">
-                                            For example: “which deployments failed today”, “how many active users”, “is the
-                                            agent healthy”. Available tools:{' '}
+                                            For example: “which deployments failed today”, “how many active users”, “is
+                                            the agent healthy”. Available tools:{' '}
                                             {(status?.tools ?? []).join(', ') || 'none yet'}.
                                         </p>
                                     </div>

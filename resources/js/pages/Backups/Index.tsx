@@ -215,9 +215,7 @@ export default function BackupsIndex({
                         <CardTitle>Restore history</CardTitle>
                     </div>
                     {restores.length === 0 ? (
-                        <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">
-                            No restore requests yet.
-                        </p>
+                        <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">No restore requests yet.</p>
                     ) : (
                         restores.map((restore) => (
                             <div
@@ -270,9 +268,10 @@ export default function BackupsIndex({
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Services using this target are stopped, the data is replaced, and then they are started again.
-                                    Type <span className="font-mono text-kumo-default">{restoring.targetName}</span>{' '}
-                                    to confirm.
+                                    Services using this target are stopped, the data is replaced, and then they are
+                                    started again. Type{' '}
+                                    <span className="font-mono text-kumo-default">{restoring.targetName}</span> to
+                                    confirm.
                                 </p>
                                 <input
                                     name="confirmation"

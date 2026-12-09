@@ -40,7 +40,12 @@ export default function InvitationShow({
                     </p>
 
                     {invitation.accepted && (
-                        <Banner className="mt-4" size="sm" variant="alert" description="This invitation has already been used." />
+                        <Banner
+                            className="mt-4"
+                            size="sm"
+                            variant="alert"
+                            description="This invitation has already been used."
+                        />
                     )}
                     {!invitation.accepted && invitation.expired && (
                         <Banner

@@ -583,8 +583,7 @@ export default function ServiceShow({
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Type <span className="font-mono text-kumo-default">{service.name}</span> to
-                                    confirm.
+                                    Type <span className="font-mono text-kumo-default">{service.name}</span> to confirm.
                                 </p>
                                 <input
                                     name="confirmation"

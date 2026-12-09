@@ -241,8 +241,8 @@ export default function DomainsIndex({
                     action={`/dashboard/services/${deleting.serviceId}/domain`}
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        The Custom Domain and its TLS certificate are deleted. DNS records on your side are not removed, so
-                        delete them too once they are unused.
+                        The Custom Domain and its TLS certificate are deleted. DNS records on your side are not removed,
+                        so delete them too once they are unused.
                     </p>
                 </ConfirmModal>
             )}
