@@ -1,5 +1,5 @@
 @startuml
-title Gambar 4 — Use Case Modul Project dan Service
+title Figure 4 — Use Case Module: Project and Service
 
 left to right direction
 skinparam shadowing false
@@ -11,21 +11,21 @@ skinparam usecase {
 }
 
 actor "Customer" as C
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
 rectangle "Stealth Hosting — Console (Control Plane)" {
 
   package "Project" {
-    usecase "UC-16\nMembuat Project" as UC16
-    usecase "UC-17\nMelihat Daftar Project" as UC17
-    usecase "UC-18\nMemperbarui Project" as UC18
-    usecase "UC-19\nMenghapus Project" as UC19
+    usecase "UC-16\nCreate a Project" as UC16
+    usecase "UC-17\nView the Project List" as UC17
+    usecase "UC-18\nUpdate a Project" as UC18
+    usecase "UC-19\nDelete a Project" as UC19
   }
 
   package "Service" {
-    usecase "UC-20\nMembuat Service" as UC20
-    usecase "UC-21\nMelihat Detail Service" as UC21
-    usecase "UC-22\nMenghapus Service" as UC22
+    usecase "UC-20\nCreate a Service" as UC20
+    usecase "UC-21\nView Service Details" as UC21
+    usecase "UC-22\nDelete a Service" as UC22
   }
 }
 

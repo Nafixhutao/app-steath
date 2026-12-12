@@ -117,7 +117,7 @@ async fn creates_and_resolves_an_incident(app: Application) -> laravel::Result<(
             ("title", "Database lambat"),
             ("severity", "warning"),
             ("services", "api, web"),
-            ("message", "Investigasi awal"),
+            ("message", "Initial investigation"),
         ])
         .await
         .assert_redirect_to("/admin/incidents");

@@ -96,7 +96,7 @@ interface ServiceSummary {
 }
 
 function serviceStatusLabel(status: string): string {
-    return status === 'not_deployed' ? 'Belum di-deploy' : statusLabel(status);
+    return status === 'not_deployed' ? 'Not deployed yet' : statusLabel(status);
 }
 
 export default function ProjectShow({
@@ -141,13 +141,13 @@ export default function ProjectShow({
                 headers: { Accept: 'application/json' },
             });
             if (!response.ok) {
-                toast('Kredensial Bucket gagal dimuat. Coba lagi.', 'error');
+                toast('Failed to load the Bucket credentials. Try again.', 'error');
                 return;
             }
             const secret = (await response.json()) as { accessKey: string; secretKey: string };
             setBucketSecrets((current) => ({ ...current, [bucket.id]: secret }));
         } catch {
-            toast('Kredensial Bucket gagal dimuat. Periksa koneksi.', 'error');
+            toast('Failed to load the Bucket credentials. Check the connection.', 'error');
         }
     }
 
@@ -165,7 +165,7 @@ export default function ProjectShow({
                         ? project.databaseEngine === 'mysql'
                             ? 'MySQL 8'
                             : 'PostgreSQL 16'
-                        : 'Tanpa Database'
+                        : 'No Database'
                 }`}
                 actions={
                     can_manage ? (
@@ -176,10 +176,10 @@ export default function ProjectShow({
                                 type="button"
                                 onClick={() => setRenaming((open) => !open)}
                             >
-                                Ganti nama
+                                Rename
                             </Button>
                             <Button variant="primary" type="button" onClick={() => setServiceModal(true)} icon={Plus}>
-                                Service baru
+                                New Service
                             </Button>
                         </div>
                     ) : undefined
@@ -195,7 +195,7 @@ export default function ProjectShow({
 
                 {renaming && can_manage && (
                     <Card as="section" padding="lg" className="mb-4">
-                        <CardTitle>Ganti nama Project</CardTitle>
+                        <CardTitle>Rename Project</CardTitle>
                         <Form
                             action={`/dashboard/projects/${project.id}`}
                             method="patch"
@@ -205,7 +205,7 @@ export default function ProjectShow({
                             {({ errors, processing }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-1 block text-[11.5px] text-kumo-subtle">Nama</span>
+                                        <span className="mb-1 block text-[11.5px] text-kumo-subtle">Name</span>
                                         <input
                                             name="name"
                                             defaultValue={project.name}
@@ -230,7 +230,7 @@ export default function ProjectShow({
                                         {errors.slug && <FieldError id="rename-slug-error">{errors.slug}</FieldError>}
                                     </label>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                        {processing ? 'Saving…' : 'Save'}
                                     </Button>
                                     <Button
                                         variant="secondary"
@@ -238,7 +238,7 @@ export default function ProjectShow({
                                         onClick={() => setRenaming(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                 </>
                             )}
@@ -254,9 +254,9 @@ export default function ProjectShow({
 
                     {services.length === 0 ? (
                         <Card className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                            <h3 className="text-[15px] font-medium">Belum ada Service</h3>
+                            <h3 className="text-[15px] font-medium">No Services yet</h3>
                             <p className="mt-1 max-w-md text-[12.5px] text-kumo-subtle">
-                                Service dibangun dari repository Git dan di-deploy sebagai container.
+                                Services are built from a Git repository and deployed as containers.
                             </p>
                             {can_manage && (
                                 <Button
@@ -266,7 +266,7 @@ export default function ProjectShow({
                                     icon={Plus}
                                     className="mt-4"
                                 >
-                                    Service baru
+                                    New Service
                                 </Button>
                             )}
                         </Card>
@@ -309,10 +309,10 @@ export default function ProjectShow({
 
                     {database.database === null ? (
                         <Card padding="lg">
-                            <h3 className="text-[14px] font-medium">Belum ada Database</h3>
+                            <h3 className="text-[14px] font-medium">No Databases yet</h3>
                             <p className="mt-1 max-w-lg text-[12.5px] text-kumo-subtle">
-                                Database platform berjalan di network Project yang sama dan diakses Service lewat alias{' '}
-                                <span className="font-mono text-kumo-default">db</span>.
+                                The platform Database runs on the same Project network and is reached by Services
+                                through the alias <span className="font-mono text-kumo-default">db</span>.
                             </p>
                             {can_manage ? (
                                 <Form
@@ -337,7 +337,7 @@ export default function ProjectShow({
                                                     </select>
                                                 )}
                                             </Field>
-                                            <Field label="Batas penyimpanan (MB)" error={errors.storage_limit_mb}>
+                                            <Field label="Storage limit (MB)" error={errors.storage_limit_mb}>
                                                 {({ id, describedBy, invalid }) => (
                                                     <input
                                                         id={id}
@@ -353,14 +353,14 @@ export default function ProjectShow({
                                                 )}
                                             </Field>
                                             <Button variant="primary" type="submit" disabled={processing}>
-                                                {processing ? 'Menyiapkan…' : 'Buat Database'}
+                                                {processing ? 'Provisioning…' : 'Create Database'}
                                             </Button>
                                         </>
                                     )}
                                 </Form>
                             ) : (
                                 <p className="mt-3 text-[12px] text-kumo-subtle">
-                                    Hanya owner atau admin yang bisa membuat Database.
+                                    Only the owner or an admin can create a Database.
                                 </p>
                             )}
                         </Card>
@@ -390,7 +390,7 @@ export default function ProjectShow({
                                 <div className="flex items-center gap-2">
                                     <span className="text-[12px] text-kumo-subtle">
                                         {database.database.usageMb === null
-                                            ? 'Usage tidak tersedia'
+                                            ? 'Usage unavailable'
                                             : `${database.database.usageMb} MB / ${database.database.storageLimitMb} MB`}
                                     </span>
                                     {can_manage && (
@@ -426,7 +426,7 @@ export default function ProjectShow({
                                                 type="button"
                                                 onClick={() => setDatabaseDeleteOpen(true)}
                                             >
-                                                Hapus
+                                                Delete
                                             </Button>
                                         </>
                                     )}
@@ -438,7 +438,7 @@ export default function ProjectShow({
                                     className="mt-3"
                                     size="sm"
                                     variant="alert"
-                                    description="Kredensial Database berubah. Deploy ulang Service agar DATABASE_URL baru dipakai."
+                                    description="The Database credentials changed. Redeploy the Service so the new DATABASE_URL is used."
                                 />
                             )}
 
@@ -473,7 +473,7 @@ export default function ProjectShow({
                             >
                                 {({ errors, processing }) => (
                                     <>
-                                        <Field label="Nama Bucket" error={errors.name}>
+                                        <Field label="Bucket name" error={errors.name}>
                                             {({ id, describedBy, invalid }) => (
                                                 <input
                                                     id={id}
@@ -488,7 +488,7 @@ export default function ProjectShow({
                                                 />
                                             )}
                                         </Field>
-                                        <Field label="Kuota (MB)" error={errors.quota_mb}>
+                                        <Field label="Quota (MB)" error={errors.quota_mb}>
                                             {({ id, describedBy, invalid }) => (
                                                 <input
                                                     id={id}
@@ -505,10 +505,10 @@ export default function ProjectShow({
                                         </Field>
                                         <label className="flex h-[36px] items-center gap-2 text-[12.5px] text-kumo-subtle">
                                             <input name="public" type="checkbox" className="accent-kumo-brand" />
-                                            Publik
+                                            Public
                                         </label>
                                         <Button variant="primary" type="submit" disabled={processing}>
-                                            {processing ? 'Menyiapkan…' : 'Buat Bucket'}
+                                            {processing ? 'Provisioning…' : 'Create Bucket'}
                                         </Button>
                                     </>
                                 )}
@@ -536,7 +536,7 @@ export default function ProjectShow({
                                                         {bucket.name}
                                                     </span>
                                                     <span className="text-[11.5px] text-kumo-subtle">
-                                                        {bucket.public ? 'Publik' : 'Privat'} · {bucket.status} ·{' '}
+                                                        {bucket.public ? 'Public' : 'Private'} · {bucket.status} ·{' '}
                                                         {bucket.usageMb === null
                                                             ? `${bucket.quotaMb} MB`
                                                             : `${bucket.usageMb} / ${bucket.quotaMb} MB`}
@@ -550,7 +550,7 @@ export default function ProjectShow({
                                                             type="button"
                                                             onClick={() => void revealBucket(bucket)}
                                                         >
-                                                            {secret ? 'Sembunyikan' : 'Reveal'}
+                                                            {secret ? 'Hide' : 'Reveal'}
                                                         </Button>
                                                         <Button
                                                             variant="secondary-destructive"
@@ -558,7 +558,7 @@ export default function ProjectShow({
                                                             type="button"
                                                             onClick={() => setBucketDelete(bucket)}
                                                         >
-                                                            Hapus
+                                                            Delete
                                                         </Button>
                                                     </div>
                                                 )}
@@ -587,7 +587,7 @@ export default function ProjectShow({
                     <DangerCard className="mt-8">
                         <CardTitle tone="danger">Area berbahaya</CardTitle>
                         <CardDescription>
-                            Menghapus Project menghapus semua Service dan Database di dalamnya.
+                            Deleting a Project deletes every Service and Database inside it.
                         </CardDescription>
                         <Button
                             variant="secondary-destructive"
@@ -595,7 +595,7 @@ export default function ProjectShow({
                             className="mt-3"
                             onClick={() => setDeleteOpen(true)}
                         >
-                            Hapus Project
+                            Delete Project
                         </Button>
                     </DangerCard>
                 )}
@@ -611,7 +611,7 @@ export default function ProjectShow({
                         <Modal
                             open
                             onClose={() => setBucketDelete(null)}
-                            title="Hapus Bucket"
+                            title="Delete Bucket"
                             footer={
                                 <>
                                     <Button
@@ -620,19 +620,19 @@ export default function ProjectShow({
                                         type="button"
                                         onClick={() => setBucketDelete(null)}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="destructive" type="submit" disabled={processing}>
-                                        Hapus Bucket
+                                        Delete Bucket
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Semua objek di Bucket ikut terhapus. Ketik{' '}
-                                    <span className="font-mono text-kumo-default">{bucketDelete.name}</span> untuk
-                                    konfirmasi.
+                                    Every object in the Bucket is deleted too. Type{' '}
+                                    <span className="font-mono text-kumo-default">{bucketDelete.name}</span> to to
+                                    confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -664,7 +664,7 @@ export default function ProjectShow({
                         <Modal
                             open
                             onClose={() => setDatabaseDeleteOpen(false)}
-                            title="Hapus Database"
+                            title="Delete Database"
                             footer={
                                 <>
                                     <Button
@@ -673,19 +673,18 @@ export default function ProjectShow({
                                         type="button"
                                         onClick={() => setDatabaseDeleteOpen(false)}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="destructive" type="submit" disabled={processing}>
-                                        Hapus Database
+                                        Delete Database
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Menghapus Database ikut menghapus seluruh datanya. Ketik{' '}
-                                    <span className="font-mono text-kumo-default">{project.name}</span> untuk
-                                    konfirmasi.
+                                    Deleting the Database deletes all of its data too. Type{' '}
+                                    <span className="font-mono text-kumo-default">{project.name}</span> to to confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -713,7 +712,7 @@ export default function ProjectShow({
                         <Modal
                             open
                             onClose={() => setServiceModal(false)}
-                            title="Service baru"
+                            title="New Service"
                             footer={
                                 <>
                                     <Button
@@ -722,20 +721,20 @@ export default function ProjectShow({
                                         onClick={() => setServiceModal(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Membuat…' : 'Buat Service'}
+                                        {processing ? 'Creating…' : 'Create Service'}
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-4">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Service dibangun dari branch repository. Deploy pertama dijalankan dari halaman
+                                    The Service is built from the repository branch. The first deploy runs from the
                                     Service.
                                 </p>
-                                <Field label="Nama Service" error={errors.name}>
+                                <Field label="Service name" error={errors.name}>
                                     {({ id, describedBy, invalid }) => (
                                         <input
                                             id={id}
@@ -834,7 +833,7 @@ export default function ProjectShow({
                         <Modal
                             open
                             onClose={() => setDeleteOpen(false)}
-                            title="Hapus Project"
+                            title="Delete Project"
                             footer={
                                 <>
                                     <Button
@@ -843,19 +842,18 @@ export default function ProjectShow({
                                         type="button"
                                         onClick={() => setDeleteOpen(false)}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="destructive" type="submit" disabled={processing}>
-                                        Hapus Project
+                                        Delete Project
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Tindakan ini tidak bisa dibatalkan. Ketik{' '}
-                                    <span className="font-mono text-kumo-default">{project.name}</span> untuk
-                                    konfirmasi.
+                                    This action cannot be undone. Type{' '}
+                                    <span className="font-mono text-kumo-default">{project.name}</span> to to confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -884,8 +882,8 @@ export default function ProjectShow({
                 tone="primary"
             >
                 <p className="text-[12.5px] text-kumo-subtle">
-                    Password baru dibuat dan password lama langsung berhenti berlaku. Deploy ulang Service agar
-                    DATABASE_URL baru dipakai.
+                    A new password is created and the old one stops working at once. Redeploy the Service so the new
+                    DATABASE_URL is used.
                 </p>
             </ConfirmModal>
         </>

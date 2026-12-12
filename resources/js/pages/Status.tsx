@@ -14,17 +14,17 @@ interface PublicIncident {
 
 const overallLabel: Record<string, { title: string; tone: string; dot: string }> = {
     operational: {
-        title: 'Semua sistem beroperasi normal',
+        title: 'All systems operational',
         tone: 'text-kumo-success',
         dot: 'bg-kumo-success',
     },
     degraded: {
-        title: 'Sebagian layanan mengalami gangguan',
+        title: 'Some services are degraded',
         tone: 'text-kumo-warning',
         dot: 'bg-kumo-warning',
     },
     outage: {
-        title: 'Terjadi gangguan layanan utama',
+        title: 'A major service outage is in progress',
         tone: 'text-kumo-danger',
         dot: 'bg-kumo-danger',
     },
@@ -54,22 +54,22 @@ export default function PublicStatus({
 
     return (
         <>
-            <Head title="Status Layanan · Stealth" />
+            <Head title="Service Status · Stealth" />
 
             <main className="min-h-[100dvh] bg-kumo-canvas px-4 py-12 text-kumo-strong">
                 <div className="mx-auto max-w-[760px] space-y-6">
                     <header className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h1 className="text-[22px] font-semibold tracking-tight">Status Layanan</h1>
+                            <h1 className="text-[22px] font-semibold tracking-tight">Service Status</h1>
                             <p className="mt-1 text-[13px] text-kumo-subtle">
-                                Ringkasan kesehatan platform dan riwayat insiden publik.
+                                Platform health summary and public incident history.
                             </p>
                         </div>
                         <Link
                             href="/login"
                             className="text-[12.5px] font-medium text-kumo-link no-underline hover:underline"
                         >
-                            Masuk ke dasbor
+                            Sign in to the dashboard
                         </Link>
                     </header>
 
@@ -84,7 +84,7 @@ export default function PublicStatus({
                             <p className="mt-1 text-[15px] font-semibold capitalize text-kumo-strong">{database}</p>
                         </div>
                         <div className="rounded-lg bg-kumo-base p-4 shadow-xs ring ring-kumo-line">
-                            <p className="text-[11.5px] text-kumo-subtle">Node Agent Sehat</p>
+                            <p className="text-[11.5px] text-kumo-subtle">Node Agent Healthy</p>
                             <p className="mt-1 text-[15px] font-semibold tabular-nums text-kumo-strong">
                                 {nodes_healthy} / {nodes_total}
                             </p>
@@ -93,11 +93,11 @@ export default function PublicStatus({
 
                     <Card as="section" className="overflow-hidden">
                         <div className="border-b border-kumo-line px-5 py-3">
-                            <CardTitle>Riwayat Insiden</CardTitle>
+                            <CardTitle>Incident History</CardTitle>
                         </div>
                         {incidents.length === 0 ? (
                             <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">
-                                Belum ada insiden yang tercatat.
+                                No incidents recorded yet.
                             </p>
                         ) : (
                             incidents.map((incident) => (
@@ -117,8 +117,8 @@ export default function PublicStatus({
                                         </p>
                                     )}
                                     <p className="mt-1.5 text-[11.5px] text-kumo-subtle">
-                                        Mulai {formatTime(incident.startedAt)}
-                                        {incident.resolvedAt ? ` · Selesai ${formatTime(incident.resolvedAt)}` : ''}
+                                        Started {formatTime(incident.startedAt)}
+                                        {incident.resolvedAt ? ` · Resolved ${formatTime(incident.resolvedAt)}` : ''}
                                     </p>
                                 </div>
                             ))

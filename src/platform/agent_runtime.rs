@@ -34,7 +34,7 @@ fn require_config() -> laravel::Result<(String, String)> {
         (Some(base), Some(secret)) => Ok((base, secret)),
         _ => Err(laravel::abort_with(
             StatusCode::SERVICE_UNAVAILABLE,
-            "AI Agent runtime belum dikonfigurasi pada deployment ini.",
+            "The AI Agent runtime is not configured on this deployment.",
         )),
     }
 }
@@ -79,7 +79,7 @@ async fn call(method: &str, path: &str, body: Option<&Value>) -> laravel::Result
     let response = builder.await.map_err(|_| {
         laravel::abort_with(
             StatusCode::SERVICE_UNAVAILABLE,
-            "AI Agent runtime tidak dapat dihubungi.",
+            "The AI Agent runtime cannot be reached.",
         )
     })?;
 
@@ -96,7 +96,7 @@ async fn call(method: &str, path: &str, body: Option<&Value>) -> laravel::Result
     parsed
         .get("data")
         .cloned()
-        .ok_or_else(|| laravel::abort_with(StatusCode::BAD_GATEWAY, "AI Agent runtime tidak mengembalikan data."))
+        .ok_or_else(|| laravel::abort_with(StatusCode::BAD_GATEWAY, "The AI Agent runtime returned no data."))
 }
 
 pub async fn info() -> laravel::Result<Value> {
@@ -117,9 +117,12 @@ pub async fn get_session(organization_id: &str, session_id: &str) -> laravel::Re
     );
     let data = call("GET", &path, None).await?;
 
-    data.get("session")
-        .cloned()
-        .ok_or_else(|| laravel::abort_with(StatusCode::BAD_GATEWAY, "Sesi agent tidak ditemukan pada respons."))
+    data.get("session").cloned().ok_or_else(|| {
+        laravel::abort_with(
+            StatusCode::BAD_GATEWAY,
+            "The agent session was not found in the response.",
+        )
+    })
 }
 
 pub async fn create_session(
@@ -179,7 +182,7 @@ pub async fn diff(organization_id: &str, session_id: &str) -> laravel::Result<Va
 
     data.get("diff")
         .cloned()
-        .ok_or_else(|| laravel::abort_with(StatusCode::BAD_GATEWAY, "Diff agent tidak ditemukan pada respons."))
+        .ok_or_else(|| laravel::abort_with(StatusCode::BAD_GATEWAY, "The agent diff was not found in the response."))
 }
 
 /// Opens the runtime's cursor-based NDJSON stream. The handler turns each line
@@ -199,7 +202,7 @@ pub async fn open_events(
     let response = request("GET", &path)?.get(&path).stream().await.map_err(|_| {
         laravel::abort_with(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Stream event AI Agent tidak dapat dibuka.",
+            "The AI Agent event stream cannot be opened.",
         )
     })?;
 

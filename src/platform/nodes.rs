@@ -160,6 +160,6 @@ pub async fn healthy() -> laravel::Result<Option<Node>> {
 pub async fn require_healthy() -> laravel::Result<Node> {
     match healthy().await? {
         Some(node) => Ok(node),
-        None => laravel::abort!(409, "Node Agent tidak tersedia, jadi Deployment baru diblokir."),
+        None => laravel::abort!(409, "The Node Agent is unavailable, so new Deployments are blocked."),
     }
 }

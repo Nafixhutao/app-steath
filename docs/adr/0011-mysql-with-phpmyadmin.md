@@ -1,18 +1,18 @@
-# MySQL sebagai engine kedua, dengan phpMyAdmin
+# MySQL as a second engine, with phpMyAdmin
 
 Supersedes [ADR-0006](0006-postgresql-only.md).
 
-> **Sebagian besar keputusan di bawah sudah digantikan [ADR-0012](0012-shared-database-servers.md).** Database tidak lagi berupa container per Database, phpMyAdmin bukan lagi sidecar per Database, dan Public Database Proxy sudah tidak ada untuk engine apa pun. Yang masih berlaku: MySQL 8 sebagai engine kedua, engine terkunci saat provisioning, dan dump/restore per engine.
+> **Most of the decisions below have been superseded by [ADR-0012](0012-shared-database-servers.md).** A Database is no longer a per-Database container, phpMyAdmin is no longer a per-Database sidecar, and the Public Database Proxy no longer exists for any engine. What still holds: MySQL 8 as a second engine, the engine locked at provisioning time, and dump/restore per engine.
 
-ADR-0006 memilih PostgreSQL saja supaya platform punya satu pola provisioning, satu jenis backup, dan satu jalur upgrade. Itu bertahan sampai ada kebutuhan nyata: aplikasi PHP dan panel admin berbasis MySQL tidak bisa memakai Database platform sama sekali, dan tidak semua pengguna mau memindahkan aplikasinya ke PostgreSQL hanya untuk hosting.
+ADR-0006 chose PostgreSQL only so the platform had one provisioning pattern, one kind of backup, and one upgrade path. That held until a real need appeared: PHP applications and MySQL-based admin panels cannot use the platform Database at all, and not every user is willing to move their application to PostgreSQL just for hosting.
 
-Keputusan ini menambah **MySQL 8** sebagai engine kedua yang dipilih saat provisioning:
+This decision adds **MySQL 8** as a second engine chosen at provisioning time:
 
-- **Engine terkunci pada Database.** Direktori data, probe kesiapan, pernyataan rotasi password, dan alat dump berbeda antar engine. Konversi di tempat berarti menyalin seluruh data dengan risiko kehilangan, jadi engine tidak pernah berubah setelah Database dibuat. Mengganti engine = hapus lalu provisioning ulang, dan pilihan itu eksplisit di dashboard.
-- **MySQL tidak memakai Public Database Proxy.** Proxy yang ada meneruskan stream TLS mentah dan mengandalkan PostgreSQL yang menegosiasikan TLS sendiri (ADR-0007). MySQL punya protokol dan negosiasi TLS sendiri, jadi proxy itu tidak bisa dipakai apa adanya. Alih-alih membangun proxy MySQL, setiap Database MySQL mendapat **phpMyAdmin** sebagai container pendamping di network Project yang sama — dijangkau lewat alias `db`, bukan port host, dan di-route pada Platform Domain seperti Platform Subdomain. Proxy publik karena itu ditolak dengan `409 database_proxy_unsupported` pada Database MySQL; phpMyAdmin adalah satu-satunya jalan masuk dari luar.
+- **The engine is locked on a Database.** The data directory, readiness probe, password rotation statement, and dump tool differ between engines. Converting in place means copying all the data with a risk of loss, so the engine never changes after a Database is created. Changing the engine = delete and provision again, and that choice is explicit in the dashboard.
+- **MySQL does not use the Public Database Proxy.** The existing proxy forwards a raw TLS stream and relies on PostgreSQL negotiating TLS itself (ADR-0007). MySQL has its own protocol and TLS negotiation, so that proxy cannot be used as is. Instead of building a MySQL proxy, every MySQL Database gets **phpMyAdmin** as a companion container on the same Project network — reached through the alias `db`, not a host port, and routed on the Platform Domain like a Platform Subdomain. The public proxy is therefore rejected with `409 database_proxy_unsupported` for MySQL Databases; phpMyAdmin is the only way in from outside.
 
-Konsekuensi yang diterima:
+Accepted consequences:
 
-- Dua profil container, dua alat dump (`pg_dump` custom-format vs `mysqldump` plain SQL), dua pernyataan rotasi.
-- Restore MySQL tidak bisa atomik: MySQL tidak punya `RENAME DATABASE`, jadi dump divalidasi dulu di database sementara, lalu diterapkan ke database asli. Restore PostgreSQL tetap atomik seperti sebelumnya.
-- phpMyAdmin adalah container tambahan per Database MySQL (0.25 CPU, 256 MB), dan satu-satunya container platform yang mendapat capability (`CHOWN`, `DAC_OVERRIDE`, `NET_BIND_SERVICE`, `SETGID`, `SETUID`) karena Apache bind port 80 lalu turun ke `www-data`.
+- Two container profiles, two dump tools (`pg_dump` custom format vs `mysqldump` plain SQL), two rotation statements.
+- MySQL restore cannot be atomic: MySQL has no `RENAME DATABASE`, so the dump is validated in a temporary database first, then applied to the real one. PostgreSQL restore stays atomic as before.
+- phpMyAdmin is an extra container per MySQL Database (0.25 CPU, 256 MB), and the only platform container that gets capabilities (`CHOWN`, `DAC_OVERRIDE`, `NET_BIND_SERVICE`, `SETGID`, `SETUID`) because Apache binds port 80 and then drops to `www-data`.

@@ -45,11 +45,11 @@ export default function ResetPassword({ token, email }: Props) {
 
     return (
         <>
-            <Head title="Kata sandi baru · Stealth Hosting" />
+            <Head title="New password · Stealth Hosting" />
 
-            <AuthPage headline="Buat kata sandi baru" contentId="reset-content">
+            <AuthPage headline="Create a new password" contentId="reset-content">
                 <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
-                    Tautan ini berlaku sekali dan kedaluwarsa dalam 60 menit.
+                    This link is single use and expires in 60 minutes.
                 </p>
 
                 <AuthFormBody onSubmit={submit} className="mt-4.5">
@@ -70,7 +70,7 @@ export default function ResetPassword({ token, email }: Props) {
 
                     <AuthPasswordField
                         id="password"
-                        label="Kata sandi baru"
+                        label="New password"
                         error={errors.password}
                         reveal={showPassword}
                         onToggle={() => setShowPassword((visible) => !visible)}
@@ -85,7 +85,7 @@ export default function ResetPassword({ token, email }: Props) {
 
                     <AuthPasswordField
                         id="password_confirmation"
-                        label="Ulangi kata sandi baru"
+                        label="Repeat the new password"
                         error={errors.password_confirmation}
                         reveal={showPassword}
                         onToggle={() => setShowPassword((visible) => !visible)}
@@ -98,13 +98,13 @@ export default function ResetPassword({ token, email }: Props) {
                         }}
                     />
 
-                    <AuthSubmit processing={processing} idle="Simpan kata sandi" busy="Menyimpan…" />
+                    <AuthSubmit processing={processing} idle="Save password" busy="Saving…" />
                 </AuthFormBody>
 
                 <AuthFooter>
                     <p className="mx-0 mb-0">
                         <Link href="/login" className={FOOTER_LINK_CLASS}>
-                            Kembali ke halaman masuk
+                            Back to the sign-in page
                         </Link>
                     </p>
                 </AuthFooter>

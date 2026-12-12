@@ -18,22 +18,20 @@ export default function AdminUsers({ user, users }: { user: AdminUser; users: Pa
         <>
             <Head title="Admin · Users" />
 
-            <AdminShell user={user} title="Users" description={`${users.total} akun terdaftar.`}>
+            <AdminShell user={user} title="Users" description={`${users.total} registered accounts.`}>
                 <Card>
                     {users.data.length === 0 ? (
-                        <Empty hint="Pengguna baru akan muncul di sini setelah mereka mendaftar.">
-                            Belum ada User.
-                        </Empty>
+                        <Empty hint="New users show up here after they sign up.">No Users yet.</Empty>
                     ) : (
                         <>
                             <Table>
                                 <thead>
                                     <tr>
-                                        <Th>Nama</Th>
+                                        <Th>Name</Th>
                                         <Th>Email</Th>
                                         <Th>Organization</Th>
-                                        <Th>Peran</Th>
-                                        <Th>Dibuat</Th>
+                                        <Th>Role</Th>
+                                        <Th>Created</Th>
                                     </tr>
                                 </thead>
                                 <tbody>

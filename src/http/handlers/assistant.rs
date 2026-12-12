@@ -148,7 +148,7 @@ pub async fn providers_save(
         let Some(env) = config::deployment_provider(config::deployment_model().as_deref()) else {
             return Err(laravel::abort_with(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "Deployment tidak punya provider default yang bisa diimpor.",
+                "The Deployment has no default provider to import.",
             ));
         };
         let saved = provider::save(
@@ -258,7 +258,7 @@ pub async fn chat(user: Authenticated<User>, form: ValidRequest<ChatForm>) -> la
     if form.messages.is_empty() {
         return Err(laravel::abort_with(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "Tidak ada pesan untuk dijawab.",
+            "There is no message to reply to.",
         ));
     }
     if form
@@ -270,7 +270,7 @@ pub async fn chat(user: Authenticated<User>, form: ValidRequest<ChatForm>) -> la
     {
         return Err(laravel::abort_with(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "Pesan terakhir harus dari pengguna.",
+            "The last message must be from the user.",
         ));
     }
 

@@ -2,16 +2,16 @@
 status: supersedes ADR-0008
 ---
 
-# Control Plane ditulis ulang dengan Laravel for Rust
+# The Control Plane is rewritten in Laravel for Rust
 
-Setelah cutover produksi, satu-satunya Control Plane yang dilayani adalah crate di akar repo (Laravel for Rust 0.1.4 + Inertia v3 + React), dan satu-satunya Node Agent adalah `agent-rs/`. Pohon Next.js/Go lama — `app/`, `lib/`, `worker/`, `agent/`, `assistant-agent/`, `features/`, `components/`, `database/`, `scripts/`, `tests/`, `test/` — dihapus dari `main`.
+After the production cutover, the only Control Plane served is the crate at the repo root (Laravel for Rust 0.1.4 + Inertia v3 + React), and the only Node Agent is `agent-rs/`. The old Next.js/Go tree — `app/`, `lib/`, `worker/`, `agent/`, `assistant-agent/`, `features/`, `components/`, `database/`, `scripts/`, `tests/`, `test/` — is removed from `main`.
 
-Alasannya bukan sekadar bahasa: dua implementasi yang sama-sama hidup membuat setiap perbaikan harus dikerjakan dua kali, dan router, worker, serta tipe domain di pohon lama sudah tidak lagi menerima trafik. Menyimpan keduanya di `main` juga membuat CI harus menjalankan dua toolchain penuh untuk perubahan yang hanya menyentuh satu sisi.
+The reason is not just language: two implementations that both stay alive make every fix be done twice, and the router, worker, and domain types in the old tree no longer take traffic. Keeping both on `main` also forces CI to run two full toolchains for changes that touch only one side.
 
-Konsekuensi yang diterima:
+Accepted consequences:
 
-- Riwayat lengkap tetap tersedia di branch `archive/legacy-nextjs-tree`, bukan di `main`. Menghidupkan kembali pohon lama berarti memeriksa ulang seluruh migrasi database yang berjalan setelah cutover.
-- **ADR-0008 tidak berlaku lagi**: `features/admin/**` ikut terhapus, dan UI Platform Admin sekarang hidup sebagai komponen React di `resources/js/pages/Admin/**`. Paritas yang dijaga sekarang adalah perilaku dan kosakata visual, bukan byte-identik dengan stealth-forge.
-- Skema PostgreSQL dipertahankan apa adanya. Model Rust memetakan tabel camelCase yang sudah ada; migrasi baru hanya aditif.
-- `contracts/agent.openapi.yaml` tetap menjadi satu-satunya kontrak HTTP antara Control Plane dan Node Agent. Artefak generator Go (`internal/api/generated.gen.go`, `contracts/generated/`) dihapus karena tidak ada lagi konsumen Go.
-- CI berisi dua job Rust saja: `control-plane` (termasuk frontend) dan `agent-rs`.
+- The full history stays available on the `archive/legacy-nextjs-tree` branch, not on `main`. Bringing the old tree back means re-checking every database migration that ran after the cutover.
+- **ADR-0008 no longer applies**: `features/admin/**` was removed too, and the Platform Admin UI now lives as React components in `resources/js/pages/Admin/**`. The parity kept now is behavior and visual vocabulary, not byte-identity with stealth-forge.
+- The PostgreSQL schema is preserved as is. The Rust models map the existing camelCase tables; new migrations are additive only.
+- `contracts/agent.openapi.yaml` stays the only HTTP contract between the Control Plane and the Node Agent. The Go generator artifacts (`internal/api/generated.gen.go`, `contracts/generated/`) are removed because there are no Go consumers left.
+- CI has only two Rust jobs: `control-plane` (including the frontend) and `agent-rs`.

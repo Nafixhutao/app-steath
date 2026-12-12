@@ -14,12 +14,12 @@ const MAX_NAME_LENGTH: usize = 100;
 pub struct InvalidOrganization(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Hanya owner yang bisa menghapus Organization.")]
+#[error("Only the owner can delete the Organization.")]
 #[status(403)]
 pub struct OwnerOnly;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Ketik nama Organization dengan tepat untuk konfirmasi.")]
+#[error("Type the Organization name exactly to confirm.")]
 #[status(422)]
 pub struct ConfirmationMismatch;
 
@@ -30,11 +30,11 @@ fn invalid(message: impl Into<String>) -> laravel::Error {
 pub fn normalize_name(value: &str) -> laravel::Result<String> {
     let name = value.trim();
     if name.is_empty() {
-        return Err(invalid("Nama Organization wajib diisi."));
+        return Err(invalid("The Organization name is required."));
     }
     if name.chars().count() > MAX_NAME_LENGTH {
         return Err(invalid(format!(
-            "Nama Organization maksimal {MAX_NAME_LENGTH} karakter."
+            "The Organization name must be at most {MAX_NAME_LENGTH} characters."
         )));
     }
 
@@ -98,7 +98,7 @@ pub async fn delete(
         let organization = db::query!(r#"SELECT "name" FROM "organization" WHERE "id" = {organization_id} FOR UPDATE"#)
             .select_one_as::<NameRow>()
             .await?
-            .ok_or_else(|| laravel::Error::msg("Organization tidak ditemukan."))?;
+            .ok_or_else(|| laravel::Error::msg("Organization not found."))?;
 
         if confirmation != organization.name {
             return Err(ConfirmationMismatch.into());
@@ -255,7 +255,7 @@ pub async fn create(user_id: &str, name: &str) -> laravel::Result<String> {
         )
         .insert_returning_as::<Created>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Organization tidak tersimpan."))?;
+        .ok_or_else(|| laravel::Error::msg("The Organization was not saved."))?;
 
         create!(Member {
             id: laravel::str::uuid().to_string(),

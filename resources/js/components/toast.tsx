@@ -70,7 +70,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                             <span className="min-w-0 flex-1">{toast.message}</span>
                             <button
                                 type="button"
-                                aria-label="Tutup notifikasi"
+                                aria-label="Close notification"
                                 onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
                                 className="-m-1 flex size-6 shrink-0 items-center justify-center rounded text-kumo-inactive transition hover:bg-kumo-tint hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand/60"
                             >

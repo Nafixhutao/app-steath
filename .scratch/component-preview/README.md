@@ -1,64 +1,64 @@
-# Pratinjau komponen
+# Component preview
 
-Halaman kecil untuk **melihat** komponen console di browser sungguhan, tanpa
-mengubah aplikasi dan tanpa deploy. Isinya komponen asli:
+A small page for **looking at** the console components in a real browser, without
+changing the application and without deploying. It renders the real components:
 
-- `vendor/deployment-process.tsx` — salinan **byte-identik** dari commit
-  `919755c`, dengan ikon Nucleo aslinya.
-- Komponen bersama dari `resources/js/components/ui.tsx` (Badge, Dot, Stat,
-  Field, Empty, tombol).
+- `vendor/deployment-process.tsx` — a **byte-identical** copy from commit
+  `919755c`, with its original Nucleo icons.
+- Shared components from `resources/js/components/ui.tsx` (Badge, Dot, Stat,
+  Field, Empty, buttons).
 
-## Jalankan di komputer sendiri
+## Run it on your own machine
 
 ```bash
 npm ci
 npm run preview:components
 ```
 
-Buka URL yang dicetak Vite — <http://localhost:5199>.
+Open the URL Vite prints — <http://localhost:5199>.
 
-Tidak perlu langkah tambahan: paket ikon `nucleo-ui-essential-fill-duo-18`
-sudah tercatat di `package.json`, jadi ikut terpasang oleh `npm ci`.
+No extra step is needed: the icon package `nucleo-ui-essential-fill-duo-18` is
+already listed in `package.json`, so `npm ci` installs it.
 
-## Build statis (opsional)
+## Static build (optional)
 
 ```bash
-npm run preview:components:build   # hasil di .scratch/component-preview/dist
+npm run preview:components:build   # output in .scratch/component-preview/dist
 ```
 
-`dist/` berisi HTML + aset mandiri dengan path relatif, jadi bisa dibuka lewat
-`file://` atau di-host di mana saja. Folder ini di-ignore git.
+`dist/` holds standalone HTML + assets with relative paths, so it can be opened over
+`file://` or hosted anywhere. The folder is git-ignored.
 
-## Kenapa ada shim
+## Why there are shims
 
-Dua berkas di `vendor/` bukan bagian dari komponen:
+Two files in `vendor/` are not part of the component:
 
-| Berkas | Alasan |
+| File | Reason |
 | --- | --- |
-| `vendor/lib-utils.ts` | `@/lib/utils` ikut terhapus saat `e3ed0fe`, padahal komponen mengimpornya. Isinya sama: re-export `cn` dari Kumo. |
-| `preview.css` | Entry Tailwind sendiri untuk halaman ini. Lihat di bawah. |
+| `vendor/lib-utils.ts` | `@/lib/utils` was deleted along with `e3ed0fe`, even though the component imports it. The contents are the same: a re-export of `cn` from Kumo. |
+| `preview.css` | Its own Tailwind entry for this page. See below. |
 
-Karena itu `deployment-process.tsx` sendiri tetap tanpa satu pun perubahan.
+So `deployment-process.tsx` itself stays completely unmodified.
 
-## Kenapa `preview.css` tidak mengimpor `app.css`
+## Why `preview.css` does not import `app.css`
 
-`@import 'tailwindcss'` tanpa argumen memindai **seluruh project root**. Kalau
-file ini mengimpor `resources/css/app.css`, setiap utility di `main.tsx` ikut
-terbaca dan masuk ke `public/build` — hash CSS produksi berubah dari
-`98070add…` ke `d45e94e0…` (129 selector tambahan).
+`@import 'tailwindcss'` with no argument scans **the whole project root**. If this
+file imported `resources/css/app.css`, every utility in `main.tsx` would be picked up
+and land in `public/build` — the production CSS hash would change from
+`98070add…` to `d45e94e0…` (129 extra selectors).
 
-Jadi dua hal dilakukan:
+So two things are done:
 
-1. `preview.css` memuat ulang rantai Tailwind dengan `@source` yang hanya
-   menunjuk `resources/js` + Kumo, tidak memindai root.
-2. `resources/css/app.css` mendapat satu baris `@source not
-   '../../.scratch/component-preview'` agar folder preview tidak pernah ikut
-   ke bundel aplikasi. Baris itu tidak mengubah hasil build produksi — sudah
-   diverifikasi dengan membandingkan hash dan isi CSS dengan server.
+1. `preview.css` reloads the Tailwind chain with an `@source` that points only at
+   `resources/js` + Kumo, not the root.
+2. `resources/css/app.css` gets one line `@source not
+   '../../.scratch/component-preview'` so the preview folder never enters the
+   application bundle. That line does not change the production build output — it has
+   been verified by comparing the hash and CSS contents with the server.
 
-`resources/js`, `resources/css`, dan komponen aplikasi tidak diubah.
+`resources/js`, `resources/css`, and the application components are unchanged.
 
-## Catatan
+## Notes
 
-- Folder ini dikecualikan dari lint/format repo (`vite.config.ts` →
-  `ignorePatterns: ['.scratch/**']`), jadi `npm run check` tetap 63 file.
+- This folder is excluded from the repo lint/format (`vite.config.ts` →
+  `ignorePatterns: ['.scratch/**']`), so `npm run check` stays at 63 files.

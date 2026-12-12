@@ -30,10 +30,12 @@ pub struct ProjectSummary {
 pub fn validate_name(value: &str) -> laravel::Result<String> {
     let name = value.trim();
     if name.is_empty() {
-        return Err(invalid("Nama Project wajib diisi."));
+        return Err(invalid("The Project name is required."));
     }
     if name.chars().count() > MAX_NAME_LENGTH {
-        return Err(invalid(format!("Nama Project maksimal {MAX_NAME_LENGTH} karakter.")));
+        return Err(invalid(format!(
+            "The Project name must be at most {MAX_NAME_LENGTH} characters."
+        )));
     }
     Ok(name.to_owned())
 }
@@ -46,7 +48,7 @@ pub fn validate_slug(value: Option<&str>, fallback_name: &str) -> laravel::Resul
 
     if slug.is_empty() {
         return Err(invalid(
-            "Slug Project wajib diisi dan harus mengandung huruf atau angka.",
+            "The Project slug is required and must contain a letter or digit.",
         ));
     }
 
@@ -58,7 +60,7 @@ pub fn validate_slug(value: Option<&str>, fallback_name: &str) -> laravel::Resul
         || slug.ends_with('-')
     {
         return Err(invalid(format!(
-            "Slug Project harus huruf kecil, angka, dan satu tanda hubung, maksimal {MAX_SLUG_LENGTH} karakter."
+            "The Project slug must be lowercase letters, digits, and single hyphens, at most {MAX_SLUG_LENGTH} characters."
         )));
     }
 
@@ -154,7 +156,7 @@ pub async fn create_project(
 
         if existing {
             return Err(laravel::Error::from(Conflict(format!(
-                "Organization ini sudah punya Project dengan slug \"{slug}\"."
+                "This Organization already has a Project with slug \"{slug}\"."
             ))));
         }
 
@@ -207,7 +209,7 @@ pub async fn update_project(
 
         if taken {
             return Err(laravel::Error::from(Conflict(format!(
-                "Organization ini sudah punya Project dengan slug \"{next_slug}\"."
+                "This Organization already has a Project with slug \"{next_slug}\"."
             ))));
         }
     }
@@ -411,11 +413,11 @@ pub async fn delete_project(
     let current = get(organization_id, project_id).await?;
 
     if confirmation.trim().is_empty() {
-        return Err(invalid("Konfirmasi nama Project wajib diisi."));
+        return Err(invalid("Confirmation of the Project name is required."));
     }
 
     if confirmation.trim() != current.name {
-        return Err(invalid("Teks konfirmasi tidak cocok dengan nama Project."));
+        return Err(invalid("The confirmation text does not match the Project name."));
     }
 
     let resources = snapshot_node_resources(&[project_id.to_owned()]).await?;

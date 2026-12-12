@@ -118,14 +118,14 @@ async fn rejects_reserved_and_duplicate_keys_and_updates_values(app: Application
     app.post(path.clone())
         .acting_as(&owner)
         .from(&path)
-        .form([("key", "API_TOKEN"), ("value", "satu")])
+        .form([("key", "API_TOKEN"), ("value", "first")])
         .await
         .assert_redirect_back();
 
     app.post(path.clone())
         .acting_as(&owner)
         .from(&path)
-        .form([("key", "API_TOKEN"), ("value", "dua")])
+        .form([("key", "API_TOKEN"), ("value", "second")])
         .await
         .assert_status(409);
 
@@ -136,7 +136,7 @@ async fn rejects_reserved_and_duplicate_keys_and_updates_values(app: Application
     app.patch(format!("{path}/{}", variable.id))
         .acting_as(&owner)
         .from(&path)
-        .form([("value", "tiga")])
+        .form([("value", "third")])
         .await
         .assert_redirect_back();
 
@@ -151,7 +151,7 @@ async fn rejects_reserved_and_duplicate_keys_and_updates_values(app: Application
         .acting_as(&owner)
         .await;
     revealed.assert_status(200);
-    assert_eq!(revealed.json()["data"]["value"].as_str(), Some("tiga"));
+    assert_eq!(revealed.json()["data"]["value"].as_str(), Some("third"));
 
     app.delete(format!("{path}/{}", variable.id))
         .acting_as(&owner)

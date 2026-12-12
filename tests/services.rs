@@ -43,7 +43,7 @@ async fn creates_a_service_with_a_platform_subdomain_and_toggles_auto_deploy(app
     app.post(format!("/dashboard/projects/{}/services", project.id))
         .acting_as(&owner)
         .form([
-            ("name", "API Utama"),
+            ("name", "Main API"),
             ("repo_url", "https://github.com/acme/api"),
             ("branch", "release"),
             ("container_port", "8080"),
@@ -56,12 +56,12 @@ async fn creates_a_service_with_a_platform_subdomain_and_toggles_auto_deploy(app
         .await?
         .expect("the Service exists");
 
-    assert_eq!(service.name, "API Utama");
-    assert_eq!(service.slug, "api-utama");
+    assert_eq!(service.name, "Main API");
+    assert_eq!(service.slug, "main-api");
     assert_eq!(service.branch, "release");
     assert_eq!(service.container_port, 8080);
     assert_eq!(service.health_path.as_deref(), Some("/healthz"));
-    assert!(service.platform_hostname.starts_with("api-utama-"));
+    assert!(service.platform_hostname.starts_with("main-api-"));
     assert!(service.auto_deploy);
     assert_eq!(service.cpu_limit.to_string(), "0.50");
     assert_eq!(service.memory_limit_mb, 512);
@@ -83,7 +83,7 @@ async fn creates_a_service_with_a_platform_subdomain_and_toggles_auto_deploy(app
 
     app.delete(format!("/dashboard/services/{}", service.id))
         .acting_as(&owner)
-        .form([("confirmation", "API Utama")])
+        .form([("confirmation", "Main API")])
         .await
         .assert_redirect_to(format!("/dashboard/projects/{}", project.id));
 
@@ -98,7 +98,7 @@ async fn rejects_a_third_service_in_a_project(app: Application) -> laravel::Resu
     let project = project(&app, &owner).await?;
     let path = format!("/dashboard/projects/{}/services", project.id);
 
-    for name in ["satu", "dua"] {
+    for name in ["first", "second"] {
         app.post(path.clone())
             .acting_as(&owner)
             .form([("name", name), ("repo_url", "https://github.com/acme/app")])
@@ -108,7 +108,7 @@ async fn rejects_a_third_service_in_a_project(app: Application) -> laravel::Resu
 
     app.post(path)
         .acting_as(&owner)
-        .form([("name", "tiga"), ("repo_url", "https://github.com/acme/app")])
+        .form([("name", "third"), ("repo_url", "https://github.com/acme/app")])
         .await
         .assert_status(409);
 
@@ -135,7 +135,7 @@ async fn rejects_repository_urls_that_are_not_public_https(app: Application) -> 
     ] {
         app.post(path.clone())
             .acting_as(&owner)
-            .form([("name", "satu"), ("repo_url", bad_url)])
+            .form([("name", "first"), ("repo_url", bad_url)])
             .await
             .assert_status(422);
     }
@@ -143,7 +143,7 @@ async fn rejects_repository_urls_that_are_not_public_https(app: Application) -> 
     app.post(path)
         .acting_as(&owner)
         .form([
-            ("name", "satu"),
+            ("name", "first"),
             ("repo_url", "https://github.com/acme/app"),
             ("branch", "--upload-pack=sh"),
         ])

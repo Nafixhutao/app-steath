@@ -1,34 +1,34 @@
-# Node Agent tetap proses dan image terpisah
+# The Node Agent stays a separate process and image
 
-`agent-rs/` tetap menjadi container sendiri, dengan crate, Dockerfile, dan job CI sendiri. Ia tidak dilebur ke binary Control Plane, dan Control Plane tidak pernah memegang Docker socket. Keputusan ini berlaku untuk topologi satu node yang sekarang maupun penambahan node berikutnya.
+`agent-rs/` stays its own container, with its own crate, Dockerfile, and CI job. It is not merged into the Control Plane binary, and the Control Plane never holds the Docker socket. This decision applies to the current single-node topology and to adding more nodes later.
 
-Satu-satunya proses yang boleh menyentuh `/var/run/docker.sock` adalah Node Agent. Control Plane melayani HTTP publik, cookie Member, dan Inertia; Node Agent hanya dijangkau lewat `http://agent:8081` dengan bearer token dan tidak punya port publik. Menggabungkan keduanya berarti satu RCE di permukaan web langsung menjadi kendali penuh atas host, karena socket Docker praktis setara root. Batas itu tidak bisa dikompensasi dengan review kode atau flag konfigurasi.
+The only process allowed to touch `/var/run/docker.sock` is the Node Agent. The Control Plane serves public HTTP, Member cookies, and Inertia; the Node Agent is only reached at `http://agent:8081` with a bearer token and has no public port. Merging them would mean one RCE on the web surface becomes full control of the host, because the Docker socket is practically equivalent to root. That boundary cannot be compensated for with code review or a configuration flag.
 
-## Kenapa bukan satu workspace, dua entrypoint
+## Why not one workspace with two entrypoints
 
-Bentuk yang serius dipertimbangkan: satu Cargo workspace dan satu image dengan dua entrypoint, `laravel serve` dan `laravel agent`, tetap dijalankan sebagai dua container dengan privilege berbeda. Batas keamanannya sama, dan operasionalnya sedikit lebih ringkas.
+The shape seriously considered: one Cargo workspace and one image with two entrypoints, `laravel serve` and `laravel agent`, still run as two containers with different privileges. The security boundary would be the same, and the operations slightly more compact.
 
-Ditolak karena keuntungannya hanya kerapian, sementara biayanya nyata:
+Rejected because the benefit is only tidiness while the cost is real:
 
-- Image Control Plane yang menghadap internet harus ikut memuat Docker CLI, `trivy`, kredensial database bersama, dan alat provisioning. Sekarang image publik 253 MB tanpa satu pun dari itu; image Agent 677 MB dan tidak pernah terekspos.
-- Kedua sisi punya siklus rilis dan beban yang berbeda. Build tenant yang macet atau scan berat tidak boleh menahan request web, dan deploy Control Plane tidak boleh menyentuh container tenant. Dua image membuat pemisahan itu default, bukan hasil disiplin operator.
-- Menyatukan workspace berarti setiap perubahan dependensi salah satu sisi ikut mengompilasi ulang sisi lain, padahal `agent-rs/` sudah punya lockfile sendiri dan dikompilasi dengan toolchain serta flag rilis yang berbeda.
-- Kredensial infrastruktur (`MYSQL_ROOT_PASSWORD`, `PGDB_POSTGRES_PASSWORD`, `MINIO_ROOT_*`) hanya perlu ada di environment Node Agent. Satu image bersama membuatnya jauh lebih mudah bocor ke proses yang menangani cookie User.
+- The internet-facing Control Plane image would have to carry the Docker CLI, `trivy`, shared database credentials, and the provisioning tools. Right now the public image is 253 MB without any of that; the Agent image is 677 MB and is never exposed.
+- The two sides have different release cycles and loads. A stuck tenant Build or a heavy scan must not hold back web requests, and deploying the Control Plane must not touch tenant containers. Two images make that separation the default instead of the result of operator discipline.
+- Merging the workspace means every dependency change on one side recompiles the other, even though `agent-rs/` already has its own lockfile and is compiled with a different toolchain and release flags.
+- Infrastructure credentials (`MYSQL_ROOT_PASSWORD`, `PGDB_POSTGRES_PASSWORD`, `MINIO_ROOT_*`) only need to exist in the Node Agent environment. One shared image makes them far easier to leak into a process handling User cookies.
 
-Biaya yang tersisa dari pemisahan ini sudah kecil: `docker compose up -d` menyalakan keduanya, dan kontraknya sudah eksplisit di `contracts/agent.openapi.yaml` serta `laravel/src/platform/node_agent.rs`.
+The remaining cost of this separation is already small: `docker compose up -d` starts both, and the contract is explicit in `contracts/agent.openapi.yaml` and `src/platform/node_agent.rs`.
 
-## Konsekuensi
+## Consequences
 
-- Setiap operasi Docker, Build, routing Caddy, provisioning Database/Bucket, scan, dan metrik host harus punya operasi bernama di Node Agent dan tercermin di kontrak OpenAPI. Control Plane tidak boleh menambah jalur Docker langsung, termasuk lewat `docker` CLI di dalam container-nya.
-- Endpoint baru harus ditambahkan ke `contracts/agent.openapi.yaml`, `agent-rs/src/api/contract.rs`, dan klien di `laravel/src/platform/node_agent.rs` dalam satu perubahan.
-- Kegagalan Node Agent terlihat sebagai kegagalan operasi (`502`/`409`), bukan sebagai panic Control Plane. Sebaliknya, Control Plane bisa di-restart tanpa menghentikan container tenant.
+- Every Docker operation, Build, Caddy routing change, Database/Bucket provisioning, scan, and host metric must have a named operation in the Node Agent and be reflected in the OpenAPI contract. The Control Plane must not add a direct Docker path, including through the `docker` CLI inside its container.
+- A new endpoint must be added to `contracts/agent.openapi.yaml`, `agent-rs/src/api/contract.rs`, and the client in `src/platform/node_agent.rs` in one change.
+- A Node Agent failure shows up as an operation failure (`502`/`409`), not as a Control Plane panic. Conversely, the Control Plane can be restarted without stopping tenant containers.
 
-## Kapan ditinjau ulang
+## When to revisit
 
-Keputusan ini dibuka lagi hanya bila salah satu terjadi:
+This decision is reopened only if one of these happens:
 
-- Node Agent perlu diskalakan terpisah dari Control Plane, misalnya satu Control Plane mengelola banyak node dengan beban berbeda.
-- `agent.openapi.yaml` berulang kali tidak sinkron dengan implementasi sehingga seam-nya lebih mahal daripada pemisahannya.
-- Beban Node Agent menyusut sampai tidak lagi membutuhkan alat privileged, sehingga image-nya bisa digabung tanpa memperbesar attack surface.
+- The Node Agent needs to scale separately from the Control Plane, for example one Control Plane managing many nodes with different loads.
+- `agent.openapi.yaml` repeatedly drifts from the implementation, so the seam costs more than the separation.
+- The Node Agent load shrinks until it no longer needs privileged tools, so its image could be merged without enlarging the attack surface.
 
-Selama tiga hal itu belum terjadi, menggabungkan hanya menambah risiko tanpa manfaat yang dirasakan User.
+As long as none of those has happened, merging only adds risk without a benefit the User can feel.

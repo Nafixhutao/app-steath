@@ -21,7 +21,7 @@ pub struct LoginInput {
     pub email: String,
     #[validate(required)]
     pub password: Password,
-    /// The "Ingat saya di perangkat ini" checkbox. Unchecked fields are absent
+    /// The "Remember me on this device" checkbox. Unchecked fields are absent
     /// from the form body, so the default is a session-only login.
     #[serde(default)]
     pub remember: bool,
@@ -85,7 +85,9 @@ pub async fn social_callback(
     let profile = match social::user(provider).await {
         Ok(profile) => profile,
         Err(social::Error::Denied | social::Error::InvalidState) => {
-            return Ok(Redirect::to("/login").with("status", "Login OAuth dibatalkan atau sesi login kedaluwarsa."));
+            return Ok(
+                Redirect::to("/login").with("status", "The OAuth login was cancelled or the login session expired.")
+            );
         }
         Err(error) => return Err(error.into()),
     };
@@ -108,9 +110,7 @@ pub async fn social_callback(
             .filter(|email| !email.is_empty())
             .map(str::to_lowercase)
         else {
-            return Ok(
-                Redirect::to("/login").with("status", "Akun OAuth ini tidak memiliki alamat email terverifikasi.")
-            );
+            return Ok(Redirect::to("/login").with("status", "This OAuth account has no verified email address."));
         };
 
         let existing_by_email = User::first_where(User::email.eq(&verified_email)).await?;
@@ -218,7 +218,9 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<LoginInput>) -> laravel
             // The sign-in screen is Indonesian end to end, so a failed attempt
             // answers in the same language instead of the guard's English copy.
             if error.downcast_ref::<InvalidInput>().is_some() {
-                return Err(InvalidInput::new().with("email", "Email atau kata sandi salah.").into());
+                return Err(InvalidInput::new()
+                    .with("email", "Email or password is incorrect.")
+                    .into());
             }
 
             return Err(error);
@@ -251,7 +253,7 @@ pub async fn api_sign_in(auth: Auth<User>, login: ValidRequest<ApiLoginInput>) -
                 StatusCode::UNAUTHORIZED,
                 Json(json!({
                     "code": "INVALID_EMAIL_OR_PASSWORD",
-                    "message": "Email atau password salah.",
+                    "message": "Email or password is incorrect.",
                 })),
             )));
         }

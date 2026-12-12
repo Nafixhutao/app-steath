@@ -1,5 +1,5 @@
-# PostgreSQL sebagai satu-satunya database yang ditawarkan
+# PostgreSQL as the only database offered
 
-Untuk percobaan, platform hanya menyediakan PostgreSQL. Satu engine berarti satu pola provisioning, satu jenis backup, dan satu jalur upgrade. Keputusan ini menggantikan ADR-0002 yang memilih cluster MySQL bersama untuk model shared hosting.
+For the trial, the platform only provides PostgreSQL. One engine means one provisioning pattern, one kind of backup, and one upgrade path. This decision supersedes ADR-0002, which chose a shared MySQL cluster for the shared-hosting model.
 
-**Superseded by [ADR-0011](0011-mysql-with-phpmyadmin.md)**, yang menambah MySQL 8 sebagai engine kedua.
+**Superseded by [ADR-0011](0011-mysql-with-phpmyadmin.md)**, which adds MySQL 8 as a second engine.

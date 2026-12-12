@@ -18,7 +18,7 @@ interface Props {
 
 /**
  * Registration wears the sign-in screen's clothing: same canvas, column, mark,
- * title treatment and field metrics, so moving from Masuk to Daftar feels like
+ * title treatment and field metrics, so moving from Sign in to Sign up feels like
  * one form rather than two designs.
  */
 export default function Register({ status }: Props) {
@@ -39,11 +39,11 @@ export default function Register({ status }: Props) {
 
     return (
         <>
-            <Head title="Daftar · Stealth Hosting" />
+            <Head title="Sign up · Stealth Hosting" />
 
-            <AuthPage headline="Daftar ke Stealth" contentId="register-content">
+            <AuthPage headline="Sign up for Stealth" contentId="register-content">
                 <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
-                    Kami membuat Organization pribadi untuk Anda secara otomatis.
+                    We create a personal Organization for you automatically.
                 </p>
 
                 {status && <AuthNotice message={status} />}
@@ -51,7 +51,7 @@ export default function Register({ status }: Props) {
                 <AuthFormBody onSubmit={submit} className="mt-4.5">
                     <AuthField
                         id="username"
-                        label="Nama pengguna"
+                        label="Username"
                         error={errors.username}
                         input={{
                             type: 'text',
@@ -71,7 +71,7 @@ export default function Register({ status }: Props) {
                         input={{
                             type: 'email',
                             autoComplete: 'email',
-                            placeholder: 'kamu@domain.com',
+                            placeholder: 'you@domain.com',
                             required: true,
                             disabled: processing,
                             value: data.email,
@@ -81,7 +81,7 @@ export default function Register({ status }: Props) {
 
                     <AuthPasswordField
                         id="password"
-                        label="Kata sandi"
+                        label="Password"
                         error={errors.password}
                         reveal={showPassword}
                         onToggle={() => setShowPassword((visible) => !visible)}
@@ -97,7 +97,7 @@ export default function Register({ status }: Props) {
 
                     <AuthPasswordField
                         id="password_confirmation"
-                        label="Ulangi kata sandi"
+                        label="Repeat password"
                         error={errors.password_confirmation}
                         reveal={showPassword}
                         onToggle={() => setShowPassword((visible) => !visible)}
@@ -111,14 +111,14 @@ export default function Register({ status }: Props) {
                         }}
                     />
 
-                    <AuthSubmit processing={processing} idle="Daftar" busy="Membuat akun…" />
+                    <AuthSubmit processing={processing} idle="Sign up" busy="Creating account…" />
                 </AuthFormBody>
 
                 <AuthFooter>
                     <p className="mx-0 mb-0">
-                        Sudah punya akun?{' '}
+                        Already have an account?{' '}
                         <Link href="/login" className={FOOTER_LINK_CLASS}>
-                            Masuk
+                            Sign in
                         </Link>
                     </p>
                 </AuthFooter>

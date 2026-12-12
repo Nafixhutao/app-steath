@@ -11,14 +11,14 @@
   <rect x="0" y="0" width="2900" height="156" fill="#F6F8FB"/>
   <line x1="0" y1="156" x2="2900" y2="156" stroke="#E3E9F0" stroke-width="1.5"/>
   <text x="1450" y="76" text-anchor="middle" font-size="46" font-weight="bold" fill="#0F1B2A" letter-spacing="0.5">Use Case Diagram — Stealth Hosting Platform</text>
-  <text x="1450" y="117" text-anchor="middle" font-size="21" fill="#4A5A6B" letter-spacing="1.2">SISTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
+  <text x="1450" y="117" text-anchor="middle" font-size="21" fill="#4A5A6B" letter-spacing="1.2">SYSTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
 
-  <!-- Batas sistem -->
+  <!-- System boundary -->
   <rect x="520" y="200" width="1860" height="1940" rx="14" fill="#FBFCFE" stroke="#2F3E4E" stroke-width="2"/>
   <text x="548" y="246" font-size="27" font-weight="bold" fill="#2F3E4E" letter-spacing="0.3">Stealth Hosting Platform</text>
-  <text x="548" y="274" font-size="16" fill="#6B7A8A">Batas sistem — Control Plane</text>
+  <text x="548" y="274" font-size="16" fill="#6B7A8A">System boundary — Control Plane</text>
 
-  <!-- Aktor: Customer -->
+  <!-- Actor: Customer -->
   <g stroke="#2F3E4E" stroke-width="2.2" fill="none" stroke-linecap="round">
     <circle cx="250" cy="1087" r="24" fill="#FFFFFF"/>
     <line x1="250" y1="1111" x2="250" y2="1164"/>
@@ -27,7 +27,7 @@
     <line x1="250" y1="1164" x2="276" y2="1210"/>
   </g>
 
-  <!-- Aktor: Platform Admin -->
+  <!-- Actor: Platform Admin -->
   <g stroke="#2F3E4E" stroke-width="2.2" fill="none" stroke-linecap="round">
     <circle cx="2650" cy="1087" r="24" fill="#FFFFFF"/>
     <line x1="2650" y1="1111" x2="2650" y2="1164"/>
@@ -36,7 +36,7 @@
     <line x1="2650" y1="1164" x2="2676" y2="1210"/>
   </g>
 
-  <!-- Asosiasi Customer -->
+  <!-- Customer associations -->
   <g stroke="#2F3E4E" stroke-width="1.5" stroke-linecap="round">
     <line x1="286" y1="1150" x2="600" y2="350"/>
     <line x1="286" y1="1150" x2="600" y2="484"/>
@@ -51,7 +51,7 @@
     <line x1="286" y1="1150" x2="600" y2="1916"/>
   </g>
 
-  <!-- Asosiasi Platform Admin -->
+  <!-- Platform Admin associations -->
   <g stroke="#2F3E4E" stroke-width="1.5" stroke-linecap="round">
     <line x1="2614" y1="1150" x2="2300" y2="350"/>
     <line x1="2614" y1="1150" x2="2300" y2="484"/>
@@ -67,7 +67,7 @@
     <line x1="2614" y1="1150" x2="2300" y2="2050"/>
   </g>
 
-  <!-- Asosiasi bersama menuju Login / Logout -->
+  <!-- Shared associations to Login / Logout -->
   <g stroke="#2F3E4E" stroke-width="1.8" stroke-linecap="round">
     <line x1="286" y1="1150" x2="1258" y2="1150"/>
     <line x1="2614" y1="1150" x2="1642" y2="1150"/>
@@ -106,42 +106,42 @@
 
   <!-- Label Customer -->
   <g text-anchor="middle" font-size="23" fill="#111111">
-    <text x="900" y="358">Mendaftar Akun</text>
-    <text x="900" y="476">Mengelola Organisasi,</text>
-    <text x="900" y="505">Tim &amp; Kuota</text>
-    <text x="900" y="626">Memantau Kuota</text>
-    <text x="900" y="760">Mengelola Project</text>
-    <text x="900" y="894">Men-deploy Service</text>
-    <text x="900" y="1028">Mengelola Service</text>
-    <text x="900" y="1372">Mengelola Runtime &amp;</text>
-    <text x="900" y="1401">Environment Variable</text>
-    <text x="900" y="1522">Mengelola Volume</text>
-    <text x="900" y="1656">Melihat Detail Database</text>
-    <text x="900" y="1774">Mengelola Database</text>
-    <text x="900" y="1803">&amp; Backup</text>
-    <text x="900" y="1908">Menambahkan Custom</text>
+    <text x="900" y="358">Register an account</text>
+    <text x="900" y="476">Manage the Organization,</text>
+    <text x="900" y="505">Team &amp; quotas</text>
+    <text x="900" y="626">Monitor quotas</text>
+    <text x="900" y="760">Manage Projects</text>
+    <text x="900" y="894">Deploy a Service</text>
+    <text x="900" y="1028">Manage Services</text>
+    <text x="900" y="1372">Manage the runtime &amp;</text>
+    <text x="900" y="1401">Environment Variables</text>
+    <text x="900" y="1522">Manage Volumes</text>
+    <text x="900" y="1656">View Database details</text>
+    <text x="900" y="1774">Manage Databases</text>
+    <text x="900" y="1803">&amp; Backups</text>
+    <text x="900" y="1908">Add a Custom</text>
     <text x="900" y="1937">Domain</text>
   </g>
 
   <!-- Label Platform Admin -->
   <g text-anchor="middle" font-size="23" fill="#111111">
-    <text x="2000" y="358">Melihat Overview Platform</text>
-    <text x="2000" y="476">Memantau Infrastruktur</text>
-    <text x="2000" y="505">&amp; Node</text>
-    <text x="2000" y="626">Menelusuri Log Build</text>
-    <text x="2000" y="760">Meninjau Trace &amp; Error</text>
-    <text x="2000" y="878">Meninjau Antrean</text>
-    <text x="2000" y="907">Build &amp; Run</text>
-    <text x="2000" y="1012">Memantau Penggunaan</text>
-    <text x="2000" y="1041">Platform</text>
-    <text x="2000" y="1388">Mengelola Insiden</text>
-    <text x="2000" y="1522">Mengatur Status Page</text>
-    <text x="2000" y="1656">Menangani Abuse Report</text>
-    <text x="2000" y="1790">Meninjau Scan Findings</text>
-    <text x="2000" y="1908">Menangguhkan Service</text>
-    <text x="2000" y="1937">&amp; Organisasi</text>
-    <text x="2000" y="2042">Mengelola Akun &amp;</text>
-    <text x="2000" y="2071">Provider Sign-in</text>
+    <text x="2000" y="358">View the Platform overview</text>
+    <text x="2000" y="476">Monitor the infrastructure</text>
+    <text x="2000" y="505">&amp; Nodes</text>
+    <text x="2000" y="626">Trace build logs</text>
+    <text x="2000" y="760">Review Traces &amp; Errors</text>
+    <text x="2000" y="878">Review the queue</text>
+    <text x="2000" y="907">for Build &amp; Run</text>
+    <text x="2000" y="1012">Monitor platform</text>
+    <text x="2000" y="1041">usage</text>
+    <text x="2000" y="1388">Manage Incidents</text>
+    <text x="2000" y="1522">Configure the Status Page</text>
+    <text x="2000" y="1656">Handle Abuse Reports</text>
+    <text x="2000" y="1790">Review Scan Findings</text>
+    <text x="2000" y="1908">Suspend a Service</text>
+    <text x="2000" y="1937">&amp; Organization</text>
+    <text x="2000" y="2042">Manage accounts &amp;</text>
+    <text x="2000" y="2071">sign-in providers</text>
   </g>
 
   <!-- Use case bersama: Login / Logout -->
@@ -157,13 +157,13 @@
   </g>
 
   <g text-anchor="middle" font-size="18" fill="#111111">
-    <text x="1450" y="881">Membatalkan</text>
+    <text x="1450" y="881">Cancel a</text>
     <text x="1450" y="903">Deployment</text>
-    <text x="1450" y="1285">Menerima Undangan</text>
-    <text x="1450" y="1307">Organisasi</text>
-    <text x="1450" y="1643">Menampilkan</text>
-    <text x="1450" y="1665">Password Database</text>
-    <text x="1450" y="1911">Memverifikasi</text>
+    <text x="1450" y="1285">Accept an Organization</text>
+    <text x="1450" y="1307">invitation</text>
+    <text x="1450" y="1643">Reveal the</text>
+    <text x="1450" y="1665">Database password</text>
+    <text x="1450" y="1911">Verify a</text>
     <text x="1450" y="1933">Custom Domain</text>
   </g>
 
@@ -184,9 +184,9 @@
   <line x1="1450" y1="1256" x2="1450" y2="1194" stroke="#2F3E4E" stroke-width="1.6" stroke-dasharray="9 6" marker-end="url(#open)"/>
   <text x="1478" y="1232" font-size="16" font-style="italic" fill="#2F3E4E">«include»</text>
 
-  <!-- Legenda -->
+  <!-- Legend -->
   <rect x="70" y="1600" width="400" height="256" rx="8" fill="#FFFFFF" stroke="#D8E0E8" stroke-width="1.2"/>
-  <text x="96" y="1636" font-size="18" font-weight="bold" fill="#2F3E4E">Legenda</text>
+  <text x="96" y="1636" font-size="18" font-weight="bold" fill="#2F3E4E">Legend</text>
   <line x1="96" y1="1648" x2="444" y2="1648" stroke="#E3E9F0" stroke-width="1"/>
 
   <g font-size="17" fill="#111111">
@@ -195,23 +195,23 @@
     <line x1="95" y1="1685" x2="121" y2="1685" stroke="#2F3E4E" stroke-width="1.8"/>
     <line x1="108" y1="1696" x2="99" y2="1708" stroke="#2F3E4E" stroke-width="1.8"/>
     <line x1="108" y1="1696" x2="117" y2="1708" stroke="#2F3E4E" stroke-width="1.8"/>
-    <text x="148" y="1690">Aktor</text>
+    <text x="148" y="1690">Actor</text>
 
     <ellipse cx="108" cy="1733" rx="22" ry="10" fill="#F4F7FB" stroke="#4A6785" stroke-width="1.5"/>
     <text x="148" y="1739">Use Case</text>
 
     <line x1="84" y1="1782" x2="132" y2="1782" stroke="#2F3E4E" stroke-width="1.6"/>
-    <text x="148" y="1788">Asosiasi</text>
+    <text x="148" y="1788">Association</text>
 
     <line x1="84" y1="1832" x2="122" y2="1832" stroke="#2F3E4E" stroke-width="1.6" stroke-dasharray="9 6" marker-end="url(#open)"/>
     <text x="148" y="1838">«include» / «extend»</text>
   </g>
 
-  <!-- Label aktor (papan nama, di atas garis asosiasi) -->
+  <!-- Actor labels (name plates, above the association lines) -->
   <g>
     <rect x="84" y="1246" width="332" height="96" rx="10" fill="#FFFFFF" stroke="#DCE3EA" stroke-width="1.2"/>
     <text x="250" y="1288" text-anchor="middle" font-size="25" font-weight="bold" fill="#0F1B2A">Customer</text>
-    <text x="250" y="1320" text-anchor="middle" font-size="22" fill="#4A5A6B">(Member Organisasi)</text>
+    <text x="250" y="1320" text-anchor="middle" font-size="22" fill="#4A5A6B">(Organization Member)</text>
     <rect x="2530" y="1256" width="240" height="56" rx="10" fill="#FFFFFF" stroke="#DCE3EA" stroke-width="1.2"/>
     <text x="2650" y="1292" text-anchor="middle" font-size="25" font-weight="bold" fill="#0F1B2A">Platform Admin</text>
   </g>

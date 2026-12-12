@@ -1,68 +1,49 @@
 # Architecture Review — 16 November 2026
 
-> **Snapshot historis.** Review ini dilakukan pada Control Plane Next.js yang
-> sekarang ada di branch `archive/legacy-nextjs-tree`. Delapan kandidat di bawah
-> sudah dieksekusi di pohon itu; penggantinya adalah Laravel for Rust (ADR-0015).
+> **Historical snapshot.** This review was done on the Next.js Control Plane that now lives on the `archive/legacy-nextjs-tree` branch. The eight candidates below were already executed in that tree; their replacement is Laravel for Rust (ADR-0015).
 
-Sumber: `docs/architecture-review-20261116.html` (laporan 8 kandidat, dibuat dari
-sesi review arsitektur control plane).
+Source: `docs/architecture-review-20261116.html` (a report of 8 candidates, produced from a control plane architecture review session).
 
-## Status eksekusi
+## Execution status
 
-Seluruh 8 kandidat dieksekusi satu per satu, masing-masing di branch sendiri,
-digate (tsc / lint / build / test dengan PostgreSQL scratch), di-deploy,
-di-spot-check, lalu di-merge fast-forward ke `main` dan di-push.
+All 8 candidates were executed one by one, each on its own branch, gated (tsc / lint / build / test with a scratch PostgreSQL), deployed, spot-checked, then fast-forward merged to `main` and pushed.
 
-| #   | Kandidat                                            | Hasil        | Commit        |
-| --- | --------------------------------------------------- | ------------ | ------------- |
-| B   | Dead code & file mati                               | −2.957 baris | (squash awal) |
-| F   | Modul `lib/platform/api.ts` (`withOrg`/`withAdmin`) | +445/−193    | `c21ae80`     |
-| D   | Konsolidasi modul domain platform                   | +717/−884    | (3 commit)    |
-| C   | Hook `useResource` + `getError` (17 panel)          | +1187/−672   | (2 commit)    |
-| A   | Satu transport HTTP (`lib/platform/http.ts`)        | +210/−299    | `d8d86dd`     |
-| E   | Scheduler + registry worker                         | +407/−178    | `5f421c6`     |
-| G   | SQL admin keluar dari route handler                 | +1344/−744   | `edcb783`     |
-| H   | Satu formatter waktu bersama                        | +30/−40      | `aebb02a`     |
+| #   | Candidate                                            | Result       | Commit        |
+| --- | ---------------------------------------------------- | ------------ | ------------- |
+| B   | Dead code and dead files                             | −2,957 lines | (initial squash) |
+| F   | `lib/platform/api.ts` module (`withOrg`/`withAdmin`)  | +445/−193    | `c21ae80`     |
+| D   | Platform domain module consolidation                  | +717/−884    | (3 commits)   |
+| C   | `useResource` hook + `getError` (17 panels)           | +1187/−672   | (2 commits)   |
+| A   | One HTTP transport (`lib/platform/http.ts`)           | +210/−299    | `d8d86dd`     |
+| E   | Scheduler + worker registry                           | +407/−178    | `5f421c6`     |
+| G   | Admin SQL out of the route handler                    | +1344/−744   | `edcb783`     |
+| H   | One shared time formatter                             | +30/−40      | `aebb02a`     |
 
-## Temuan di luar rencana
+## Findings outside the plan
 
-Test kandidat G menemukan dua bug laten di route admin yang sebelumnya tanpa
-cakupan, keduanya diperbaiki di commit `edcb783`:
+The candidate G tests found two latent bugs in admin routes that previously had no coverage, both fixed in commit `edcb783`:
 
-1. `db-metrics`/`redis-metrics` memilih kolom `"timestamp"` yang tidak ada di
-   tabel (`capturedAt`) — endpoint akan 500 begitu ada sampel tersimpan.
-2. `GET /api/admin/incidents` memanggil `.toISOString()` pada string ISO hasil
-   `jsonb_agg` — endpoint 500 untuk incident yang punya event.
+1. `db-metrics`/`redis-metrics` selected a `"timestamp"` column that does not exist in the table (`capturedAt`) — the endpoint would 500 as soon as a sample was stored.
+2. `GET /api/admin/incidents` called `.toISOString()` on an ISO string produced by `jsonb_agg` — the endpoint 500s for any incident that has events.
 
-## Koreksi terhadap laporan
+## Corrections to the report
 
-- Klaim "38 tipe duplikat" (kandidat A) tidak terverifikasi — tidak ada kontrak
-  OpenAPI console; yang ada hanya `contracts/generated/agent.d.ts`.
-- Kandidat H: duplikasi nyata hanya 7 copy `formatTime`; `formatSize`,
-  `megabytes`, `shortCommit` masing-masing satu copy. Bagian di
-  `features/admin/**` tidak disentuh (guard ADR-0008).
+- The "38 duplicate types" claim (candidate A) was not verified — there is no console OpenAPI contract; the only one is `contracts/generated/agent.d.ts`.
+- Candidate H: the real duplication was only 7 copies of `formatTime`; `formatSize`, `megabytes`, and `shortCommit` had one copy each. The parts in `features/admin/**` were not touched (the ADR-0008 guard).
 
-## Kandidat kecil (tindak lanjut 16 November)
+## Small candidates (16 November follow-up)
 
-Dua dari tiga item "Kandidat kecil" dieksekusi setelah laporan diarsipkan:
+Two of the three "Small candidate" items were executed after the report was archived:
 
-1. `QUOTAS` diimpor langsung dari `quota-limits` di `services.ts` dan
-   `projects.ts` — satu jalur untuk satu konstanta (`685b417`).
-2. Re-export `ApiError` di `api.ts` dihapus; semua 25 route file impor
-   langsung dari `api-error.ts` (`7ea3ec1`).
+1. `QUOTAS` is imported directly from `quota-limits` in `services.ts` and `projects.ts` — one path for one constant (`685b417`).
+2. The `ApiError` re-export in `api.ts` was removed; all 25 route files import directly from `api-error.ts` (`7ea3ec1`).
 
-Item ketiga (barrel `features/admin/data/admin-read-model/queries.ts`)
-tetap di tempatnya karena guard ADR-0008.
+The third item (the `features/admin/data/admin-read-model/queries.ts` barrel) stays where it is because of the ADR-0008 guard.
 
-## Perbaikan CI
+## CI fixes
 
-CI merah pada 11 run berturut-turut sebelum sesi ini: `tsc --noEmit`
-dijalankan pada tree bersih tanpa tipe route `RouteContext` (global yang
-baru ada setelah `next dev`/`next build`/`next typegen`). Solusi:
-`next typegen` disisipkan di awal script `ci` (`cc29c8b`); CI hijau kembali.
+CI was red for 11 runs in a row before this session: `tsc --noEmit` ran on a clean tree without the `RouteContext` route types (a global that only exists after `next dev`/`next build`/`next typegen`). The fix: `next typegen` is inserted at the start of the `ci` script (`cc29c8b`); CI went green again.
 
-## Batas yang dijaga
+## Boundaries kept
 
-`features/admin/**` dan `app/globals.css` tetap byte-identical dengan
-stealth-forge (ADR-0008); guard `git diff main -- features/admin
-app/globals.css` kosong di setiap commit.
+`features/admin/**` and `app/globals.css` stayed byte-identical to stealth-forge (ADR-0008); the `git diff main -- features/admin app/globals.css` guard was empty on every commit.

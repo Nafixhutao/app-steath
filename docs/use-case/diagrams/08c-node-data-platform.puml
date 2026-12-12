@@ -1,5 +1,5 @@
 @startuml
-title Gambar 8c — Data dan Suspensi atas Permintaan Control Plane
+title Figure 8c — Data and Suspension Requested by the Control Plane
 
 left to right direction
 skinparam shadowing false
@@ -10,16 +10,16 @@ skinparam usecase {
   FontSize 12
 }
 
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
 rectangle "Stealth Hosting — Control Plane" {
-  usecase "UC-33\nMenyediakan Database" as UC33
-  usecase "UC-36\nMerotasi Kredensial" as UC36
-  usecase "UC-37\nMenghapus Database" as UC37
-  usecase "UC-40\nMemverifikasi Domain" as UC40
-  usecase "UC-41\nMenghapus Domain" as UC41
-  usecase "UC-43\nMemulihkan Backup" as UC43
-  usecase "UC-54\nMenangguhkan Service" as UC54
+  usecase "UC-33\nProvision a Database" as UC33
+  usecase "UC-36\nRotate Credentials" as UC36
+  usecase "UC-37\nDelete a Database" as UC37
+  usecase "UC-40\nVerify a Domain" as UC40
+  usecase "UC-41\nDelete a Domain" as UC41
+  usecase "UC-43\nRestore a Backup" as UC43
+  usecase "UC-54\nSuspend a Service" as UC54
 }
 
 IS --> UC33

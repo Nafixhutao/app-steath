@@ -241,7 +241,7 @@ async fn password_reset_enqueues_to_outbox_when_provider_is_enabled(app: Applica
         db::query!(r#"SELECT "subject" FROM "email_outbox" WHERE "toEmail" = {to} ORDER BY "createdAt" DESC LIMIT 1"#)
             .scalar::<String>()
             .await?;
-    assert_eq!(queued.as_deref(), Some("Reset password akun Stealth"));
+    assert_eq!(queued.as_deref(), Some("Reset your Stealth account password"));
 
     Ok(())
 }

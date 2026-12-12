@@ -14,6 +14,27 @@
             "source": "mattpocock/skills",
             "sourceType": "github"
         },
+        "docker-compose-patterns": {
+            "commit": "7235e274522cfdb67a8bfc5df88f1b0e5aa511ed",
+            "computedHash": "9cf1a77802ad89ca8f63c644663dd9fd14746ddec24d3c95bd289649dda2bf96",
+            "skillPath": "skills/docker-compose-patterns/SKILL.md",
+            "source": "docker/skills",
+            "sourceType": "github"
+        },
+        "find-skills": {
+            "commit": "fc1cc73bceaeba2ffa1d1d8f8a0096663f504c6b",
+            "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
+            "skillPath": "skills/find-skills/SKILL.md",
+            "source": "vercel-labs/skills",
+            "sourceType": "github"
+        },
+        "postgresql-optimization": {
+            "commit": "ddc1b0bf3722e2e08edf8178bf9a53b7b72f3268",
+            "computedHash": "1a73e6ec361ca3841d488983c42ed41699c51904682cd0b0c6b8a2b8423eb9fe",
+            "skillPath": "skills/postgresql-optimization/SKILL.md",
+            "source": "github/awesome-copilot",
+            "sourceType": "github"
+        },
         "ui-sdk": {
             "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
             "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",

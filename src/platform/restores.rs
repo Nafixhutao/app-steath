@@ -6,7 +6,7 @@ use crate::platform::{audit, backup_storage, backups, jobs, node_agent, nodes};
 const RESTORE_JOB: &str = "restore";
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Backup tidak ditemukan.")]
+#[error("Backup not found.")]
 #[status(404)]
 pub struct BackupNotFound;
 
@@ -115,19 +115,19 @@ pub async fn create_restore(
     let backup = load_backup(organization_id, backup_id).await?.ok_or(BackupNotFound)?;
 
     if backup.target_type == "platform" {
-        return Err(BackupNotRestorable("Hanya Backup Database dan Volume yang bisa dipulihkan.".into()).into());
+        return Err(BackupNotRestorable("Only Database and Volume Backups can be restored.".into()).into());
     }
     if backup.status != "completed" {
-        return Err(RestoreConflict("Hanya Backup yang sudah selesai yang bisa dipulihkan.".into()).into());
+        return Err(RestoreConflict("Only finished Backups can be restored.".into()).into());
     }
     let target_id = backup.target_id.clone().filter(|value| !value.is_empty());
     if backup.storage_key.is_none() || backup.storage_provider.is_none() || target_id.is_none() {
-        return Err(RestoreConflict("Artefak Backup yang tersimpan sudah tidak tersedia.".into()).into());
+        return Err(RestoreConflict("The stored Backup artifact is no longer available.".into()).into());
     }
 
     let expected = backup.target_name();
     if confirmation.trim() != expected {
-        return Err(ConfirmationMismatch(format!("Ketik \"{expected}\" untuk mengonfirmasi pemulihan.")).into());
+        return Err(ConfirmationMismatch(format!("Type \"{expected}\" to confirm the restore.")).into());
     }
 
     let organization_id = organization_id.to_owned();
@@ -154,7 +154,7 @@ pub async fn create_restore(
         .scalar::<i32>()
         .await?;
         if active.is_some() {
-            return Err(RestoreConflict("Pemulihan untuk target ini sedang berjalan.".into()).into());
+            return Err(RestoreConflict("A restore for this target is already running.".into()).into());
         }
 
         let restore = db::query!(
@@ -166,7 +166,7 @@ pub async fn create_restore(
         )
         .insert_returning_as::<InsertedRestore>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Restore tidak tersimpan."))?;
+        .ok_or_else(|| laravel::Error::msg("The Restore was not saved."))?;
 
         let payload = serde_json::json!({ "restoreId": restore.id });
         jobs::enqueue(RESTORE_JOB, &payload).await?;
@@ -239,7 +239,7 @@ async fn stop_for_restore(node: &crate::models::Node, organization_id: &str, id:
         node_agent::Reply::Accepted(_) => set_service_status(id, "stopped").await,
         node_agent::Reply::Refused(_) | node_agent::Reply::Unreachable => {
             let _ = organization_id;
-            Err(laravel::Error::msg("Service tidak bisa dihentikan untuk Restore."))
+            Err(laravel::Error::msg("The Service cannot be stopped for the Restore."))
         }
     }
 }
@@ -253,7 +253,7 @@ async fn start_after_restore(node: &crate::models::Node, id: &str) -> Option<Str
             None
         }
         node_agent::Reply::Refused(status) => Some(format!("Node Agent menolak start ({status}).")),
-        node_agent::Reply::Unreachable => Some("Node Agent tidak bisa dihubungi.".to_owned()),
+        node_agent::Reply::Unreachable => Some("The Node Agent cannot be reached.".to_owned()),
     }
 }
 
@@ -263,7 +263,7 @@ async fn start_after_restore(node: &crate::models::Node, id: &str) -> Option<Str
 pub async fn run_restore_job(job: &jobs::Job) -> laravel::Result<(String, String)> {
     let restore_id = job.payload["restoreId"]
         .as_str()
-        .ok_or_else(|| laravel::Error::msg("Restore Job tidak punya restoreId."))?
+        .ok_or_else(|| laravel::Error::msg("The Restore Job has no restoreId."))?
         .to_owned();
 
     let Some(row) = load_restore(&restore_id).await? else {
@@ -305,7 +305,7 @@ pub async fn run_restore_job(job: &jobs::Job) -> laravel::Result<(String, String
     let node = match nodes::healthy().await? {
         Some(node) => node,
         None => {
-            let message = "Node Agent tidak bisa dihubungi, jadi Restore tidak dijalankan.";
+            let message = "The Node Agent cannot be reached, so the Restore was not run.";
             mark_failed(&restore_id, message).await?;
             audit_failure(&row, message).await;
             return Ok(("failed".into(), message.into()));
@@ -318,11 +318,11 @@ pub async fn run_restore_job(job: &jobs::Job) -> laravel::Result<(String, String
         let key = artifact
             .as_ref()
             .and_then(|artifact| artifact.storage_key.clone())
-            .ok_or_else(|| laravel::Error::msg("Artefak Backup sudah tidak tersedia."))?;
+            .ok_or_else(|| laravel::Error::msg("The Backup artifact is no longer available."))?;
         let provider = artifact
             .as_ref()
             .and_then(|artifact| artifact.storage_provider.as_deref())
-            .ok_or_else(|| laravel::Error::msg("Artefak Backup sudah tidak tersedia."))?;
+            .ok_or_else(|| laravel::Error::msg("The Backup artifact is no longer available."))?;
         let provider = match provider {
             "s3" => backup_storage::Provider::S3,
             _ => backup_storage::Provider::Local,
@@ -355,10 +355,10 @@ pub async fn run_restore_job(job: &jobs::Job) -> laravel::Result<(String, String
         match reply {
             node_agent::Reply::Accepted(_) => Ok(()),
             node_agent::Reply::Refused(status) => Err(laravel::Error::msg(format!(
-                "Node Agent tidak bisa memulihkan Backup ({status})."
+                "The Node Agent could not restore the Backup ({status})."
             ))),
             node_agent::Reply::Unreachable => Err(laravel::Error::msg(
-                "Node Agent tidak bisa dihubungi saat memulihkan Backup.",
+                "The Node Agent cannot be reached while restoring the Backup.",
             )),
         }
     }
@@ -456,7 +456,7 @@ pub async fn recover_stale_restores() -> laravel::Result<usize> {
     db::query!(
         r#"UPDATE "restore"
            SET "status" = 'failed',
-               "errorMessage" = 'Worker berhenti sebelum Restore selesai.',
+               "errorMessage" = 'The worker stopped before the Restore finished.',
                "finishedAt" = now()
            WHERE "status" IN ('pending', 'running')"#
     )

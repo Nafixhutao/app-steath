@@ -19,10 +19,10 @@ export default function AdminFindings({ user, findings }: { user: AdminUser; fin
         <>
             <Head title="Admin · Findings" />
 
-            <AdminShell user={user} title="Findings" description={`${findings.total} temuan scan, urgent lebih dulu.`}>
+            <AdminShell user={user} title="Findings" description={`${findings.total} scan findings, urgent first.`}>
                 <Card>
                     {findings.data.length === 0 ? (
-                        <Empty>Belum ada temuan scan.</Empty>
+                        <Empty>No scan findings yet.</Empty>
                     ) : (
                         <>
                             {findings.data.map((finding) => (

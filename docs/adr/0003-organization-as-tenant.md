@@ -1,3 +1,3 @@
-# Organization sebagai tenant sejak awal
+# Organization as the tenant from the start
 
-Semua resource hosting dimiliki oleh sebuah Organization, bukan langsung oleh User. Kami memilih model organisasi sejak MVP meskipun menambah kompleksitas (membership, role, undangan), karena migrasi dari akun individual ke multi-tenant setelah ada data jauh lebih mahal. Better Auth organization plugin dipakai untuk membership dan role.
+Every hosting resource is owned by an Organization, not directly by a User. We chose the organization model from the MVP even though it adds complexity (membership, roles, invitations), because migrating from individual accounts to multi-tenancy after data exists is far more expensive. The Better Auth organization plugin is used for membership and roles.

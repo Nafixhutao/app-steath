@@ -33,42 +33,42 @@ export function csrfToken(): string {
 }
 
 export const statusLabels: Record<string, string> = {
-    queued: 'Antre',
-    pending: 'Menunggu',
-    scheduled: 'Terjadwal',
-    building: 'Membangun',
-    deploying: 'Menerapkan',
-    provisioning: 'Menyiapkan',
-    running: 'Berjalan',
-    not_deployed: 'Belum di-deploy',
-    live: 'Berjalan',
-    succeeded: 'Selesai',
-    completed: 'Selesai',
-    finished: 'Selesai',
-    failed: 'Gagal',
+    queued: 'Queued',
+    pending: 'Pending',
+    scheduled: 'Scheduled',
+    building: 'Building',
+    deploying: 'Deploying',
+    provisioning: 'Provisioning',
+    running: 'Running',
+    not_deployed: 'Not deployed yet',
+    live: 'Live',
+    succeeded: 'Succeeded',
+    completed: 'Completed',
+    finished: 'Finished',
+    failed: 'Failed',
     error: 'Error',
-    cancelled: 'Dibatalkan',
-    canceled: 'Dibatalkan',
-    stopped: 'Berhenti',
-    paused: 'Dijeda',
-    healthy: 'Sehat',
-    unhealthy: 'Tidak sehat',
-    degraded: 'Menurun',
-    critical: 'Kritis',
-    warning: 'Peringatan',
-    investigating: 'Diselidiki',
-    identified: 'Teridentifikasi',
-    monitoring: 'Dipantau',
-    resolved: 'Selesai',
-    triaged: 'Ditriase',
-    open: 'Terbuka',
-    closed: 'Ditutup',
-    archived: 'Diarsipkan',
-    active: 'Aktif',
-    inactive: 'Nonaktif',
-    suspended: 'Ditangguhkan',
-    working: 'Bekerja',
-    idle: 'Siaga',
+    cancelled: 'Cancelled',
+    canceled: 'Cancelled',
+    stopped: 'Stopped',
+    paused: 'Paused',
+    healthy: 'Healthy',
+    unhealthy: 'Unhealthy',
+    degraded: 'Degraded',
+    critical: 'Critical',
+    warning: 'Warning',
+    investigating: 'Investigating',
+    identified: 'Identified',
+    monitoring: 'Monitoring',
+    resolved: 'Resolved',
+    triaged: 'Triaged',
+    open: 'Open',
+    closed: 'Closed',
+    archived: 'Archived',
+    active: 'Active',
+    inactive: 'Inactive',
+    suspended: 'Suspended',
+    working: 'Working',
+    idle: 'Idle',
 };
 
 export function statusLabel(status: string): string {
@@ -256,7 +256,7 @@ export function Modal({
                 <div className="mb-1 flex items-start justify-between gap-4">
                     <Dialog.Title className="text-base font-semibold text-kumo-strong">{title}</Dialog.Title>
                     <Dialog.Close
-                        aria-label="Tutup dialog"
+                        aria-label="Close dialog"
                         render={(props) => (
                             <button
                                 {...props}
@@ -290,7 +290,7 @@ export function ConfirmModal({
     title,
     description,
     children,
-    confirmLabel = 'Hapus',
+    confirmLabel = 'Delete',
     tone = 'danger',
     action,
     method = 'delete',
@@ -324,7 +324,7 @@ export function ConfirmModal({
             footer={
                 <>
                     <KumoButton variant="secondary" type="button" onClick={onClose} disabled={busy}>
-                        Batal
+                        Cancel
                     </KumoButton>
                     <KumoButton
                         variant={tone === 'danger' ? 'destructive' : 'primary'}
@@ -332,7 +332,7 @@ export function ConfirmModal({
                         onClick={action ? undefined : onConfirm}
                         disabled={busy}
                     >
-                        {busy ? 'Memproses…' : confirmLabel}
+                        {busy ? 'Working…' : confirmLabel}
                     </KumoButton>
                 </>
             }

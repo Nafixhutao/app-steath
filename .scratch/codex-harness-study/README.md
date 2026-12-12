@@ -1,179 +1,185 @@
-# Studi openai/codex — cara membangun agent yang benar
+# openai/codex study — how to build an agent the right way
 
-Sumber: `https://github.com/openai/codex`, clone shallow di `/tmp/opencode/codex`,
-commit `33aab1f` (2026-12-01). Metode: 5 subagent membaca area berbeda, lalu
-setiap klaim diverifikasi ulang ke file aslinya.
+Source: `https://github.com/openai/codex`, shallow clone at `/tmp/opencode/codex`,
+commit `33aab1f` (2026-12-01). Method: 5 subagents read different areas, then
+every claim was verified again against the original files.
 
-Dokumen ini mencatat **apa yang benar-benar dijalankan kode**, bukan apa yang
-ditulis dokumentasi repo. Di beberapa tempat keduanya berbeda.
+This document records **what the code actually runs**, not what the repo's
+documentation says. In a few places the two differ.
 
 ---
 
-## Ringkasan: 10 prinsip yang layak ditiru
+## Summary: 10 principles worth copying
 
-1. Prompt sistem adalah **data per model**, bukan `if` di kode.
-2. Prompt dikirim **sekali** sebagai pesan `developer` pertama; request
-   berikutnya membawa prefix yang sudah tercatat.
-3. Setiap konteks yang disuntik harness diberi **penanda tertutup** dan
-   **provenance**, dan tidak pernah dihitung sebagai otorisasi user.
-4. Konteks bersifat **diffable**: bagian yang tidak berubah tidak dikirim ulang.
-5. **Satu turn aktif** per session; turn baru menggantikan yang lama dengan
-   alasan eksplisit, bukan diam-diam.
-6. Loop **tidak dibatasi jumlah langkah**; yang membatasi adalah budget token
-   dan kondisi semantik (tool call tertunda, `end_turn`, input baru).
-7. Error **tool** dikembalikan ke model; error **provider/transport** diberikan
-   ke user. Dua jalur berbeda, tidak dicampur.
-8. Pembatalan adalah **protokol dua fase**: cancel token → grace singkat →
-   abort paksa, dengan penanda "turn diinterupsi" agar turn berikutnya tahu.
-9. Tool output dan konteks punya **batas keras** dengan pemotongan deterministik
-   yang memberi tahu model apa yang hilang.
-10. Delegasi ke subagent adalah **thread baru** dengan path hierarkis, edge
-    parent dipersist sebelum child dibuat, dan laporan child dipotong.
+1. The system prompt is **per-model data**, not an `if` in code.
+2. The prompt is sent **once** as the first `developer` message; later requests
+   carry the prefix already recorded.
+3. Every piece of context the harness injects gets a **closed marker** and
+   **provenance**, and is never counted as user authorization.
+4. Context is **diffable**: parts that did not change are not resent.
+5. **One active turn** per session; a new turn replaces the old one with an
+   explicit reason, not silently.
+6. The loop is **not capped by step count**; what caps it is the token budget
+   and semantic conditions (pending tool call, `end_turn`, new input).
+7. **Tool** errors go back to the model; **provider/transport** errors go to the
+   user. Two different paths, not mixed.
+8. Cancellation is a **two-phase protocol**: cancel token → short grace →
+   forced abort, with an "interrupted turn" marker so the next turn knows.
+9. Tool output and context have **hard limits** with deterministic truncation
+   that tells the model what is missing.
+10. Delegation to a subagent is a **new thread** with a hierarchical path, the
+    parent edge persisted before the child is created, and the child's report
+    truncated.
 
 ---
 
 ## 1. Prompt
 
-### Fakta penting: prompt hidup ada di katalog, bukan di file `.md` yang terlihat
+### Important fact: the live prompt lives in the catalog, not in the visible `.md` files
 
-- `codex-rs/protocol/src/models.rs:1813` memuat
+- `codex-rs/protocol/src/models.rs:1813` contains
   `BASE_INSTRUCTIONS_DEFAULT = include_str!("prompts/base_instructions/default.md")`,
-  tetapi itu hanya nilai default `BaseInstructions`.
-- Session normal mengambil template dari `ModelInfo -> ModelMessages.instructions_template`
-  (`codex-rs/models-manager/src/model_info.rs:150-157`), yang bersumber dari
-  `codex-rs/models-manager/models.json`. Fallback terakhir adalah
+  but that is only the default value of `BaseInstructions`.
+- A normal session takes its template from
+  `ModelInfo -> ModelMessages.instructions_template`
+  (`codex-rs/models-manager/src/model_info.rs:150-157`), which is sourced from
+  `codex-rs/models-manager/models.json`. The last fallback is
   `codex-rs/models-manager/prompt.md` (`model_info.rs:17`).
-- File `codex-rs/core/gpt_5_codex_prompt.md`, `gpt-5.2-codex_prompt.md`,
+- The files `codex-rs/core/gpt_5_codex_prompt.md`, `gpt-5.2-codex_prompt.md`,
   `gpt-5.1-codex-max_prompt.md`, `gpt_5_2_prompt.md`, `gpt_5_1_prompt.md`
-  **tidak direferensikan kode mana pun** di commit ini (grep kosong). Jangan
-  menyimpulkan perilaku runtime dari file-file itu.
-- Pemilihan prompt berbasis slug dengan longest-prefix match lalu retry
-  namespaced satu segmen (`models-manager/src/manager.rs:1237-1281`).
+  are **not referenced by any code** at this commit (grep is empty). Do not
+  infer runtime behavior from those files.
+- Prompt selection is slug-based with longest-prefix match, then a one-segment
+  namespaced retry (`models-manager/src/manager.rs:1237-1281`).
 
-### Urutan perakitan (turn normal)
+### Assembly order (normal turn)
 
-1. `developer`: base instructions, disisipkan di `input[0]`
+1. `developer`: base instructions, inserted at `input[0]`
    (`core/src/client.rs:1296-1308`).
-2. `developer`: bundel instruksi — custom developer instructions, instruksi
-   pindah model, katalog skills, permissions, mode kolaborasi, apps/plugins,
-   ringkasan namespace tool, section extension, mode multi-agent, katalog model
-   (`core/src/session/world_state.rs:213-560`).
-3. `developer`: item mandiri + satu pesan mode multi-agent bila ada
+2. `developer`: the instruction bundle — custom developer instructions,
+   model-switch instructions, skill catalog, permissions, collaboration mode,
+   apps/plugins, tool namespace summary, extension section, multi-agent mode,
+   model catalog (`core/src/session/world_state.rs:213-560`).
+3. `developer`: standalone items + one multi-agent mode message if present
    (`core/src/session/mod.rs:5669-5677`).
-4. `user`: satu pesan berisi `# AGENTS.md instructions`, lalu
-   `<environment_context>`, lalu fragmen user lain
+4. `user`: one message containing `# AGENTS.md instructions`, then
+   `<environment_context>`, then any other user fragments
    (`core/src/session/mod.rs:5678-5684`,
    `core/src/context/user_instructions.rs:24-31`).
-5. `user`: prompt asli dari pengguna.
-6. Tool spec (top-level, atau prefix `AdditionalTools` + ringkasan namespace).
+5. `user`: the original prompt from the user.
+6. Tool spec (top-level, or an `AdditionalTools` prefix + namespace summary).
 
-Fragmen berurutan dengan role sama digabung menjadi satu pesan
-(`context_manager/updates.rs:20-47`), sehingga struktur pesan stabil dan
-prefix-friendly untuk cache.
+Consecutive fragments with the same role are merged into one message
+(`context_manager/updates.rs:20-47`), so the message structure stays stable and
+prefix-friendly for caching.
 
-### Aturan yang dipakai
+### The rules in use
 
-- **Role = otoritas.** Base/developer/permissions = `developer`; AGENTS.md dan
-  environment = `user`; body `SKILL.md` = `user`; katalog skill = `developer`.
-  Ini berbeda dari komentar di prompt lama yang bilang AGENTS ikut pesan
-  developer.
-- **Penanda, bukan prosa.** `<environment_context>`,
+- **Role = authority.** Base/developer/permissions = `developer`; AGENTS.md and
+  environment = `user`; a skill's `SKILL.md` body = `user`; the skill catalog =
+  `developer`. This differs from the comment in the old prompt saying AGENTS
+  rides in the developer message.
+- **Markers, not prose.** `<environment_context>`,
   `# AGENTS.md instructions` … `</INSTRUCTIONS>`, `<skills_instructions>`,
-  `<skill>`. Semua tertutup.
-- **Provenance terstruktur.** `content_item_kinds` menandai asal fragmen
-  (`agents_md.instructions`, `skills`, `developer_instructions`), dan harness
-  memakai metadata itu untuk membedakan otorisasi user dari konteks
+  `<skill>`. All closed.
+- **Structured provenance.** `content_item_kinds` marks the origin of a fragment
+  (`agents_md.instructions`, `skills`, `developer_instructions`), and the harness
+  uses that metadata to tell user authorization apart from context
   (`context/contextual_user_message.rs:54-84`).
-- **Diff, bukan ulang.** Section yang tidak berubah tidak menghasilkan update;
-  perubahan memakai kalimat eksplisit "These AGENTS.md instructions replace all
+- **Diff, not resend.** A section that did not change produces no update; a
+  change uses the explicit sentence "These AGENTS.md instructions replace all
   previously provided…" (`context/world_state/agents_md.rs:51-58`).
-- **Setiap permukaan punya batas.** Project docs dibatasi `project_doc_max_bytes`,
-  thread instructions 10k token (ditolak, bukan dipotong), body skill 8.000 byte,
-  ringkasan namespace tool 4 KiB, roster subagent 8 agent / 1 KiB.
-- **Truncation deterministik dan dilaporkan.** AGENTS dipotong per byte lalu
-  `from_utf8_lossy` (`core/src/agents_md.rs:151-177`).
+- **Every surface has a limit.** Project docs are capped by
+  `project_doc_max_bytes`, thread instructions at 10k tokens (rejected, not
+  truncated), skill body at 8,000 bytes, tool namespace summary at 4 KiB,
+  subagent roster at 8 agents / 1 KiB.
+- **Truncation is deterministic and reported.** AGENTS is cut by bytes then run
+  through `from_utf8_lossy` (`core/src/agents_md.rs:151-177`).
 
-### Yang layak ditiru
+### What is worth copying
 
-- Jadikan prompt sebagai data yang bisa dipilih per model; jangan sebar cabang
-  `if model == …` di kode.
-- Kirim base prompt sekali, lalu andalkan prefix yang tercatat.
-- Beri setiap suntikan konteks penanda + provenance + batas ukuran.
-- Pisahkan bagian stabil dari bagian volatil, dan diff-kan.
-- Gunakan progressive disclosure: tampilkan nama+deskripsi skill, muat isinya
-  hanya saat dipilih.
+- Make the prompt data that can be selected per model; do not scatter
+  `if model == …` branches through the code.
+- Send the base prompt once, then rely on the recorded prefix.
+- Give every context injection a marker + provenance + size limit.
+- Separate the stable part from the volatile part, and diff them.
+- Use progressive disclosure: show the skill name + description, load the body
+  only when it is selected.
 
 ---
 
 ## 2. Harness
 
-### Anatomi
+### Anatomy
 
-- Satu `ActiveTurn` per session. `spawn_task` lebih dulu membatalkan task lama
-  dengan `TurnAbortReason::Replaced` (`core/src/tasks/mod.rs:301-310`), lalu
-  `start_task` menolak bila slot masih dimiliki turn lain (`:357-360`).
-- `TurnContext` = konfigurasi per turn; `StepContext` = snapshot beku per
-  request sampling (tools, MCP, model, environment). Pemisahan ini yang membuat
-  tool list dan akuntansi token reproducible.
-- `RegularTask::run_turns` memanggil `run_turn` selama ada input dan tidak ada
-  kondisi terminal (`core/src/tasks/regular.rs:154-179`).
-- Loop step (`core/src/session/turn.rs:557`) melakukan: drain input steer →
-  hook → reminder budget/waktu → ambil `StepContext` → bangun prompt dari
+- One `ActiveTurn` per session. `spawn_task` first cancels the old task with
+  `TurnAbortReason::Replaced` (`core/src/tasks/mod.rs:301-310`), then
+  `start_task` refuses if the slot is still owned by another turn
+  (`:357-360`).
+- `TurnContext` = per-turn configuration; `StepContext` = a frozen snapshot per
+  sampling request (tools, MCP, model, environment). This separation is what
+  makes the tool list and token accounting reproducible.
+- `RegularTask::run_turns` calls `run_turn` as long as there is input and no
+  terminal condition (`core/src/tasks/regular.rs:154-179`).
+- The step loop (`core/src/session/turn.rs:557`) does: drain steer input →
+  hook → budget/time reminder → take `StepContext` → build the prompt from
   history → sampling.
-- `run_sampling_request` memiliki retry loop (`turn.rs:2123`), dan
-  `handle_output_item_done` langsung memulai future tool saat item selesai
+- `run_sampling_request` has a retry loop (`turn.rs:2123`), and
+  `handle_output_item_done` starts the tool future as soon as an item finishes
   (`core/src/stream_events_utils.rs:352-420`).
 
-### Kontrol loop
+### Loop control
 
-- **Tidak ada `max_steps`/`max_turns`.** Pencarian konstanta kosong; komentar di
-  `turn.rs:812` menyatakan loop boleh tak terbatas selama compaction bekerja.
-- Kondisi lanjut: ada tool call (`needs_follow_up`), `end_turn == Some(false)`,
-  atau input user baru. Balasan selesai tanpa tool call dan tanpa input
-  mengakhiri turn (`turn.rs:862-975`).
-- Budget dijaga gate monotonik `RolloutWorkGate::check_start`
-  (`core/src/rollout_budget/work_gate.rs:24-33`); API per-step ada tetapi masih
-  stub di commit ini.
-- Batas context: full-window cap dan ambang auto-compact terpisah
+- **No `max_steps`/`max_turns`.** A search for the constants comes back empty;
+  the comment at `turn.rs:812` states the loop may run without bound as long as
+  compaction works.
+- Continue conditions: a tool call is pending (`needs_follow_up`),
+  `end_turn == Some(false)`, or new user input. A finished reply with no tool
+  call and no input ends the turn (`turn.rs:862-975`).
+- The budget is guarded by the monotonic gate `RolloutWorkGate::check_start`
+  (`core/src/rollout_budget/work_gate.rs:24-33`); the per-step API exists but is
+  still a stub at this commit.
+- Context limits: a full-window cap and an auto-compact threshold are separate
   (`core/src/session/context_window.rs:86-120`).
-- Tool paralel: izin per tool (`tools/router.rs:275-279`), tool non-paralel
-  mengambil write lock (`tools/parallel.rs:344-356`), eksekusi di-`spawn`
-  (`:323`), hasil dikumpulkan sesuai urutan model lewat `FuturesOrdered`
-  (`turn.rs:3580-3582`). Artinya eksekusi tumpang tindih dengan streaming,
-  tetapi transkrip tetap deterministik.
+- Parallel tools: permission per tool (`tools/router.rs:275-279`), a
+  non-parallel tool takes the write lock (`tools/parallel.rs:344-356`),
+  execution is `spawn`ed (`:323`), results are collected in model order through
+  `FuturesOrdered` (`turn.rs:3580-3582`). Execution therefore overlaps with
+  streaming, but the transcript stays deterministic.
 
-### Error, retry, interrupt
+### Errors, retry, interrupt
 
-- Retry provider mengikuti `Retry-After` atau backoff eksponensial
+- Provider retry follows `Retry-After` or exponential backoff
   (`core/src/responses_retry.rs:72`, `protocol/src/error.rs:481-490`).
-- Error terminal tidak pernah di-retry: `ContextWindowExceeded`, `TurnAborted`,
-  `UsageLimitReached`, kegagalan billing, dan hook-denied masuk policy `Never`
-  (`protocol/src/error.rs:492-541`).
-- `FunctionCallError` hanya punya dua arm: `RespondToModel` dan `Fatal`
-  (`tools/src/function_call_error.rs:5-10`). Yang pertama menjadi tool output
-  `success: false`; yang kedua menghentikan turn.
-- Interrupt: cancel token → tunggu `GRACEFULL_INTERRUPTION_TIMEOUT_MS = 100`
-  (`core/src/tasks/mod.rs:87`) → `abort()`. Tool yang tidak selesai diganti
-  output sintetis `"aborted by user after {secs}s"` (`tools/parallel.rs:530-540`).
-- Turn yang diinterupsi mencatat penanda yang terlihat model, agar turn
-  berikutnya tidak berhalusinasi kontinuitas (`tasks/mod.rs:123-143`).
+- Terminal errors are never retried: `ContextWindowExceeded`, `TurnAborted`,
+  `UsageLimitReached`, billing failures, and hook-denied land in the `Never`
+  policy (`protocol/src/error.rs:492-541`).
+- `FunctionCallError` has only two arms: `RespondToModel` and `Fatal`
+  (`tools/src/function_call_error.rs:5-10`). The first becomes tool output with
+  `success: false`; the second stops the turn.
+- Interrupt: cancel token → wait
+  `GRACEFULL_INTERRUPTION_TIMEOUT_MS = 100` (`core/src/tasks/mod.rs:87`) →
+  `abort()`. A tool that did not finish is replaced with the synthetic output
+  `"aborted by user after {secs}s"` (`tools/parallel.rs:530-540`).
+- An interrupted turn records a marker the model can see, so the next turn does
+  not hallucinate continuity (`tasks/mod.rs:123-143`).
 
-### Persistensi dan telemetri
+### Persistence and telemetry
 
-- `send_event` menulis ke rollout (`session/mod.rs:2822`); event terminal
-  didahului `flush_rollout` (`tasks/mod.rs:492-510`).
-- Token dihitung per delta turn, dipancarkan sebagai `TurnTokenUsageFact`
-  (`tasks/mod.rs:1029-1036`), plus span attributes dan timer E2E.
+- `send_event` writes to the rollout (`session/mod.rs:2822`); a terminal event
+  is preceded by `flush_rollout` (`tasks/mod.rs:492-510`).
+- Tokens are counted per turn delta and emitted as `TurnTokenUsageFact`
+  (`tasks/mod.rs:1029-1036`), plus span attributes and an end-to-end timer.
 
-### Yang layak ditiru
+### What is worth copying
 
-- Pisahkan konteks turn (mutable) dari konteks step (beku).
-- Jangan campur error tool dan error provider.
-- Klasifikasikan terminal vs transien secara eksplisit sebelum retry.
-- Pipeline tool calls, tetapi susun hasil sesuai urutan model.
-- Interrupt dua fase dengan grace pendek dan penanda yang terlihat model.
-- Flush state sebelum mengumumkan event terminal.
-- Reserve context dengan hard cap terpisah dari ambang compaction.
+- Separate the turn context (mutable) from the step context (frozen).
+- Do not mix tool errors and provider errors.
+- Classify terminal vs transient explicitly before retrying.
+- Pipeline tool calls, but order results by model order.
+- Two-phase interrupt with a short grace and a model-visible marker.
+- Flush state before announcing a terminal event.
+- Reserve context with a hard cap separate from the compaction threshold.
 
 ---
 
@@ -181,390 +187,389 @@ prefix-friendly untuk cache.
 
 ### Model
 
-- **Agent = thread.** Tidak ada objek agent terpisah; identitasnya `ThreadId` +
-  `AgentMetadata { agent_id, agent_path, agent_nickname, agent_role }`
+- **Agent = thread.** There is no separate agent object; its identity is
+  `ThreadId` + `AgentMetadata { agent_id, agent_path, agent_nickname, agent_role }`
   (`core/src/agent/types.rs:15-20`).
-- `AgentPath` hierarkis (`/root`, `/root/task1/task1_1`); referensi relatif
-  diselesaikan di subtree pemanggil, path absolut dimulai `/`
+- `AgentPath` is hierarchical (`/root`, `/root/task1/task1_1`); relative
+  references resolve in the caller's subtree, absolute paths start at `/`
   (`protocol/src/agent_path.rs:17-72`).
-- Link parent dibawa di metadata session:
+- The parent link rides in the session metadata:
   `SessionSource::SubAgent(ThreadSpawn { parent_thread_id, depth, agent_path, … })`
   (`protocol/src/protocol.rs:3339-3351`).
-- Satu pohon = satu `LocalAgentRuntime` (registry, mailbox, execution limiter,
+- One tree = one `LocalAgentRuntime` (registry, mailbox, execution limiter,
   budget) (`core/src/agent/control/runtime.rs:236-244`).
-- Edge spawn dipersist **sebelum** child dibuat, sehingga crash tidak
-  meninggalkan topologi yatim (`core/src/agent/control/spawn.rs:923-936`).
+- The spawn edge is persisted **before** the child is created, so a crash never
+  leaves an orphan topology (`core/src/agent/control/spawn.rs:923-936`).
 
-### Delegasi
+### Delegation
 
-1. Spawn dengan `message`/`items`, model/effort opsional, `fork_turns`.
-2. Child mewarisi config parent, lalu role layer menimpa sebagian
-   (`agent/child_config.rs:57-128`).
-3. Slot identitas diambil atomik dari registry dengan RAII
+1. Spawn with `message`/`items`, optional model/effort, `fork_turns`.
+2. The child inherits the parent's config, then the role layer overrides part of
+   it (`agent/child_config.rs:57-128`).
+3. The identity slot is taken atomically from the registry with RAII
    (`registry.rs:102-122`, `:399-408`).
-4. Prompt awal dikirim sebagai `InterAgentCommunication` tipe `NEW_TASK`
-   dengan `trigger_turn=true` (`control/api.rs:75-107`).
-5. Child adalah thread penuh; boleh spawn anak lagi.
-6. Saat turn terminal, hasil dikirim sebagai `FINAL_ANSWER`
-   (`control/completion.rs:28-152`), dipotong ~1.000 token
+4. The initial prompt is sent as an `InterAgentCommunication` of type `NEW_TASK`
+   with `trigger_turn=true` (`control/api.rs:75-107`).
+5. The child is a full thread; it may spawn children of its own.
+6. On a terminal turn, the result is sent as `FINAL_ANSWER`
+   (`control/completion.rs:28-152`), truncated to ~1,000 tokens
    (`core/src/session_prefix.rs:8-46`).
-7. Hasil **diantrikan**, tidak membangunkan parent otomatis
-   (`trigger_turn=false`), sehingga tidak ada ping-pong storm.
+7. The result is **queued**, not used to wake the parent automatically
+   (`trigger_turn=false`), so there is no ping-pong storm.
 
-### Batas
+### Limits
 
-- Slot V2 default 4 per session termasuk root → 3 child
-  (`core/src/config/mod.rs:286`). V1 default 6.
-- `wait_agent`: min 10 s, default 30 s, maks 1 jam (`config/mod.rs:287-289`).
-- Depth hanya ditegakkan di V1 (`agent_max_depth`, default 1); V2 tidak
-  mengecek depth sama sekali.
-- Permission child hanya boleh menyempit, tidak boleh menambah otoritas
+- The V2 slot default is 4 per session including root → 3 children
+  (`core/src/config/mod.rs:286`). V1 default is 6.
+- `wait_agent`: min 10 s, default 30 s, max 1 hour (`config/mod.rs:287-289`).
+- Depth is enforced only in V1 (`agent_max_depth`, default 1); V2 does not check
+  depth at all.
+- Child permissions may only narrow, never add authority
   (`agent/role.rs:1-4`, `control/spawn.rs:479-524`).
 
-### Isolasi
+### Isolation
 
-- **Tidak ada isolasi filesystem.** Semua agent berbagi direktori dan container;
-  prompt secara eksplisit mengatakan itu
-  (`prompts/src/multi_agent_instructions.rs:15-19`).
-- Konflik dihindari lewat instruksi: "disjoint write set"
-  (`tools/handlers/multi_agents_spec.rs:767`) dan peran `worker`.
-- Yang terisolasi: history, konfigurasi, akuntansi eksekusi, mailbox, dan
-  visibilitas tool.
+- **No filesystem isolation.** All agents share a directory and container; the
+  prompt says so explicitly (`prompts/src/multi_agent_instructions.rs:15-19`).
+- Conflicts are avoided through instructions: "disjoint write set"
+  (`tools/handlers/multi_agents_spec.rs:767`) and the `worker` role.
+- What is isolated: history, configuration, execution accounting, mailbox, and
+  tool visibility.
 
-### Temuan penting: dokumentasi mati
+### Important finding: dead documentation
 
-`codex-rs/core/templates/agents/orchestrator.md` dan
-`codex-rs/core/templates/collab/experimental_prompt.md` **tidak direferensikan
-kode mana pun**. Teks orkestrasi yang hidup berasal dari tiga sumber lain:
-role text (`prompts/src/model_messages/multi_agent.rs:9-47`), mode gate
-(`core/src/session/multi_agents.rs:103-113`), dan hint runtime
+`codex-rs/core/templates/agents/orchestrator.md` and
+`codex-rs/core/templates/collab/experimental_prompt.md` are **not referenced by
+any code**. The live orchestration text comes from three other sources:
+role text (`prompts/src/model_messages/multi_agent.rs:9-47`), the mode gate
+(`core/src/session/multi_agents.rs:103-113`), and runtime hints
 (`prompts/src/multi_agent_instructions.rs:10-19`).
 
 ### Mode gate
 
-- Default `ExplicitRequestOnly`: jangan spawn subagent kecuali user/AGENTS/skill
-  memintanya.
-- `Ultra`: delegasi proaktif dianjurkan bila pekerjaan bisa diparalelkan.
+- Default `ExplicitRequestOnly`: do not spawn a subagent unless the user/AGENTS/a
+  skill asks for one.
+- `Ultra`: proactive delegation is encouraged when the work can be parallelized.
 
-### Yang layak ditiru
+### What is worth copying
 
-- Agent = thread + path hierarkis; replay/resume jadi gratis.
-- Persist edge sebelum spawn.
-- Gate delegasi lewat teks mode yang bisa diubah runtime, bukan hard-code di
-  deskripsi tool.
-- Tetap kerjakan critical path secara lokal; delegasikan sidecar.
-- Beri tahu model jumlah slot konkuren.
-- Kembalikan hasil sebagai pesan antrian, bukan turn otomatis.
-- Potong laporan child agar tidak membanjiri context parent.
-- Buat `close_agent` rekursif, `interrupt` dangkal.
+- Agent = thread + hierarchical path; replay/resume comes for free.
+- Persist the edge before spawning.
+- Gate delegation through mode text that can be changed at runtime, not
+  hard-coded in the tool description.
+- Keep working the critical path locally; delegate sidecars.
+- Tell the model how many concurrent slots exist.
+- Return the result as a queued message, not an automatic turn.
+- Truncate the child's report so it does not flood the parent's context.
+- Make `close_agent` recursive and `interrupt` shallow.
 
-### Yang jangan ditiru
+### What not to copy
 
-- Tiga permukaan prompt hidup + dua file mati yang saling tumpang tindih.
-- Dua jalur completion (watcher + hook) dengan cabang mati.
-- Depth control yang hanya ada di V1.
-- Isolasi file berbasis prosa pada filesystem bersama; kalau butuh jaminan,
-  pakai isolasi nyata.
-- Stack identity remote (Ed25519/JWT) + message board sebelum ada agent lintas
-  mesin.
+- Three live prompt surfaces + two dead files that overlap each other.
+- Two completion paths (watcher + hook) with a dead branch.
+- Depth control that exists only in V1.
+- Prose-based file isolation on a shared filesystem; if a guarantee is needed,
+  use real isolation.
+- Remote identity stack (Ed25519/JWT) + message board before there is any
+  cross-machine agent.
 
 ---
 
 ## 4. Tools & sandbox
 
-Catatan: `docs/sandbox.md` dan `docs/execpolicy.md` masing-masing hanya 3 baris
-dan menunjuk ke dokumentasi eksternal, jadi seluruh bagian ini berasal dari kode.
+Note: `docs/sandbox.md` and `docs/execpolicy.md` are each only 3 lines and point
+at external documentation, so this whole section comes from the code.
 
-### Kontrak tool
+### Tool contract
 
-Tool dirakit per turn oleh `spec_plan.rs:121`, digerbangi oleh feature flag,
-kemampuan model (`shell_type`, `apply_patch_tool_type`), dan config runtime.
+Tools are assembled per turn by `spec_plan.rs:121`, gated by a feature flag, the
+model's capabilities (`shell_type`, `apply_patch_tool_type`), and runtime config.
 
-| Tool                  | Fungsi                                                     | Gerbang                                   |
-| --------------------- | ---------------------------------------------------------- | ----------------------------------------- |
-| `exec_command`        | Jalankan shell di PTY, kembalikan output atau session id   | `Feature::ShellTool` + model `shell_type` |
-| `write_stdin`         | Kirim/poll sesi exec hidup                                 | hanya unified exec                        |
-| `apply_patch`         | Add/update/delete/move file lewat grammar Lark             | `apply_patch_tool_type`                   |
-| `update_plan`         | Ganti rencana tugas                                        | `update_plan_enabled`                     |
-| `request_user_input`  | Pertanyaan pilihan ganda terstruktur                       | eksperimental                             |
-| `request_permissions` | Minta pelebaran sandbox untuk satu call                    | `Feature::RequestPermissionsTool`         |
-| `view_image`          | Lampirkan gambar lokal                                     | `Feature::ViewImage`                      |
-| `web_search`          | Pencarian hosted                                           | `web_search_mode != Disabled`             |
-| `tool_search`         | Temukan tool deferred                                      | `supports_search_tool`                    |
-| MCP resources         | list/read resource & template                              | ada server MCP                            |
-| MCP tools             | Tiap tool server jadi fungsi bernamespace                  | config server                             |
-| Multi-agent           | `spawn_agent`, `send_message`, `wait_agent`, `list_agents` | `collab_tools_enabled`                    |
-| Code Mode             | `exec`/`wait` membungkus JS                                | `ToolMode::CodeMode`                      |
+| Tool                  | Function                                                    | Gate                                      |
+| --------------------- | ----------------------------------------------------------- | ----------------------------------------- |
+| `exec_command`        | Run a shell in a PTY, return output or a session id         | `Feature::ShellTool` + model `shell_type` |
+| `write_stdin`         | Send/poll a live exec session                               | unified exec only                         |
+| `apply_patch`         | Add/update/delete/move a file via the Lark grammar          | `apply_patch_tool_type`                   |
+| `update_plan`         | Replace the task plan                                       | `update_plan_enabled`                     |
+| `request_user_input`  | Structured multiple-choice question                         | experimental                              |
+| `request_permissions` | Ask to widen the sandbox for one call                       | `Feature::RequestPermissionsTool`         |
+| `view_image`          | Attach a local image                                        | `Feature::ViewImage`                      |
+| `web_search`          | Hosted search                                               | `web_search_mode != Disabled`             |
+| `tool_search`         | Find a deferred tool                                        | `supports_search_tool`                    |
+| MCP resources         | list/read resource & template                               | an MCP server exists                      |
+| MCP tools             | Each server tool becomes a namespaced function              | server config                             |
+| Multi-agent           | `spawn_agent`, `send_message`, `wait_agent`, `list_agents`  | `collab_tools_enabled`                    |
+| Code Mode             | `exec`/`wait` wrap JS                                       | `ToolMode::CodeMode`                      |
 
-### Eksekusi dan pembentukan output
+### Execution and output shaping
 
-- Timeout default `exec_command` = **10 detik**
-  (`core/src/exec.rs:67`), yield di-clamp 250 ms–30 s, maksimum 64 proses
-  unified-exec.
-- Output dibatasi **dua kali**: buffer capture head/tail simetris 1 MiB yang
-  membuang bagian tengah dan mencatat `omitted_bytes`
-  (`utils/head-tail-buffer/src/lib.rs:11-34`), lalu render menambahkan penanda
-  dan `Warning: truncated output (original token count: N)`
+- The default `exec_command` timeout is **10 seconds** (`core/src/exec.rs:67`),
+  yield is clamped to 250 ms–30 s, maximum 64 unified-exec processes.
+- Output is limited **twice**: a symmetric 1 MiB head/tail capture buffer that
+  drops the middle and records `omitted_bytes`
+  (`utils/head-tail-buffer/src/lib.rs:11-34`), then rendering adds a marker and
+  `Warning: truncated output (original token count: N)`
   (`unified_exec/output.rs:37-70`).
-- Budget token default untuk output = **10.000**.
-- Respons ke model memakai header deterministik: exit code, wall time, jumlah
-  baris, lalu `Output:` (`core/src/tools/context.rs:587-637`).
-- Riwayat durable lebih ketat: **64 KiB** untuk output command dan hasil MCP,
-  dengan penanda persistensi (`rollout/src/policy.rs:17-20`).
-- Timeout dan kegagalan diberikan sebagai teks yang bisa dibaca model, bukan
-  sekadar error (`core/src/tools/mod.rs:133-142`).
+- The default token budget for output is **10,000**.
+- The response to the model uses a deterministic header: exit code, wall time,
+  line count, then `Output:` (`core/src/tools/context.rs:587-637`).
+- Durable history is tighter: **64 KiB** for command output and MCP results,
+  with a persistence marker (`rollout/src/policy.rs:17-20`).
+- Timeout and failure are given as text the model can read, not just an error
+  (`core/src/tools/mod.rs:133-142`).
 
-### Matriks sandbox
+### Sandbox matrix
 
-| Platform | Mekanisme                                                                                                                                                          | Bukti                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| macOS    | Seatbelt, mulai dari `(deny default)`; hanya exec/fork/signal same-sandbox dan tulis ke root yang diizinkan                                                        | `sandboxing/src/seatbelt_base_policy.sbpl:8-19`  |
-| Linux    | `bwrap` + `--new-session --die-with-parent`, root bind, `/dev` privat, namespace user/IPC baru, `--unshare-net` saat network mati, seccomp + `PR_SET_NO_NEW_PRIVS` | `linux-sandbox/src/bwrap.rs:265-300`, `:340-370` |
-| Windows  | restricted token atau MXC                                                                                                                                          | `protocol/src/sandbox.rs:29-35`                  |
-| None     | hanya bila policy menyatakan sandbox tidak perlu; eskalasi butuh approval                                                                                          | `sandboxing/src/manager.rs:422-431`              |
+| Platform | Mechanism                                                                                                                                                            | Evidence                                          |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| macOS    | Seatbelt, starting from `(deny default)`; only exec/fork/signal in the same sandbox and writes to root are allowed                                                   | `sandboxing/src/seatbelt_base_policy.sbpl:8-19`   |
+| Linux    | `bwrap` + `--new-session --die-with-parent`, root bind, private `/dev`, new user/IPC namespace, `--unshare-net` when network is off, seccomp + `PR_SET_NO_NEW_PRIVS`   | `linux-sandbox/src/bwrap.rs:265-300`, `:340-370`  |
+| Windows  | restricted token or MXC                                                                                                                                              | `protocol/src/sandbox.rs:29-35`                   |
+| None     | only when policy says a sandbox is unnecessary; escalation needs approval                                                                                            | `sandboxing/src/manager.rs:422-431`               |
 
-Dua lapis policy: `SandboxPolicy` lama (`read-only`, `workspace-write`,
-`danger-full-access`) dan `PermissionProfile` baru (`Managed`, `Disabled`,
-`External`) yang menurun menjadi `FileSystemSandboxPolicy`
+Two policy layers: the old `SandboxPolicy` (`read-only`, `workspace-write`,
+`danger-full-access`) and the new `PermissionProfile` (`Managed`, `Disabled`,
+`External`) that degrades into `FileSystemSandboxPolicy`
 (`protocol/src/permissions.rs:610-652`).
 
-Detail penting: di dalam writable root, path `.git`, `.agents`, `.codex`, dan
-`.aws` tetap **read-only** karena bisa dipakai menaikkan privilege
-(`protocol/src/permissions.rs:891-894`). Linux juga menutup ancestor yang tidak
-terbaca sebelum mem-bind mount writable (`bwrap.rs:600-640`).
+Important detail: inside a writable root, the paths `.git`, `.agents`, `.codex`,
+and `.aws` stay **read-only** because they can be used to raise privilege
+(`protocol/src/permissions.rs:891-894`). Linux also closes unreadable ancestors
+before bind-mounting something writable (`bwrap.rs:600-640`).
 
-### Approval dan exec policy
+### Approval and exec policy
 
-- Mode: `UnlessTrusted`, `OnRequest` (default), `Granular`, `Never`
+- Modes: `UnlessTrusted`, `OnRequest` (default), `Granular`, `Never`
   (`protocol/src/protocol.rs:1181-1204`).
-- Keputusan per call: `Never` lewati; `OnRequest`/`Granular` minta approval
-  selama filesystem policy masih `Restricted`; `UnlessTrusted` selalu minta.
-  `Granular` bisa menaikkan itu menjadi `Forbidden`
-  (`core/src/tools/sandboxing.rs:208-244`).
-- Aturan command dievaluasi lebih dulu lewat Starlark `prefix_rule(pattern=…,
-decision=…)`, `network_rule`, dan `host_executable`
+- Per-call decision: `Never` skips; `OnRequest`/`Granular` ask for approval while
+  the filesystem policy is still `Restricted`; `UnlessTrusted` always asks.
+  `Granular` can raise that to `Forbidden` (`core/src/tools/sandboxing.rs:208-244`).
+- Command rules are evaluated first through Starlark
+  `prefix_rule(pattern=…, decision=…)`, `network_rule`, and `host_executable`
   (`execpolicy/src/parser.rs:334-430`).
-- Command berbahaya atau yang tidak bisa diklasifikasi **fail closed**: prompt
-  bila approval diizinkan, forbid di mode `Never`. Deteksi menembus wrapper
-  (`env`, `trap`, dll.) dan berhenti di kedalaman 8
+- Dangerous or unclassifiable commands **fail closed**: prompt if approval is
+  allowed, forbid in `Never` mode. Detection looks through wrappers (`env`,
+  `trap`, etc.) and stops at depth 8
   (`shell-command/src/command_safety/is_dangerous_command.rs:35-50`).
-- Hook berjalan sebelum reviewer; denial dari hook selalu menang, dan
-  checkpoint managed tetap butuh manusia walau hook mengizinkan
+- Hooks run before the reviewer; a hook denial always wins, and a managed
+  checkpoint still needs a human even when the hook allows it
   (`core/src/tools/approvals.rs:604-660`).
 
 ### MCP
 
-- Nama tool disanitasi, diberi namespace, di-hash, dan dideduplikasi sampai
-  ≤128 byte; nama asli disimpan untuk panggilan protokol
+- Tool names are sanitized, namespaced, hashed, and deduplicated down to ≤128
+  bytes; the original name is kept for the protocol call
   (`codex-mcp/src/tools.rs:129-135`).
-- Event dan hasil dibatasi 1 MiB; hasil durable 64 KiB; frame stdio 8 MiB;
-  katalog 100 halaman / 2.048 item / cursor 64 KiB.
-- Approval diturunkan dari anotasi tool (destruktif/open-world) dan mode per
-  server (`core/src/mcp_tool_call.rs:2084-2128`).
-- Kredensial diberikan lewat referensi environment variable, dengan peringatan
-  eksplisit bahwa command line bisa diperiksa
+- Events and results are capped at 1 MiB; durable results at 64 KiB; stdio
+  frames at 8 MiB; catalog at 100 pages / 2,048 items / 64 KiB cursor.
+- Approval is derived from the tool's annotations (destructive/open-world) and
+  the per-server mode (`core/src/mcp_tool_call.rs:2084-2128`).
+- Credentials are provided through an environment variable reference, with an
+  explicit warning that the command line can be inspected
   (`config/src/mcp_types.rs:705-718`).
 
-### Pelajaran keamanan yang layak ditiru
+### Security lessons worth copying
 
-1. Gerbang kapabilitas secara struktural (feature/model/policy), bukan lewat
-   teks prompt.
-2. Deny by default, lalu izinkan secara sempit.
-3. Sandbox adalah batas keamanan; approval adalah UX.
-4. Fail closed saat klasifikasi gagal.
-5. Eksekusi tanpa sandbox harus berupa eskalasi eksplisit yang disetujui.
-6. Lindungi metadata toolchain (`.git`, `.codex`, `.agents`, `.aws`).
-7. Batasi output di setiap lapis dan sebutkan apa yang dibuang.
-8. Namespace + hash nama tool dari server yang tidak dipercaya.
-9. Jangan biarkan otomasi menggantikan checkpoint manusia.
-10. Perlakukan server MCP sebagai input tidak tepercaya.
+1. Gate capabilities structurally (feature/model/policy), not through prompt
+   text.
+2. Deny by default, then allow narrowly.
+3. The sandbox is the security boundary; approval is UX.
+4. Fail closed when classification fails.
+5. Execution without a sandbox must be an explicit, approved escalation.
+6. Protect toolchain metadata (`.git`, `.codex`, `.agents`, `.aws`).
+7. Limit output at every layer and say what was dropped.
+8. Namespace + hash tool names from untrusted servers.
+9. Do not let automation replace a human checkpoint.
+10. Treat an MCP server as untrusted input.
 
-Catatan jujur: sanitasi environment default di Codex justru
-`ignore_default_excludes: true` (`config/src/config_types.rs:273-283`), jadi
-proteksi `*KEY*`/`*TOKEN*` itu **opt-in**, bukan default. Jangan menyalin klaim
-"environment selalu disaring" tanpa membaca konfigurasinya.
+Honest note: Codex's default environment sanitization is actually
+`ignore_default_excludes: true` (`config/src/config_types.rs:273-283`), so the
+`*KEY*`/`*TOKEN*` protection is **opt-in**, not the default. Do not copy the
+claim "the environment is always filtered" without reading the config.
 
 ---
 
 ## 5. Context, budget, compaction
 
-### Siklus context
+### Context cycle
 
-- Riwayat model adalah satu `Vec<ResponseItemEnvelope>` terurut di
+- The model history is a single ordered `Vec<ResponseItemEnvelope>` in
   `ContextManager` (`core/src/context_manager/history.rs:125-170`).
-- Compaction bisa terjadi di empat batas: **PreTurn** sebelum pesan user dicatat
-  (`core/src/session/turn.rs:274-286`), **MidTurn** setelah satu ronde tool
-  (`turn.rs:796-860`), **PostTurn** setelah jawaban (`turn.rs:920-970`), dan
-  **StandaloneTurn** saat user memintanya.
-- Alasan: `UserRequested`, `ContextLimit`, `ModelDownshift`, `CompHashChanged`
+- Compaction can happen at four boundaries: **PreTurn** before the user message
+  is recorded (`core/src/session/turn.rs:274-286`), **MidTurn** after one round
+  of tools (`turn.rs:796-860`), **PostTurn** after the reply (`turn.rs:920-970`),
+  and **StandaloneTurn** when the user asks for it.
+- Reasons: `UserRequested`, `ContextLimit`, `ModelDownshift`, `CompHashChanged`
   (`analytics/src/facts.rs:462-468`).
-- Compaction adalah **checkpoint**, bukan penghapusan: ia memasang
-  `replacement_history` + `CompactedItem` (pesan, history, nomor window, snapshot
-  token, metadata resume) (`core/src/session/mod.rs:5296-5330`).
-- Ada tiga implementasi: ringkasan lokal, compaction remote V2 di server, dan
-  reset window berbasis token budget tanpa ringkasan
+- Compaction is a **checkpoint**, not a deletion: it installs
+  `replacement_history` + `CompactedItem` (message, history, window number, token
+  snapshot, resume metadata) (`core/src/session/mod.rs:5296-5330`).
+- There are three implementations: a local summary, remote compaction V2 on the
+  server, and a window reset based on the token budget with no summary
   (`core/src/compact_token_budget.rs:22-38`).
 
-### Matematika budget
+### Budget math
 
-- Window efektif = `context_window * effective_context_window_percent / 100`,
+- Effective window = `context_window * effective_context_window_percent / 100`,
   default **95%** (`protocol/src/openai_models.rs:407-409`, `:571`).
-- Auto-compact menyala pada `min(config_limit, 0.9 * context_window)`
+- Auto-compact turns on at `min(config_limit, 0.9 * context_window)`
   (`openai_models.rs:575-586`).
-- Dua scope: `Total` (seluruh context aktif) dan `BodyAfterPrefix` (hanya
-  pertumbuhan setelah prefix yang dibawa) (`protocol/src/config_types.rs:61-67`).
-- Akuntansi hibrida: `total_tokens` terakhir dari server + estimasi token sejak
-  laporan itu (`context_manager/history.rs:1286-1310`). Estimasi memakai
-  4 byte/token.
-- Ambang post-turn memakai persentase terpisah; background compaction default
-  65%.
+- Two scopes: `Total` (the whole active context) and `BodyAfterPrefix` (only the
+  growth after the carried prefix) (`protocol/src/config_types.rs:61-67`).
+- Hybrid accounting: the last `total_tokens` from the server + an estimate of
+  tokens since that report (`context_manager/history.rs:1286-1310`). The estimate
+  uses 4 bytes/token.
+- The post-turn threshold uses its own percentage; background compaction
+  defaults to 65%.
 
-### Policy compaction
+### Compaction policy
 
-- Prompt ringkasan adalah handoff: "You are performing a CONTEXT CHECKPOINT
-  COMPACTION… buat ringkasan untuk LLM berikutnya"
+- The summary prompt is a handoff: "You are performing a CONTEXT CHECKPOINT
+  COMPACTION… write a summary for the next LLM"
   (`prompts/templates/compact/prompt.md`).
-- History pengganti mempertahankan item pinned + pesan user terbaru sampai
-  `COMPACT_USER_MESSAGE_MAX_TOKENS = 20_000` (`core/src/compact.rs:69`), lalu
-  menambahkan ringkasan di akhir dan menyisipkan konteks awal kanonik sebelum
-  pesan user terakhir.
-- Remote V2: client mengirim `ResponseItem::CompactionTrigger {}` dan server
-  meringkas; history dibangun ulang dari item pinned + pesan user/agent
-  terbaru dengan `RETAINED_MESSAGE_TOKEN_BUDGET = 64_000`
+- The replacement history keeps pinned items + the most recent user messages up
+  to `COMPACT_USER_MESSAGE_MAX_TOKENS = 20_000` (`core/src/compact.rs:69`), then
+  appends the summary at the end and inserts the canonical initial context before
+  the last user message.
+- Remote V2: the client sends `ResponseItem::CompactionTrigger {}` and the server
+  summarizes; history is rebuilt from pinned items + the latest user/agent
+  messages with `RETAINED_MESSAGE_TOKEN_BUDGET = 64_000`
   (`core/src/compact_remote_v2.rs:98`).
-- Compaction async spekulatif berjalan sebelum ambang, sehingga foreground
-  biasanya tidak membayar latensi ringkasan.
-- Kegagalan: `ContextWindowExceeded` saat compaction lokal → buang item tertua
-  dan coba lagi; kegagalan post-turn tidak boleh membuang jawaban yang sudah
-  selesai.
+- Speculative async compaction runs before the threshold, so the foreground
+  usually does not pay the summary latency.
+- Failure: `ContextWindowExceeded` during local compaction → drop the oldest
+  items and retry; a post-turn failure must not discard an already finished
+  answer.
 
-### Truncation (angka yang sudah dikoreksi)
+### Truncation (numbers already corrected)
 
-| Cap                              | Nilai                                       | Sumber                                                                           |
-| -------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| Tool result default untuk model  | **10.000 byte**, ×1.2 allowance serialisasi | `protocol/src/openai_models.rs:1239`, `utils/output-truncation/src/lib.rs:48-52` |
-| Unified-exec live output         | 10.000 token / 1 MiB, 64 proses             | `core/src/unified_exec/mod.rs:75-78`                                             |
-| Hasil command/MCP yang dipersist | 64 KiB                                      | `rollout/src/policy.rs:17-18`                                                    |
-| Pesan penolakan tool             | 900 token                                   | `core/src/tools/events.rs:37`                                                    |
-| Laporan antar-agent              | 1.000 token (error 900)                     | `core/src/session_prefix.rs:9-11`                                                |
-| Retensi pesan user saat compact  | 20.000 token                                | `core/src/compact.rs:69`                                                         |
-| Retensi remote compaction        | 64.000 token                                | `core/src/compact_remote_v2.rs:98`                                               |
+| Cap                                | Value                                       | Source                                                                           |
+| ---------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| Default tool result for the model  | **10,000 bytes**, ×1.2 serialization allowance | `protocol/src/openai_models.rs:1239`, `utils/output-truncation/src/lib.rs:48-52` |
+| Unified-exec live output           | 10,000 tokens / 1 MiB, 64 processes         | `core/src/unified_exec/mod.rs:75-78`                                             |
+| Persisted command/MCP result       | 64 KiB                                      | `rollout/src/policy.rs:17-18`                                                    |
+| Tool rejection message             | 900 tokens                                  | `core/src/tools/events.rs:37`                                                    |
+| Inter-agent report                 | 1,000 tokens (900 on error)                 | `core/src/session_prefix.rs:9-11`                                                |
+| User message retention when compacting | 20,000 tokens                           | `core/src/compact.rs:69`                                                         |
+| Remote compaction retention        | 64,000 tokens                               | `core/src/compact_remote_v2.rs:98`                                               |
 
-Catatan: tabel ini mengoreksi laporan awal yang menyebut "10.000 token" untuk
-tool result default. Kodenya `TruncationPolicyConfig::bytes(10_000)` — byte,
-bukan token. Angka 10.000 token hanya untuk output unified-exec.
+Note: this table corrects the earlier report that said "10,000 tokens" for the
+default tool result. The code is `TruncationPolicyConfig::bytes(10_000)` — bytes,
+not tokens. The 10,000 token figure applies only to unified-exec output.
 
-Pemotongan yang masih meluap menulis ulang output tool **terbaru** lebih dulu
-sampai estimasi muat, melewati item pinned, dan menggantinya dengan
+Truncation that still overflows rewrites the **newest** tool output first until
+the estimate fits, skips pinned items, and replaces it with
 `"Output exceeded the available model context and was truncated"`
 (`core/src/compact_remote_history.rs:112-206`).
 
-### Resume dan memory
+### Resume and memory
 
-- Session dipersist sebagai JSONL bertipe (`RolloutItem`): meta session, item
-  response, `Compacted`, turn context, token usage, world state
+- A session is persisted as typed JSONL (`RolloutItem`): session meta, response
+  items, `Compacted`, turn context, token usage, world state
   (`history/src/lib.rs:424-449`).
-- Resume memilih **checkpoint terbaru yang lengkap** dan memutar ulang suffix
-  setelahnya; tidak pernah menyambung checkpoint lama
+- Resume picks the **latest complete checkpoint** and replays the suffix after
+  it; it never continues from an old checkpoint
   (`core/src/session/rollout_reconstruction.rs:62-100`).
-- Memory adalah pipeline async terpisah dari window: ekstraksi per rollout lalu
-  konsolidasi ke `~/.codex/memories/`; saat dibaca hanya ringkasan 2.500 token
-  yang disuntik, dengan cap baca 20.000 token.
+- Memory is an async pipeline separate from the window: extraction per rollout
+  then consolidation into `~/.codex/memories/`; on read only a 2,500-token
+  summary is injected, with a 20,000-token read cap.
 
-### Yang layak ditiru
+### What is worth copying
 
-- Budget window yang **dapat dipakai**, bukan nominal: sisakan ~5%, compact di
-  90%.
-- Percayai usage dari server; estimasi hanya untuk delta.
-- Jadikan compaction checkpoint dengan history pengganti, bukan hapus diam-diam.
-- Pertahankan pesan masuk saat compact sebelum turn.
-- Compact di tengah loop, di antara tool call, bukan hanya antar-turn user.
-- Jangan kehilangan jawaban yang sudah selesai karena compaction post-turn gagal.
-- Jaga pasangan struktural (tool call + output) tetap utuh.
-- Cap output saat ditulis, dan sebutkan ukuran asli + jumlah baris.
-- Pakai budget retensi berbeda per kelas item, bukan satu cap global.
-- Pisahkan history durable (fidelitas penuh) dari history yang dilihat model.
+- A window budget that is **usable**, not nominal: leave ~5%, compact at 90%.
+- Trust the server's usage; estimate only the delta.
+- Make compaction a checkpoint with a replacement history, not a silent delete.
+- Keep the incoming user message when compacting before a turn.
+- Compact in the middle of the loop, between tool calls, not only between user
+  turns.
+- Do not lose a finished answer because a post-turn compaction failed.
+- Keep structural pairs (tool call + output) intact.
+- Cap output when it is written, and state the original size + line count.
+- Use a different retention budget per item class, not one global cap.
+- Separate durable history (full fidelity) from the history the model sees.
 
 ---
 
-## 6. Gap analysis: `assistant-agent` kita
+## 6. Gap analysis: our `assistant-agent`
 
-Dibandingkan dengan `assistant-agent/src/{run,context,openai}.rs` dan
+Compared with `assistant-agent/src/{run,context,openai}.rs` and
 `lib/platform/assistant/instructions.ts`.
 
-| Area                   | Codex                                  | Kita                                         | Penilaian                                                        |
-| ---------------------- | -------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------- |
-| Prompt                 | data per model, section diffable       | satu string TS, dikirim setiap step          | Cukup. Prefix stabil → cache provider tetap bekerja              |
-| Satu turn aktif        | slot + `Superseded`                    | satu run per SSE, `CancelOnDrop`             | Setara untuk use case chat                                       |
-| Batas loop             | tanpa `max_steps`, gate budget         | `max_steps` 8 (clamp 1–16) + timeout         | Aman, tapi berhenti diam-diam                                    |
-| Error tool vs provider | `RespondToModel` vs `Fatal`            | `ToolResult ok:false` vs `Event::Error`      | **Sudah benar**                                                  |
-| Retry provider         | klasifikasi terminal vs transien       | 3x untuk 408/409/425/429/5xx                 | Sebagian: 429 kuota ikut di-retry, `Retry-After` >10 s diabaikan |
-| Tool paralel           | per-capability, hasil berurutan        | sekuensial                                   | Tidak masalah: tool kita read-only dan cepat                     |
-| Cancellation           | 2 fase, grace 100 ms, marker           | `select!` membuang future                    | Setara; marker tidak perlu untuk chat satu turn                  |
-| Compaction             | ringkasan checkpoint + retensi 20k     | potong tool output lalu buang turn tertua    | **Celah terbesar**: bukti hilang permanen                        |
-| Budget                 | usage server + delta, 95%/90%          | estimasi 3,5 char/token + kalibrasi overhead | Memadai                                                          |
-| Truncation             | cap per kelas + peringatan ukuran asli | `max_tool_result_chars` + marker             | Sebagian: marker belum menyebut ukuran asli                      |
-| Persistensi            | rollout JSONL, resume checkpoint       | Control Plane menyimpan pesan per turn       | Arsitektur berbeda, tidak perlu disamakan                        |
-| Memory                 | pipeline async                         | tidak ada                                    | Tidak perlu                                                      |
-| Sandbox                | OS-level                               | tidak ada eksekusi                           | Tidak relevan                                                    |
-| Multi-agent            | pohon thread                           | tidak ada                                    | Tidak perlu untuk chat read-only                                 |
+| Area                    | Codex                                  | Ours                                         | Assessment                                                        |
+| ----------------------- | -------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
+| Prompt                  | per-model data, diffable sections      | one TS string, sent every step               | Fine. Stable prefix → provider cache still works                   |
+| One active turn         | slot + `Superseded`                    | one run per SSE, `CancelOnDrop`              | Equivalent for the chat use case                                   |
+| Loop limit              | no `max_steps`, budget gate            | `max_steps` 8 (clamped 1–16) + timeout       | Safe, but stops silently                                           |
+| Tool vs provider error  | `RespondToModel` vs `Fatal`            | `ToolResult ok:false` vs `Event::Error`      | **Already correct**                                                |
+| Provider retry          | terminal vs transient classification   | 3x for 408/409/425/429/5xx                   | Partial: 429 quota is retried too, `Retry-After` >10 s ignored     |
+| Parallel tools          | per-capability, ordered results        | sequential                                   | Not a problem: our tools are read-only and fast                    |
+| Cancellation            | 2 phases, 100 ms grace, marker         | `select!` drops the future                   | Equivalent; the marker is unnecessary for single-turn chat         |
+| Compaction              | checkpoint summary + 20k retention     | cut tool output then drop the oldest turn    | **Biggest gap**: evidence is lost permanently                      |
+| Budget                  | server usage + delta, 95%/90%          | estimate 3.5 char/token + overhead calibration | Adequate                                                         |
+| Truncation              | cap per class + original-size warning  | `max_tool_result_chars` + marker             | Partial: the marker does not state the original size               |
+| Persistence             | rollout JSONL, resume checkpoint       | Control Plane stores messages per turn       | Different architecture, no need to match                           |
+| Memory                  | async pipeline                         | none                                         | Not needed                                                         |
+| Sandbox                 | OS-level                               | no execution                                 | Not relevant                                                       |
+| Multi-agent             | thread tree                            | none                                         | Not needed for read-only chat                                      |
 
-### Prioritas perbaikan
+### Fix priority
 
-**P1 — Compaction dengan ringkasan (bukan buang).**
-Saat melebihi budget, panggil model dengan prompt checkpoint untuk meringkas
-turn lama, ganti dengan satu pesan ringkasan + pertahankan suffix terbaru
-(termasuk pasangan tool call/output), lalu sisipkan notice seperti sekarang.
-Fallback ke perilaku drop saat panggilan ringkasan gagal. Ini menutup celah
-terbesar: kehilangan bukti dari percakapan panjang.
+**P1 — Compaction with a summary (not a drop).**
+When the budget is exceeded, call the model with the checkpoint prompt to
+summarize the old turns, replace them with one summary message + keep the newest
+suffix (including tool call/output pairs), then insert the notice as it is today.
+Fall back to the drop behavior when the summary call fails. This closes the
+biggest gap: losing evidence from a long conversation.
 
-**P2 — Hentikan `max_steps` secara eksplisit.**
-Saat `steps >= max_steps`, kirim pesan final yang menjelaskan bahwa batas
-langkah tercapai dan sarankan pertanyaan lebih sempit, bukan hanya
+**P2 — Stop `max_steps` explicitly.**
+When `steps >= max_steps`, send a final message explaining that the step limit
+was reached and suggesting a narrower question, not just
 `Event::Done { reason: "max_steps" }`.
 
-**P3 — Klasifikasi 429.**
-Jangan retry 429 yang body-nya menyebut kuota (`insufficient_user_quota`) atau
-admission permanen; hormati `Retry-After` panjang dengan pesan "coba lagi nanti".
-Ini langsung menjawab insiden 13:42 tadi.
+**P3 — Classify 429.**
+Do not retry a 429 whose body mentions quota (`insufficient_user_quota`) or a
+permanent admission failure; honor a long `Retry-After` with a "try again later"
+message. This directly answers this afternoon's 13:42 incident.
 
-**P4 — Marker truncation yang informatif.**
-Sertakan ukuran asli dan jumlah baris pada marker, seperti Codex, agar model
-tahu seberapa banyak yang hilang.
+**P4 — An informative truncation marker.**
+Include the original size and line count in the marker, like Codex, so the model
+knows how much is missing.
 
-**P5 — Budget hasil per kelas tool.**
-`platform_overview` dan `infrastructure_health` punya karakter berbeda; satu cap
-global membuat tool yang murah ikut terpotong atau yang mahal membanjiri context.
+**P5 — Result budget per tool class.**
+`platform_overview` and `infrastructure_health` have different shapes; one global
+cap either truncates the cheap tool or lets the expensive one flood the context.
 
-### Yang tidak perlu ditiru
+### What not to copy
 
-- Pohon multi-agent, memory pipeline, remote compaction, dan rollout JSONL —
-  semuanya menjawab masalah Codex yang tidak dimiliki chat admin read-only.
-- Tiga permukaan prompt yang tumpang tindih dan file prompt mati.
-- Sandbox/approval: kita tidak mengeksekusi apa pun.
-
----
-
-## 7. Status implementasi
-
-Tiga pelajaran dengan dampak terbesar sudah diterapkan ke `assistant-agent`:
-
-| Prioritas | Perubahan                                                                                                                                                 | Lokasi                                                                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| P1        | Compaction berringkasan: turn lama diganti checkpoint tulisan model, bukan dibuang; trimming hanya fallback saat panggilan ringkasan gagal                | `assistant-agent/src/run.rs` (`compact_for_window`, `summarise`), `assistant-agent/src/context.rs` (`split_for_summary`, `transcript`) |
-| P2        | `max_steps` tidak lagi berhenti diam-diam: run mengirim kalimat penutup yang menyebut batas langkah                                                       | `assistant-agent/src/run.rs`                                                                                                           |
-| P3        | 429/403 kuota atau billing bersifat terminal (tanpa retry) dengan pesan yang menyebut penyebab; `Retry-After` di atas 10 detik dilaporkan, bukan ditunggu | `assistant-agent/src/openai.rs` (`quota_exhausted`, `retry_after_raw`)                                                                 |
-
-Yang **tidak** diambil, dengan alasan: pohon multi-agent, pipeline memory async,
-compaction remote, rollout JSONL, dan sandbox OS — semuanya menjawab masalah
-Codex yang tidak dimiliki chat admin read-only ini.
+- The multi-agent tree, memory pipeline, remote compaction, and rollout JSONL —
+  all of them answer Codex problems this read-only admin chat does not have.
+- The three overlapping prompt surfaces and the dead prompt files.
+- Sandbox/approval: we execute nothing.
 
 ---
 
-## 8. Putaran 2
+## 7. Implementation status
 
-Studi lanjutan pada commit yang sama ada di [`round-2.md`](round-2.md): lima area
-(permukaan tool, loop model, konteks, persistensi, safety), gap analysis terhadap
-kode kita di `00079f4`, dan prioritas P6–P11. Tiga temuan utamanya: read-only
-belum ditegakkan di database, argumen tool bertipe salah jatuh ke default
-diam-diam, dan loop agent belum punya tes end-to-end dengan provider palsu.
+The three lessons with the biggest impact are already applied to
+`assistant-agent`:
+
+| Priority | Change                                                                                                                                                    | Location                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | Summarizing compaction: old turns are replaced with a model-written checkpoint instead of dropped; trimming is only a fallback when the summary call fails | `assistant-agent/src/run.rs` (`compact_for_window`, `summarise`), `assistant-agent/src/context.rs` (`split_for_summary`, `transcript`) |
+| P2       | `max_steps` no longer stops silently: the run sends a closing sentence that names the step limit                                                           | `assistant-agent/src/run.rs`                                                                                                           |
+| P3       | 429/403 quota or billing is terminal (no retry) with a message that names the cause; a `Retry-After` over 10 seconds is reported, not waited out             | `assistant-agent/src/openai.rs` (`quota_exhausted`, `retry_after_raw`)                                                                 |
+
+What was **not** taken, and why: the multi-agent tree, the async memory pipeline,
+remote compaction, rollout JSONL, and the OS sandbox — all of them answer Codex
+problems this read-only admin chat does not have.
+
+---
+
+## 8. Round 2
+
+The follow-up study on the same commit is in [`round-2.md`](round-2.md): five
+areas (tool surface, model loop, context, persistence, safety), a gap analysis
+against our code at `00079f4`, and priorities P6–P11. Its three main findings:
+read-only is not enforced in the database yet, a tool argument of the wrong type
+falls silently to the default, and the agent loop still has no end-to-end test
+with a fake provider.

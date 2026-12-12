@@ -1,13 +1,13 @@
-# Object storage S3 self-hosted di satu server MinIO bersama
+# Self-hosted S3 object storage on one shared MinIO server
 
-Customer perlu penyimpanan objek yang kompatibel S3: bucket per Project, Access Key/Secret Key untuk dipakai aplikasi customer lewat AWS SDK, URL publik untuk bucket Public, dan kuota. Kami memilih **MinIO** di satu VPS ini, dengan **satu server bersama** untuk seluruh tenant, bukan satu container per bucket. Karena image komunitas MinIO ditarik dari registry publik pada 2026, server yang dipakai adalah fork komunitas `pgsty/silo` (kompatibel dengan S3 API, variabel `MINIO_*`, dan format data); client `mc` dipakai dari rilis MinIO terakhir yang masih tersedia.
+Customers need S3-compatible object storage: a bucket per Project, Access Key/Secret Key for the customer's application to use through an AWS SDK, a public URL for Public buckets, and quotas. We chose **MinIO** on this one VPS, with **one shared server** for all tenants, not a container per bucket. Because community MinIO images were pulled from the public registry in 2026, the server used is the community fork `pgsty/silo` (compatible with the S3 API, the `MINIO_*` variables, and the data format); the `mc` client comes from the last MinIO release still available.
 
-Isolasi tidak berada di container melainkan di dalam MinIO: setiap Bucket mendapat nama fisik turunan id, user IAM, policy yang hanya mencakup bucket itu, dan kuota hard. Control Plane menyimpan nama, Access Key, dan Secret Key yang dienkrip; Node Agent — satu-satunya proses yang memegang Docker socket — membuat dan menghapus objek, user, policy, serta memasang rute Caddy untuk endpoint `s3.<Platform Domain>` (path-style). Ini mengikuti pola [ADR-0012](0012-shared-database-servers.md): container per tenant menghabiskan RAM dan mustahil dipertahankan di tier gratis.
+Isolation is not in containers but inside MinIO: every Bucket gets a physical name derived from the id, an IAM user, a policy covering only that bucket, and a hard quota. The Control Plane stores the name, Access Key, and Secret Key encrypted; the Node Agent — the only process holding the Docker socket — creates and deletes the objects, users, policies, and installs the Caddy route for the `s3.<Platform Domain>` endpoint (path-style). This follows the pattern of [ADR-0012](0012-shared-database-servers.md): a container per tenant uses up RAM and is impossible to sustain on the free tier.
 
-Konsekuensi yang diterima:
+Accepted consequences:
 
-- MinIO berjalan sebagai service platform di Compose, bukan container yang dibuat Agent per Project. Jika server mati, semua bucket ikut mati — tetapi Agent dapat memulainya kembali tanpa kehilangan data berkat Volume `minio_data`.
-- Endpoint memakai **path-style** (`https://s3.<domain>/<bucket>/<key>`), sehingga tidak memerlukan DNS wildcard tambahan di luar ingress `*.<platform-domain>` yang sudah ada. SDK customer wajib mengaktifkan `forcePathStyle: true`.
-- Kuota storage ditegakkan oleh MinIO per bucket, bukan dengan menghitung byte di dashboard; pemakaian yang ditampilkan bersifat informatif.
-- Secret Key dienkrip dengan `ENV_ENCRYPTION_KEY` dan hanya dikembalikan lewat endpoint reveal untuk owner/admin; tidak pernah masuk payload daftar bucket, log, atau audit event.
-- Cloudflare edge membatasi ukuran satu request HTTP (sekitar 100 MB pada paket Free), jadi unggahan besar harus multipart. Ini batas jaringan, bukan batas MinIO.
+- MinIO runs as a platform service in Compose, not a container the Agent creates per Project. If the server dies, every bucket dies with it — but the Agent can start it again without losing data thanks to the `minio_data` Volume.
+- The endpoint uses **path-style** (`https://s3.<domain>/<bucket>/<key>`), so it needs no extra wildcard DNS beyond the existing `*.<platform-domain>` ingress. Customer SDKs must enable `forcePathStyle: true`.
+- The storage quota is enforced by MinIO per bucket, not by counting bytes in the dashboard; the usage shown is informational.
+- The Secret Key is encrypted with `ENV_ENCRYPTION_KEY` and only returned through the reveal endpoint for owner/admin; it never appears in the bucket list payload, logs, or audit events.
+- The Cloudflare edge limits one HTTP request (about 100 MB on the Free plan), so large uploads must be multipart. That is a network limit, not a MinIO limit.

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2660" height="2660" viewBox="0 0 2660 2660" font-family="Liberation Sans, Helvetica, Arial, sans-serif">
   <rect width="2660" height="2660" fill="#FFFFFF"/>
   <text x="1330" y="72" text-anchor="middle" font-size="40" font-weight="bold" fill="#000000">Activity Diagram — Deploy Service</text>
-  <text x="1330" y="106" text-anchor="middle" font-size="19" fill="#333333" letter-spacing="1">SISTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
+  <text x="1330" y="106" text-anchor="middle" font-size="19" fill="#333333" letter-spacing="1">SYSTEM: STEALTH HOSTING PLATFORM (PaaS) — CONTROL PLANE</text>
   <line x1="80" y1="130" x2="2580" y2="130" stroke="#111111" stroke-width="1.2"/>
 
   <rect x="80" y="150" width="520" height="2450" fill="none" stroke="#111111" stroke-width="1.4"/>
@@ -9,7 +9,7 @@
   <text x="340" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Customer</text>
   <rect x="620" y="150" width="660" height="2450" fill="none" stroke="#111111" stroke-width="1.4"/>
   <line x1="620" y1="204" x2="1280" y2="204" stroke="#111111" stroke-width="1.4"/>
-  <text x="950" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Sistem — Control Plane</text>
+  <text x="950" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">System — Control Plane</text>
   <rect x="1300" y="150" width="560" height="2450" fill="none" stroke="#111111" stroke-width="1.4"/>
   <line x1="1300" y1="204" x2="1860" y2="204" stroke="#111111" stroke-width="1.4"/>
   <text x="1580" y="186" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">Worker (Build Queue)</text>
@@ -19,139 +19,139 @@
 
   <circle cx="340" cy="252" r="16" fill="#111111"/>
   <rect x="120" y="296" width="440" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="340" y="338" text-anchor="middle" font-size="18" fill="#000000">Pilih Service &amp; klik Deploy</text>
+  <text x="340" y="338" text-anchor="middle" font-size="18" fill="#000000">Select a Service &amp; click Deploy</text>
   <path d="M340,268 L340,296" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,296 L333.88359320410643,282.30366589531536 M340,296 L346.11640679589357,282.30366589531536" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="700" y="292" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="950" y="329" text-anchor="middle" font-size="18" fill="#000000">Periksa Node Agent &amp;</text>
-  <text x="950" y="351" text-anchor="middle" font-size="18" fill="#000000">status Service</text>
+  <text x="950" y="329" text-anchor="middle" font-size="18" fill="#000000">Check the Node Agent &amp;</text>
+  <text x="950" y="351" text-anchor="middle" font-size="18" fill="#000000">Service status</text>
   <path d="M560,332 L700,332" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M700,332 L686.3036658953154,338.11640679589357 M700,332 L686.3036658953154,325.88359320410643" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="950,398 1028,476 950,554 872,476" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="950" y="472" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Prasyarat</text>
-  <text x="950" y="492" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">terpenuhi?</text>
+  <text x="950" y="472" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Prerequisites</text>
+  <text x="950" y="492" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">met?</text>
   <path d="M950,376 L950,398" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M950,398 L943.8835932041064,384.30366589531536 M950,398 L956.1164067958936,384.30366589531536" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="120" y="556" width="440" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="340" y="598" text-anchor="middle" font-size="18" fill="#000000">Tampilkan pesan error</text>
+  <text x="340" y="598" text-anchor="middle" font-size="18" fill="#000000">Show the error message</text>
   <path d="M872,476 L340,476 L340,556" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,556 L333.88359320410643,542.3036658953154 M340,556 L346.11640679589357,542.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="630" y="464" font-size="16" fill="#111111">[prasyarat gagal]</text>
+  <text x="630" y="464" font-size="16" fill="#111111">[prerequisites not met]</text>
   <path d="M340,632 L340,691" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,691 L333.88359320410643,677.3036658953154 M340,691 L346.11640679589357,677.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="340" cy="708" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <circle cx="340" cy="708" r="9" fill="#111111"/>
   <rect x="700" y="580" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="950" y="617" text-anchor="middle" font-size="18" fill="#000000">Simpan Deployment (queued)</text>
+  <text x="950" y="617" text-anchor="middle" font-size="18" fill="#000000">Save Deployment (queued)</text>
   <text x="950" y="639" text-anchor="middle" font-size="18" fill="#000000">&amp; Build Job</text>
   <path d="M950,554 L950,580" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M950,580 L943.8835932041064,566.3036658953154 M950,580 L956.1164067958936,566.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="962" y="572" font-size="16" fill="#111111">[terpenuhi]</text>
+  <text x="962" y="572" font-size="16" fill="#111111">[met]</text>
   <rect x="700" y="720" width="500" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <text x="950" y="762" text-anchor="middle" font-size="18" fill="#000000">Set Service = deploying</text>
   <path d="M950,664 L950,720" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M950,720 L943.8835932041064,706.3036658953154 M950,720 L956.1164067958936,706.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1330" y="820" width="500" height="80" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="866" text-anchor="middle" font-size="18" fill="#000000">Klaim Build Job dari antrean</text>
+  <text x="1580" y="866" text-anchor="middle" font-size="18" fill="#000000">Claim a Build Job from the queue</text>
   <path d="M1200,756 L1580,756 L1580,820" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,820 L1573.8835932041065,806.3036658953154 M1580,820 L1586.1164067958935,806.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <text x="1216" y="744" font-size="16" fill="#111111">Build Job (queued)</text>
   <rect x="1330" y="944" width="500" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="986" text-anchor="middle" font-size="18" fill="#000000">Ubah Deployment = building</text>
+  <text x="1580" y="986" text-anchor="middle" font-size="18" fill="#000000">Set Deployment = building</text>
   <path d="M1580,900 L1580,944" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,944 L1573.8835932041065,930.3036658953154 M1580,944 L1586.1164067958935,930.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1330" y="1064" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1101" text-anchor="middle" font-size="18" fill="#000000">Kirim perintah build</text>
-  <text x="1580" y="1123" text-anchor="middle" font-size="18" fill="#000000">ke Node Agent</text>
+  <text x="1580" y="1101" text-anchor="middle" font-size="18" fill="#000000">Send the build command</text>
+  <text x="1580" y="1123" text-anchor="middle" font-size="18" fill="#000000">to the Node Agent</text>
   <path d="M1580,1016 L1580,1064" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1064 L1573.8835932041065,1050.3036658953154 M1580,1064 L1586.1164067958935,1050.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1905" y="1060" width="650" height="88" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="1110" text-anchor="middle" font-size="18" fill="#000000">Checkout repo &amp; build image Docker</text>
+  <text x="2230" y="1110" text-anchor="middle" font-size="18" fill="#000000">Check out the repo &amp; build the Docker image</text>
   <path d="M1830,1104 L1905,1104" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1905,1104 L1891.3036658953154,1110.1164067958935 M1905,1104 L1891.3036658953154,1097.8835932041065" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1905" y="1204" width="650" height="80" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="1239" text-anchor="middle" font-size="18" fill="#000000">Simpan image &amp;</text>
-  <text x="2230" y="1261" text-anchor="middle" font-size="18" fill="#000000">kembalikan imageRef</text>
+  <text x="2230" y="1239" text-anchor="middle" font-size="18" fill="#000000">Save the image &amp;</text>
+  <text x="2230" y="1261" text-anchor="middle" font-size="18" fill="#000000">return the imageRef</text>
   <path d="M2230,1148 L2230,1204" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M2230,1204 L2223.8835932041065,1190.3036658953154 M2230,1204 L2236.1164067958935,1190.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1330" y="1200" width="500" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1242" text-anchor="middle" font-size="18" fill="#000000">Simpan log build</text>
+  <text x="1580" y="1242" text-anchor="middle" font-size="18" fill="#000000">Save the build log</text>
   <path d="M1905,1244 L1830,1244" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1830,1244 L1843.6963341046846,1237.8835932041065 M1830,1244 L1843.6963341046846,1250.1164067958935" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1330" y="1324" width="500" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1366" text-anchor="middle" font-size="18" fill="#000000">Baca hasil build</text>
+  <text x="1580" y="1366" text-anchor="middle" font-size="18" fill="#000000">Read the build result</text>
   <path d="M1580,1272 L1580,1324" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1324 L1573.8835932041065,1310.3036658953154 M1580,1324 L1586.1164067958935,1310.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="1580,1426 1646,1492 1580,1558 1514,1492" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <text x="1580" y="1488" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Build</text>
-  <text x="1580" y="1508" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">berhasil?</text>
+  <text x="1580" y="1508" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">succeeded?</text>
   <path d="M1580,1396 L1580,1426" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1426 L1573.8835932041065,1412.3036658953154 M1580,1426 L1586.1164067958935,1412.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="120" y="1560" width="440" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="340" y="1602" text-anchor="middle" font-size="18" fill="#000000">Tampilkan pesan error build</text>
+  <text x="340" y="1602" text-anchor="middle" font-size="18" fill="#000000">Show the build error message</text>
   <path d="M1514,1492 L340,1492 L340,1560" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,1560 L333.88359320410643,1546.3036658953154 M340,1560 L346.11640679589357,1546.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1332" y="1480" font-size="16" fill="#111111">[build gagal]</text>
+  <text x="1332" y="1480" font-size="16" fill="#111111">[build failed]</text>
   <path d="M340,1636 L340,1671" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,1671 L333.88359320410643,1657.3036658953154 M340,1671 L346.11640679589357,1657.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="340" cy="1688" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <circle cx="340" cy="1688" r="9" fill="#111111"/>
   <rect x="1330" y="1596" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1633" text-anchor="middle" font-size="18" fill="#000000">Simpan imageRef &amp;</text>
-  <text x="1580" y="1655" text-anchor="middle" font-size="18" fill="#000000">antre scan image</text>
+  <text x="1580" y="1633" text-anchor="middle" font-size="18" fill="#000000">Save the imageRef &amp;</text>
+  <text x="1580" y="1655" text-anchor="middle" font-size="18" fill="#000000">queue the image scan</text>
   <path d="M1580,1558 L1580,1596" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1596 L1573.8835932041065,1582.3036658953154 M1580,1596 L1586.1164067958935,1582.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1602" y="1586" font-size="16" fill="#111111">[build sukses]</text>
+  <text x="1602" y="1586" font-size="16" fill="#111111">[build succeeded]</text>
   <rect x="1330" y="1724" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1761" text-anchor="middle" font-size="18" fill="#000000">Susun Environment Variable</text>
-  <text x="1580" y="1783" text-anchor="middle" font-size="18" fill="#000000">&amp; Volume</text>
+  <text x="1580" y="1761" text-anchor="middle" font-size="18" fill="#000000">Assemble the Environment</text>
+  <text x="1580" y="1783" text-anchor="middle" font-size="18" fill="#000000">Variables &amp; Volume</text>
   <path d="M1580,1680 L1580,1724" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1724 L1573.8835932041065,1710.3036658953154 M1580,1724 L1586.1164067958935,1710.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1330" y="1852" width="500" height="84" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="1580" y="1889" text-anchor="middle" font-size="18" fill="#000000">Kirim perintah deploy</text>
-  <text x="1580" y="1911" text-anchor="middle" font-size="18" fill="#000000">ke Node Agent</text>
+  <text x="1580" y="1889" text-anchor="middle" font-size="18" fill="#000000">Send the deploy command</text>
+  <text x="1580" y="1911" text-anchor="middle" font-size="18" fill="#000000">to the Node Agent</text>
   <path d="M1580,1808 L1580,1852" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,1852 L1573.8835932041065,1838.3036658953154 M1580,1852 L1586.1164067958935,1838.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1905" y="1848" width="650" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="1890" text-anchor="middle" font-size="18" fill="#000000">Siapkan network &amp; Volume Project</text>
+  <text x="2230" y="1890" text-anchor="middle" font-size="18" fill="#000000">Prepare the network &amp; Project Volume</text>
   <path d="M1830,1894 L1905,1894" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1905,1894 L1891.3036658953154,1900.1164067958935 M1905,1894 L1891.3036658953154,1887.8835932041065" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1905" y="1956" width="650" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="1998" text-anchor="middle" font-size="18" fill="#000000">Jalankan container kandidat</text>
+  <text x="2230" y="1998" text-anchor="middle" font-size="18" fill="#000000">Run the candidate container</text>
   <path d="M2230,1920 L2230,1956" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M2230,1956 L2223.8835932041065,1942.3036658953154 M2230,1956 L2236.1164067958935,1942.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="1905" y="2060" width="650" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="2102" text-anchor="middle" font-size="18" fill="#000000">Uji health check container</text>
+  <text x="2230" y="2102" text-anchor="middle" font-size="18" fill="#000000">Test the container health check</text>
   <path d="M2230,2028 L2230,2060" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M2230,2060 L2223.8835932041065,2046.3036658953154 M2230,2060 L2236.1164067958935,2046.3036658953154" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <polygon points="2230,2142 2298,2210 2230,2278 2162,2210" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <text x="2230" y="2206" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Container</text>
-  <text x="2230" y="2226" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">sehat?</text>
+  <text x="2230" y="2226" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">healthy?</text>
   <path d="M2230,2132 L2230,2142" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M2230,2142 L2223.8835932041065,2128.3036658953156 M2230,2142 L2236.1164067958935,2128.3036658953156" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="120" y="2172" width="440" height="72" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="340" y="2214" text-anchor="middle" font-size="18" fill="#000000">Tampilkan pesan error deploy</text>
+  <text x="340" y="2214" text-anchor="middle" font-size="18" fill="#000000">Show the deploy error message</text>
   <path d="M2162,2210 L560,2210" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M560,2210 L573.6963341046846,2203.8835932041065 M560,2210 L573.6963341046846,2216.1164067958935" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="1690" y="2198" font-size="16" fill="#111111">[tidak sehat]</text>
+  <text x="1690" y="2198" font-size="16" fill="#111111">[unhealthy]</text>
   <path d="M340,2248 L340,2285" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M340,2285 L333.88359320410643,2271.3036658953156 M340,2285 L346.11640679589357,2271.3036658953156" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="340" cy="2302" r="17" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <circle cx="340" cy="2302" r="9" fill="#111111"/>
   <rect x="1905" y="2320" width="650" height="88" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="2230" y="2359" text-anchor="middle" font-size="18" fill="#000000">Alihkan route Caddy &amp;</text>
-  <text x="2230" y="2381" text-anchor="middle" font-size="18" fill="#000000">hapus container lama</text>
+  <text x="2230" y="2359" text-anchor="middle" font-size="18" fill="#000000">Switch the Caddy route &amp;</text>
+  <text x="2230" y="2381" text-anchor="middle" font-size="18" fill="#000000">remove the old container</text>
   <path d="M2230,2278 L2230,2320" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M2230,2320 L2223.8835932041065,2306.3036658953156 M2230,2320 L2236.1164067958935,2306.3036658953156" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
-  <text x="2242" y="2306" font-size="16" fill="#111111">[sehat]</text>
+  <text x="2242" y="2306" font-size="16" fill="#111111">[healthy]</text>
   <rect x="1330" y="2440" width="500" height="80" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
   <text x="1580" y="2475" text-anchor="middle" font-size="18" fill="#000000">Set Deployment &amp; Service</text>
   <text x="1580" y="2497" text-anchor="middle" font-size="18" fill="#000000">= running</text>
   <path d="M1905,2364 L1580,2364 L1580,2440" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M1580,2440 L1573.8835932041065,2426.3036658953156 M1580,2440 L1586.1164067958935,2426.3036658953156" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <rect x="120" y="2440" width="440" height="80" rx="34" fill="#FFFFFF" stroke="#111111" stroke-width="1.7"/>
-  <text x="340" y="2475" text-anchor="middle" font-size="18" fill="#000000">Tampilkan status Running</text>
-  <text x="340" y="2497" text-anchor="middle" font-size="18" fill="#000000">&amp; URL Service</text>
+  <text x="340" y="2475" text-anchor="middle" font-size="18" fill="#000000">Show the Running status</text>
+  <text x="340" y="2497" text-anchor="middle" font-size="18" fill="#000000">&amp; the Service URL</text>
   <path d="M1330,2480 L560,2480" fill="none" stroke="#111111" stroke-width="1.6"/>
   <path d="M560,2480 L573.6963341046846,2473.8835932041065 M560,2480 L573.6963341046846,2486.1164067958935" fill="none" stroke="#111111" stroke-width="1.6" stroke-linecap="round"/>
   <path d="M340,2520 L340,2555" fill="none" stroke="#111111" stroke-width="1.6"/>

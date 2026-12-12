@@ -79,10 +79,12 @@ impl From<Service> for ServiceSummary {
 pub fn validate_name(value: &str) -> laravel::Result<String> {
     let name = value.trim();
     if name.is_empty() {
-        return Err(invalid("Nama Service wajib diisi."));
+        return Err(invalid("The Service name is required."));
     }
     if name.chars().count() > MAX_NAME_LENGTH {
-        return Err(invalid(format!("Nama Service maksimal {MAX_NAME_LENGTH} karakter.")));
+        return Err(invalid(format!(
+            "The Service name must be at most {MAX_NAME_LENGTH} characters."
+        )));
     }
     Ok(name.to_owned())
 }
@@ -139,30 +141,30 @@ fn is_public_domain(domain: &str) -> bool {
 /// trigger SSRF via `git`.
 pub async fn ensure_public_repo_url(raw: &str) -> laravel::Result<()> {
     let validated = validate_repo_url(raw)?;
-    let url = url::Url::parse(&validated).map_err(|_| invalid("URL repository tidak valid."))?;
+    let url = url::Url::parse(&validated).map_err(|_| invalid("The Repository URL is invalid."))?;
     let port = url.port_or_known_default().unwrap_or(443);
 
     match url.host() {
         Some(url::Host::Ipv4(ip)) => {
             if !is_public_ip(std::net::IpAddr::V4(ip)) {
-                return Err(invalid("URL repository harus menunjuk host publik."));
+                return Err(invalid("The Repository URL must point at a public host."));
             }
         }
         Some(url::Host::Ipv6(ip)) => {
             if !is_public_ip(std::net::IpAddr::V6(ip)) {
-                return Err(invalid("URL repository harus menunjuk host publik."));
+                return Err(invalid("The Repository URL must point at a public host."));
             }
         }
         Some(url::Host::Domain(domain)) => {
             if let Ok(addresses) = tokio::net::lookup_host((domain, port)).await {
                 for address in addresses {
                     if !is_public_ip(address.ip()) {
-                        return Err(invalid("URL repository me-resolve ke alamat jaringan privat."));
+                        return Err(invalid("The Repository URL resolves to a private network address."));
                     }
                 }
             }
         }
-        None => return Err(invalid("URL repository tidak valid.")),
+        None => return Err(invalid("The Repository URL is invalid.")),
     }
 
     Ok(())
@@ -171,16 +173,16 @@ pub async fn ensure_public_repo_url(raw: &str) -> laravel::Result<()> {
 pub fn validate_repo_url(value: &str) -> laravel::Result<String> {
     let raw = value.trim();
     if raw.is_empty() {
-        return Err(invalid("URL repository wajib diisi."));
+        return Err(invalid("The Repository URL is required."));
     }
 
-    let url = url::Url::parse(raw).map_err(|_| invalid("URL repository tidak valid."))?;
+    let url = url::Url::parse(raw).map_err(|_| invalid("The Repository URL is invalid."))?;
 
     if url.scheme() != "https" {
-        return Err(invalid("URL repository harus memakai HTTPS."));
+        return Err(invalid("The Repository URL must use HTTPS."));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(invalid("URL repository tidak boleh memuat kredensial."));
+        return Err(invalid("The Repository URL must not contain credentials."));
     }
 
     let public_host = match url.host() {
@@ -190,11 +192,11 @@ pub fn validate_repo_url(value: &str) -> laravel::Result<String> {
         None => false,
     };
     if !public_host {
-        return Err(invalid("URL repository harus menunjuk host publik."));
+        return Err(invalid("The Repository URL must point at a public host."));
     }
 
     if url.query().is_some() || url.fragment().is_some() {
-        return Err(invalid("URL repository tidak boleh memuat query atau fragment."));
+        return Err(invalid("The Repository URL must not contain a query or fragment."));
     }
 
     Ok(url.to_string())
@@ -217,7 +219,7 @@ pub fn validate_branch(value: Option<&str>) -> laravel::Result<String> {
         && !raw.contains("//");
 
     if !valid {
-        return Err(invalid("Nama branch tidak valid."));
+        return Err(invalid("The branch name is invalid."));
     }
 
     Ok(raw.to_owned())
@@ -237,7 +239,7 @@ pub fn validate_dockerfile_path(value: Option<&str>) -> laravel::Result<String> 
 
     if !valid {
         return Err(invalid(
-            "Path Dockerfile harus relatif dan hanya berisi huruf, angka, titik, garis, dan garis miring.",
+            "The Dockerfile path must be relative and contain only letters, digits, dots, hyphens, and slashes.",
         ));
     }
 
@@ -248,7 +250,7 @@ pub fn validate_container_port(value: Option<i32>) -> laravel::Result<i32> {
     match value {
         None => Ok(DEFAULT_CONTAINER_PORT),
         Some(port) if (1..=65535).contains(&port) => Ok(port),
-        Some(_) => Err(invalid("Port container harus antara 1 dan 65535.")),
+        Some(_) => Err(invalid("The container port must be between 1 and 65535.")),
     }
 }
 
@@ -258,7 +260,9 @@ pub fn validate_health_path(value: Option<&str>) -> laravel::Result<Option<Strin
     };
 
     if raw.len() > MAX_PATH_LENGTH || !raw.starts_with('/') || raw.chars().any(char::is_whitespace) {
-        return Err(invalid("Health path harus diawali / dan tidak boleh memuat spasi."));
+        return Err(invalid(
+            "The health path must start with / and must not contain spaces.",
+        ));
     }
 
     Ok(Some(raw.to_owned()))
@@ -411,7 +415,7 @@ async fn insert_service(
     }
 
     Err(laravel::Error::msg(
-        "Platform Subdomain untuk Service ini tidak bisa dibuat.",
+        "The Platform Subdomain for this Service could not be created.",
     ))
 }
 
@@ -431,7 +435,7 @@ pub async fn create_service(
     let slug = slugify(&name);
     if slug.is_empty() {
         return Err(invalid(
-            "Nama Service harus memuat huruf atau angka untuk membentuk slug.",
+            "The Service name must contain a letter or digit to form a slug.",
         ));
     }
     let slug = slug
@@ -606,7 +610,7 @@ async fn apply_power_action(
     if current.status == "suspended" {
         return Err(laravel::abort_with(
             laravel::http::StatusCode::CONFLICT,
-            "Service sedang ditangguhkan. Hubungi admin platform.",
+            "The Service is suspended. Contact a platform admin.",
         ));
     }
 
@@ -623,7 +627,7 @@ async fn apply_power_action(
         node_agent::Reply::Refused(404) => {
             return Err(laravel::abort_with(
                 laravel::http::StatusCode::CONFLICT,
-                "Service belum punya container. Jalankan Deployment dulu.",
+                "The Service has no container yet. Run a Deployment first.",
             ));
         }
         node_agent::Reply::Refused(status) => {
@@ -635,7 +639,7 @@ async fn apply_power_action(
         node_agent::Reply::Unreachable => {
             return Err(laravel::abort_with(
                 laravel::http::StatusCode::BAD_GATEWAY,
-                "Node Agent tidak bisa dihubungi.",
+                "The Node Agent cannot be reached.",
             ));
         }
     }
@@ -698,10 +702,10 @@ pub async fn delete_service(
     let current = get(organization_id, service_id).await?;
 
     if confirmation.trim().is_empty() {
-        return Err(invalid("Konfirmasi nama Service wajib diisi."));
+        return Err(invalid("Confirmation of the Service name is required."));
     }
     if confirmation.trim() != current.name {
-        return Err(invalid("Teks konfirmasi tidak cocok dengan nama Service."));
+        return Err(invalid("The confirmation text does not match the Service name."));
     }
 
     // Preview environments are Service rows too, so deleting the parent must take

@@ -80,6 +80,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+      # After a host reboot the entrypoint still replays WAL when the first probe
+      # runs, so the retries start counting too early without this.
+      start_period: 20s
 
   # A pure cache: no persistence, no published port, and an LRU ceiling so it can
   # never crowd the VPS. The framework uses the database store by default; Redis
@@ -95,6 +98,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+      start_period: 5s
 
   # Runs once per `up`. The migration runner takes a PostgreSQL advisory lock, so
   # a second invocation (or a restart loop) cannot apply the same migration twice.
@@ -119,11 +123,13 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
+      # 30s keeps the access log at ~2.9k lines a day instead of 8.6k; the
+      # existing retries still catch a wedged process inside a minute.
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/up"]
-      interval: 10s
+      interval: 30s
       timeout: 3s
-      retries: 6
-      start_period: 5s
+      retries: 3
+      start_period: 10s
 
   worker:
     <<: *control-plane
@@ -135,9 +141,9 @@ services:
       migrate:
         condition: service_completed_successfully
       # The worker queues the daily Backups as soon as it starts, and each one is
-      # an Agent call, so the Agent has to be up first.
+      # an Agent call, so the Agent has to be serving before the first claim.
       agent:
-        condition: service_started
+        condition: service_healthy
 
   scheduler:
     <<: *control-plane
@@ -185,6 +191,15 @@ services:
         condition: service_healthy
     # No ports. The Control Plane reaches the agent as `agent:8081` and every
     # request carries the bearer token.
+    healthcheck:
+      # The worker and the scheduler call the Agent as soon as they start, so a
+      # started-but-not-serving Agent used to fail the first Backups. `/v1/health`
+      # is the contract's own probe.
+      test: ["CMD-SHELL", 'curl -fsS -H "Authorization: Bearer $AGENT_TOKEN" http://127.0.0.1:8081/v1/health']
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 10s
 
   # The Codex-backed AI Agent runtime (`/dashboard/ai-agent`). One process owns
   # every agent session: a bare mirror per repository, a `git worktree` per
@@ -275,7 +290,10 @@ services:
   #   console.<domain>      -> http://control-plane:3000
   #   *.<platform-domain>   -> https://caddy:443   (No TLS Verify)
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    # Pinned: `latest` silently changes the tunnel binary on every rebuild, so a
+    # rollback would not restore the version that was running. Bump this tag and
+    # the digest together, by hand, when the tunnel needs an upgrade.
+    image: cloudflare/cloudflared:2026.11.1
     container_name: stealth-cloudflared
     restart: unless-stopped
     logging: *logging
@@ -283,7 +301,8 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
     depends_on:
-      - caddy
+      caddy:
+        condition: service_healthy
 
 volumes:
   postgres_data:

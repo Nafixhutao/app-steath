@@ -68,7 +68,7 @@ pub fn require_enabled(config: &AssistantConfig) -> laravel::Result<()> {
     if !config.enabled {
         return Err(laravel::abort_with(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Console Assistant tidak diaktifkan pada deployment ini.",
+            "The Console Assistant is not enabled on this deployment.",
         ));
     }
     Ok(())

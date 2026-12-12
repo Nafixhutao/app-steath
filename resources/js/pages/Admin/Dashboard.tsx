@@ -50,44 +50,44 @@ export default function AdminDashboard({
         <>
             <Head title="Admin" />
 
-            <AdminShell user={user} title="Platform admin" description="Ringkasan seluruh platform.">
+            <AdminShell user={user} title="Platform admin" description="A summary of the whole platform.">
                 <section className="grid gap-3 sm:grid-cols-3">
                     <Stat
-                        label="Job gagal"
+                        label="Failed Jobs"
                         value={
                             <span className="text-[28px] tabular-nums">
                                 {(jobs.failed ?? 0).toLocaleString('id-ID')}
                             </span>
                         }
-                        hint="Job worker yang perlu ditinjau."
+                        hint="Worker Jobs that need review."
                     />
                     <Stat
-                        label="Node tidak sehat"
+                        label="Node unhealthy"
                         value={
                             <span className="text-[28px] tabular-nums">{unhealthyNodes.toLocaleString('id-ID')}</span>
                         }
-                        hint="Node yang tidak berstatus sehat."
+                        hint="Nodes that do not report a healthy status."
                     />
                     <Stat
-                        label="Deployment gagal"
+                        label="Failed Deployments"
                         value={
                             <span className="text-[28px] tabular-nums">
                                 {failedDeployments.toLocaleString('id-ID')}
                             </span>
                         }
-                        hint="Deployment terbaru yang gagal."
+                        hint="The most recent failed Deployment."
                     />
                 </section>
 
                 <details className="mt-4 rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line">
                     <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold text-kumo-default">
-                        Ringkasan platform
+                        Platform overview
                     </summary>
                     <Table>
                         <thead>
                             <tr>
-                                <Th>Metrik</Th>
-                                <Th>Jumlah</Th>
+                                <Th>Metric</Th>
+                                <Th>Count</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -102,7 +102,7 @@ export default function AdminDashboard({
                 </details>
 
                 <div className="mt-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-                    <Card title="Antrean Job" description="Status seluruh Job worker.">
+                    <Card title="Job queue" description="Status of every worker Job.">
                         <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
                             {['queued', 'running', 'succeeded', 'failed'].map((status) => (
                                 <div
@@ -122,7 +122,7 @@ export default function AdminDashboard({
 
                     <Card
                         title="Node"
-                        description="Agent yang menjalankan container."
+                        description="The Agent that runs the containers."
                         actions={
                             <Link
                                 href="/admin/infrastructure"
@@ -133,14 +133,14 @@ export default function AdminDashboard({
                         }
                     >
                         {nodes.length === 0 ? (
-                            <Empty hint="Jalankan Node Agent agar daftar Node terisi.">Belum ada Node.</Empty>
+                            <Empty hint="Start the Node Agent so the Node list fills in.">No Nodes yet.</Empty>
                         ) : (
                             nodes.map((node) => (
                                 <Row key={node.id}>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-[13px] text-kumo-strong">{node.name}</p>
                                         <p className="text-[11.5px] text-kumo-subtle">
-                                            Terakhir terlihat {formatTime(node.lastSeenAt)}
+                                            Last seen {formatTime(node.lastSeenAt)}
                                         </p>
                                     </div>
                                     <StatusBadge status={node.status} />
@@ -155,13 +155,13 @@ export default function AdminDashboard({
                         title="Deployment terbaru"
                         actions={
                             <Link href="/admin/runs" className="text-[11.5px] text-kumo-subtle hover:text-kumo-strong">
-                                Semua run →
+                                All runs →
                             </Link>
                         }
                     >
                         {recent_deployments.length === 0 ? (
-                            <Empty hint="Deploy Service pertama agar riwayat Deployment muncul di sini.">
-                                Belum ada Deployment.
+                            <Empty hint="Deploy the Service once so the Deployment history shows up here.">
+                                No Deployments yet.
                             </Empty>
                         ) : (
                             <Table>
@@ -169,7 +169,7 @@ export default function AdminDashboard({
                                     <tr>
                                         <Th>Service</Th>
                                         <Th>Status</Th>
-                                        <Th>Dibuat</Th>
+                                        <Th>Created</Th>
                                     </tr>
                                 </thead>
                                 <tbody>

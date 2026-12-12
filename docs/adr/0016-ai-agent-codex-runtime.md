@@ -1,25 +1,25 @@
-# AI Agent memakai Codex CLI di worktree terisolasi
+# The AI Agent uses the Codex CLI in an isolated worktree
 
-Halaman `/dashboard/ai-agent` (Inertia di Control Plane Laravel) menjalankan agent coding di atas Codex CLI. Control Plane tetap menjadi satu-satunya gateway autentikasi dan kepemilikan Organization: ia memverifikasi sesi Member lalu memanggil service Rust `agent-runtime/` lewat HTTP internal bertanda tangan HMAC. Runtime tidak pernah melihat cookie browser dan tidak menyimpan kredensial platform; ia hanya menerima `organizationId` dan `userId` yang sudah diverifikasi gateway.
+The `/dashboard/ai-agent` page (Inertia in the Laravel Control Plane) runs a coding agent on top of the Codex CLI. The Control Plane stays the only authentication and Organization ownership gateway: it verifies the Member session and then calls the Rust service `agent-runtime/` over an internal HTTP call signed with HMAC. The runtime never sees browser cookies and stores no platform credentials; it only receives the already-verified `organizationId` and `userId` from the gateway.
 
-Service ini hidup di repository yang sama dengan Control Plane dan Node Agent, tetapi sebagai container sendiri di profil Compose `ai-agent`. Profil itu tidak ikut `up` biasa karena runtime menolak boot tanpa `AI_AGENT_RUNTIME_SECRET`, dan tanpa secret Control Plane memang menampilkan notice konfigurasi.
+This service lives in the same repository as the Control Plane and the Node Agent, but as its own container under the `ai-agent` Compose profile. That profile is not part of a normal `up` because the runtime refuses to boot without `AI_AGENT_RUNTIME_SECRET`, and without the secret the Control Plane does show a configuration notice.
 
-## Worktree per sesi
+## Worktree per session
 
-Satu repository di-clone sekali menjadi bare mirror di `AGENT_RUNTIME_REPOS_DIR`, lalu setiap sesi mendapat `git worktree` sendiri di `AGENT_RUNTIME_WORKSPACES_DIR`. Dua agent dapat bekerja pada repository yang sama tanpa saling menimpa file, dan penghapusan sesi cukup melepas worktree tanpa menghapus mirror. Repository dibatasi ke clone URL HTTPS publik pada v1; autentikasi repository privat belum didukung.
+One repository is cloned once into a bare mirror at `AGENT_RUNTIME_REPOS_DIR`, then every session gets its own `git worktree` at `AGENT_RUNTIME_WORKSPACES_DIR`. Two agents can work on the same repository without overwriting each other's files, and deleting a session only detaches the worktree without deleting the mirror. Repositories are limited to public HTTPS clone URLs in v1; private repository authentication is not supported yet.
 
-## Codex berjalan lewat app-server tanpa sandbox internal
+## Codex runs through the app-server without an internal sandbox
 
-Runtime tidak memanggil `codex exec` sekali per turn. Ia membuka `codex app-server` dan berbicara JSON-RPC newline-delimited di stdio, transport yang sama dengan klien resmi Codex dan Orca. Satu turn adalah `thread/start` (atau `thread/resume`) lalu `turn/start`; notification `item/completed`, `thread/tokenUsage/updated`, dan `turn/completed` menjadi frame runtime, dan interrupt memakai RPC `turn/interrupt` sebelum fallback ke process-group signal.
+The runtime does not call `codex exec` once per turn. It opens `codex app-server` and speaks newline-delimited JSON-RPC over stdio, the same transport as the official Codex and Orca clients. One turn is `thread/start` (or `thread/resume`) then `turn/start`; the `item/completed`, `thread/tokenUsage/updated`, and `turn/completed` notifications become runtime frames, and an interrupt uses the `turn/interrupt` RPC before falling back to a process-group signal.
 
-Approval dimatikan lewat `approvalPolicy: "never"` dan sandbox `danger-full-access` karena container runtime-lah sandboxnya. Konsekuensinya container ini tidak boleh memegang Docker socket, kredensial platform, atau mount host, dan hanya boleh menulis ke worktree serta direktori datanya. Alternatifnya adalah mengaktifkan sandbox Codex, tetapi itu menambah ketergantungan pada `bwrap`/Landlock di dalam container yang sudah terisolasi.
+Approval is disabled through `approvalPolicy: "never"` and the `danger-full-access` sandbox because the runtime container is the sandbox. The consequence is that this container must not hold the Docker socket, platform credentials, or a host mount, and may only write to the worktree and its data directory. The alternative is to enable the Codex sandbox, but that adds a dependency on `bwrap`/Landlock inside an already isolated container.
 
-## Persistensi berbasis file
+## File-based persistence
 
-Sesi disimpan sebagai `session.json` dan transkrip append-only `events.jsonl` di bawah `AGENT_RUNTIME_DATA_DIR`, bukan di PostgreSQL. Runtime jadi tidak butuh role database baru atau migrasi, dan transkrip tetap terbaca setelah restart. Konsekuensinya kuota dan audit lintas node harus ditangani Control Plane; runtime hanya mengatur kapasitas lokal lewat `AGENT_RUNTIME_MAX_SESSIONS`.
+Sessions are stored as `session.json` and an append-only `events.jsonl` transcript under `AGENT_RUNTIME_DATA_DIR`, not in PostgreSQL. The runtime therefore needs no new database role or migration, and transcripts stay readable after a restart. The consequence is that quotas and cross-node auditing must be handled by the Control Plane; the runtime only manages local capacity through `AGENT_RUNTIME_MAX_SESSIONS`.
 
-## Provider model lewat Responses API
+## Model providers through the Responses API
 
-Codex 0.172 menghapus `wire_api = "chat"`, jadi `CODEX_HOME/config.toml` yang ditulis runtime memakai `wire_api = "responses"` dan `env_key = "AGENT_RUNTIME_CODEX_API_KEY"`. Provider harus OpenAI-compatible pada endpoint Responses; kunci tidak pernah masuk ke image, hanya ke environment container.
+Codex 0.172 removed `wire_api = "chat"`, so the `CODEX_HOME/config.toml` the runtime writes uses `wire_api = "responses"` and `env_key = "AGENT_RUNTIME_CODEX_API_KEY"`. The provider must be OpenAI-compatible on the Responses endpoint; the key never enters the image, only the container environment.
 
-Nama model provider kustom tidak ada di katalog bawaan Codex, sehingga setiap turn memakai metadata fallback dan Codex mengeluarkan warning. Runtime karenanya menulis satu entri `model-catalog.json` dari prompt Codex yang diambil Dockerfile pada tag versi yang sama, lalu menunjuknya lewat `model_catalog_json`. Tanpa file prompt (mis. saat `cargo run` lokal) runtime tetap jalan dengan metadata fallback; notice lama yang terlanjur tersimpan juga tidak lagi dikirim saat replay.
+A custom provider's model name is not in Codex's built-in catalog, so every turn uses fallback metadata and Codex emits a warning. The runtime therefore writes a `model-catalog.json` entry from the Codex prompt fetched by the Dockerfile at the same version tag, then points at it through `model_catalog_json`. Without the prompt file (e.g. when running `cargo run` locally) the runtime still works with fallback metadata; old notices already stored are also no longer sent on replay.

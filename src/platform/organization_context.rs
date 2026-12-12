@@ -78,7 +78,7 @@ pub async fn active(user: &User, session: &Session) -> laravel::Result<Option<Ac
 pub async fn require(user: &User, session: &Session) -> laravel::Result<ActiveOrganization> {
     match active(user, session).await? {
         Some(context) => Ok(context),
-        None => laravel::abort!(403, "Akun ini tidak punya Organization aktif."),
+        None => laravel::abort!(403, "This account has no active Organization."),
     }
 }
 

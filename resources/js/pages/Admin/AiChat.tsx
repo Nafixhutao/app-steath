@@ -129,7 +129,7 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
             message?: string;
             error?: { message?: string };
         };
-        throw new Error(payload.message ?? payload.error?.message ?? 'Permintaan gagal.');
+        throw new Error(payload.message ?? payload.error?.message ?? 'The request failed.');
     }
 
     return (await response.json()) as T;
@@ -162,7 +162,7 @@ async function streamChat(body: unknown, onEvent: (event: StreamEvent) => void):
             message?: string;
             error?: { message?: string };
         };
-        throw new Error(payload.message ?? payload.error?.message ?? `Permintaan gagal (${response.status}).`);
+        throw new Error(payload.message ?? payload.error?.message ?? `The request failed (${response.status}).`);
     }
 
     const reader = response.body.getReader();
@@ -210,7 +210,7 @@ function ContextMeter({ usage, model }: { usage: Usage | null; model: ModelInfo 
     return (
         <Card className="shrink-0 px-3 py-2">
             <div className="flex items-baseline justify-between text-[11px] text-kumo-subtle">
-                <span>Budget hari ini</span>
+                <span>Today's budget</span>
                 <span className="tabular-nums text-kumo-subtle">
                     {spent.toLocaleString('id-ID')} / {usage.budgetTokens.toLocaleString('id-ID')}
                 </span>
@@ -261,7 +261,7 @@ function ToolPart({ part }: { part: Part }) {
                 <div className="border-t border-kumo-hairline px-2.5 py-2">
                     {output?.href && (
                         <a href={output.href} className="mb-1.5 inline-block text-[11px] text-kumo-link no-underline">
-                            Buka {output.href} →
+                            Open {output.href} →
                         </a>
                     )}
                     <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-kumo-subtle">
@@ -535,9 +535,9 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                 },
             );
             if (result.ok) {
-                setNotice(`Provider OK, ${result.models ?? 0} model tersedia.`);
+                setNotice(`Provider OK, ${result.models ?? 0} models available.`);
             } else {
-                setError(result.message ?? 'Gagal.');
+                setError(result.message ?? 'Failed.');
             }
         } catch (cause) {
             setError((cause as Error).message);
@@ -564,7 +564,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
             <AdminShell
                 user={user}
                 title="AI Chat"
-                description="Tanya kondisi platform. Jawaban hanya dari tool baca-saja, bukan dari tebakan."
+                description="Ask about platform status. Answers come only from read-only tools, never guesses."
                 actions={
                     <Button
                         variant="secondary"
@@ -574,16 +574,16 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                             if (!settingsOpen) void refreshProviders().catch(() => undefined);
                         }}
                     >
-                        Provider AI
+                        AI provider
                     </Button>
                 }
             >
                 {!enabled ? (
                     <Card padding="lg">
-                        <p className="text-[13px] text-kumo-default">Console Assistant belum diaktifkan.</p>
+                        <p className="text-[13px] text-kumo-default">The Console Assistant is not enabled yet.</p>
                         <p className="mt-1 text-[12.5px] text-kumo-subtle">
-                            Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> pada deployment
-                            ini.
+                            Set <code className="text-kumo-default">ADMIN_ASSISTANT_ENABLED=true</code> on this
+                            deployment.
                         </p>
                     </Card>
                 ) : (
@@ -597,21 +597,21 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     void createConversation().catch((cause: Error) => setError(cause.message))
                                 }
                             >
-                                Percakapan baru
+                                New conversation
                             </Button>
 
                             <ContextMeter usage={status?.usage ?? null} model={selectedModel} />
 
-                            {loading && <p className="px-1 text-[11px] text-kumo-subtle">Memuat percakapan…</p>}
+                            {loading && <p className="px-1 text-[11px] text-kumo-subtle">Loading conversations…</p>}
 
                             <div
                                 tabIndex={0}
                                 role="group"
-                                aria-label="Daftar percakapan"
+                                aria-label="Conversation list"
                                 className="max-h-[280px] overflow-y-auto rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand/60 lg:max-h-[calc(100vh-16rem)]"
                             >
                                 {conversations.length === 0 && (
-                                    <p className="px-1 py-1.5 text-[11.5px] text-kumo-subtle">Belum ada percakapan.</p>
+                                    <p className="px-1 py-1.5 text-[11.5px] text-kumo-subtle">No conversations yet.</p>
                                 )}
                                 {conversations.map((conversation) => (
                                     <div
@@ -634,7 +634,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                         </button>
                                         <button
                                             type="button"
-                                            aria-label="Arsipkan percakapan"
+                                            aria-label="Archive conversation"
                                             title="Arsipkan"
                                             onClick={() => setArchiving(conversation)}
                                             className="flex size-8 shrink-0 items-center justify-center rounded-md text-kumo-subtle transition hover:bg-kumo-danger-tint hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-danger"
@@ -657,11 +657,11 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     onChange={(event) => setModel(event.target.value)}
                                     className={`${inputClass} max-w-[280px]`}
                                 >
-                                    {status?.models.length === 0 && <option value="">Belum ada model</option>}
+                                    {status?.models.length === 0 && <option value="">No models yet</option>}
                                     {status?.models.map((entry) => (
                                         <option key={entry.id} value={entry.id}>
                                             {entry.id}
-                                            {entry.tools ? '' : ' (tanpa tool)'}
+                                            {entry.tools ? '' : ' (no tools)'}
                                         </option>
                                     ))}
                                 </select>
@@ -701,14 +701,14 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                             {settingsOpen && (
                                 <div className="space-y-3 border-b border-kumo-line bg-kumo-elevated px-4 py-3">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-[12px] font-medium text-kumo-default">Provider AI</p>
+                                        <p className="text-[12px] font-medium text-kumo-default">AI provider</p>
                                         {deployment && (
                                             <button
                                                 type="button"
                                                 onClick={() => void importDeployment()}
                                                 className="text-[11px] text-kumo-link"
                                             >
-                                                Impor dari deployment
+                                                Import from a deployment
                                             </button>
                                         )}
                                     </div>
@@ -723,13 +723,13 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                                     {provider.label}
                                                     {provider.active && (
                                                         <span className="ml-2 rounded bg-kumo-success-tint px-1.5 py-0.5 text-[10px] text-kumo-success">
-                                                            aktif
+                                                            active
                                                         </span>
                                                     )}
                                                 </p>
                                                 <p className="truncate text-[10.5px] text-kumo-subtle">
-                                                    {provider.baseUrl} · {provider.defaultModel ?? 'model bawaan'} ·{' '}
-                                                    {provider.hasKey ? provider.keyPreview : 'tanpa key'}
+                                                    {provider.baseUrl} · {provider.defaultModel ?? 'default model'} ·{' '}
+                                                    {provider.hasKey ? provider.keyPreview : 'no key'}
                                                 </p>
                                             </div>
                                             <Button
@@ -756,13 +756,13 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                                 type="button"
                                                 onClick={() => setDeletingProvider(provider)}
                                             >
-                                                Hapus
+                                                Delete
                                             </Button>
                                         </div>
                                     ))}
 
                                     <div className="grid gap-2 sm:grid-cols-2">
-                                        <Field label="Nama provider">
+                                        <Field label="Provider name">
                                             {({ id }) => (
                                                 <input
                                                     id={id}
@@ -770,7 +770,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                                     onChange={(event) =>
                                                         setForm({ ...form, label: event.target.value })
                                                     }
-                                                    placeholder="Nama provider"
+                                                    placeholder="Provider name"
                                                     className={inputClass}
                                                 />
                                             )}
@@ -822,7 +822,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                                 checked={form.active}
                                                 onChange={(event) => setForm({ ...form, active: event.target.checked })}
                                             />
-                                            Jadikan aktif
+                                            Jadikan active
                                         </label>
                                         <Button
                                             variant="primary"
@@ -830,7 +830,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                             onClick={() => void saveProvider()}
                                             disabled={!form.label.trim() || !form.baseUrl.trim()}
                                         >
-                                            Simpan provider
+                                            Save provider
                                         </Button>
                                     </div>
                                 </div>
@@ -839,11 +839,11 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                             <div ref={transcript} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
                                 {messages.length === 0 && (
                                     <div className="rounded-lg bg-kumo-elevated px-3 py-2.5 ring ring-kumo-hairline">
-                                        <p className="text-[12.5px] text-kumo-default">Tanyakan kondisi platform.</p>
+                                        <p className="text-[12.5px] text-kumo-default">Ask about platform status.</p>
                                         <p className="mt-1 text-[11.5px] text-kumo-subtle">
-                                            Contoh: “deploy mana yang gagal hari ini”, “berapa user aktif”, “apakah
-                                            agent sehat”. Tool yang tersedia:{' '}
-                                            {(status?.tools ?? []).join(', ') || 'belum ada'}.
+                                            For example: “which deployments failed today”, “how many active users”, “is
+                                            the agent healthy”. Available tools:{' '}
+                                            {(status?.tools ?? []).join(', ') || 'none yet'}.
                                         </p>
                                     </div>
                                 )}
@@ -902,7 +902,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                         }
                                     }}
                                     rows={2}
-                                    placeholder="Tanya tentang deployment, user, insiden, atau kesehatan platform…"
+                                    placeholder="Ask about deployments, users, incidents, or platform health…"
                                     className={`${inputClass} min-h-[40px] flex-1 resize-y`}
                                 />
                                 <Button
@@ -911,7 +911,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                                     className="h-[40px]"
                                     disabled={busy || !prompt.trim()}
                                 >
-                                    {busy ? '…' : 'Kirim'}
+                                    {busy ? '…' : 'Send'}
                                 </Button>
                             </form>
                         </Card>
@@ -923,7 +923,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                 <ConfirmModal
                     open
                     onClose={() => setArchiving(null)}
-                    title="Arsipkan percakapan"
+                    title="Archive conversation"
                     description={archiving.title}
                     confirmLabel="Arsipkan"
                     onConfirm={() => {
@@ -933,7 +933,7 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                     }}
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Percakapan dihapus dari daftar. Riwayatnya tidak lagi muncul di samping.
+                        The conversation is removed from the list. Its history no longer appears in the sidebar.
                     </p>
                 </ConfirmModal>
             )}
@@ -942,15 +942,15 @@ export default function AdminAiChat({ user, enabled }: { user: AdminUser; enable
                 <ConfirmModal
                     open
                     onClose={() => setDeletingProvider(null)}
-                    title="Hapus provider AI"
+                    title="Delete AI provider"
                     description={deletingProvider.label}
                     onConfirm={() => void confirmDeleteProvider()}
                     processing={providerBusy}
-                    confirmLabel="Hapus provider"
+                    confirmLabel="Delete provider"
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Provider beserta API key tersimpannya dihapus. Model dari provider ini tidak bisa dipakai lagi
-                        sampai ditambahkan ulang.
+                        The provider and its stored API key are deleted. Models from this provider can no longer be used
+                        until they are added again.
                     </p>
                 </ConfirmModal>
             )}

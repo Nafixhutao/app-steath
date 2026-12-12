@@ -1,5 +1,5 @@
 @startuml
-title Gambar 3 — Use Case Modul Organisasi, Tim, dan Kuota
+title Figure 3 — Use Case Module: Organization, Team, and Quota
 
 left to right direction
 skinparam shadowing false
@@ -14,21 +14,21 @@ actor "Customer" as C
 
 rectangle "Stealth Hosting — Console (Control Plane)" {
 
-  package "Identitas Organisasi" {
-    usecase "UC-08\nMemperbarui Identitas\nOrganisasi" as UC08
-    usecase "UC-13\nKeluar dari Organisasi" as UC13
-    usecase "UC-14\nMenghapus Organisasi" as UC14
+  package "Organization Identity" {
+    usecase "UC-08\nUpdate the Organization\nIdentity" as UC08
+    usecase "UC-13\nLeave an Organization" as UC13
+    usecase "UC-14\nDelete an Organization" as UC14
   }
 
-  package "Manajemen Tim" {
-    usecase "UC-09\nMengundang Anggota" as UC09
-    usecase "UC-10\nMengubah Peran Anggota" as UC10
-    usecase "UC-11\nMenghapus Anggota" as UC11
-    usecase "UC-12\nMembatalkan Undangan" as UC12
+  package "Team Management" {
+    usecase "UC-09\nInvite Members" as UC09
+    usecase "UC-10\nChange a Member's\nRole" as UC10
+    usecase "UC-11\nRemove a Member" as UC11
+    usecase "UC-12\nCancel an Invitation" as UC12
   }
 
-  package "Kuota" {
-    usecase "UC-15\nMemantau Penggunaan\n& Kuota" as UC15
+  package "Quota" {
+    usecase "UC-15\nMonitor Usage\n& Quota" as UC15
   }
 }
 
@@ -40,6 +40,5 @@ C --> UC12
 C --> UC13
 C --> UC14
 C --> UC15
-
 
 @enduml

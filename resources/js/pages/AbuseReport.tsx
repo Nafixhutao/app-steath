@@ -8,14 +8,14 @@ export default function AbuseReport() {
 
     return (
         <>
-            <Head title="Laporkan penyalahgunaan" />
+            <Head title="Report abuse" />
 
             <main className="flex min-h-[100dvh] items-center justify-center bg-kumo-canvas px-4 py-14 text-kumo-strong">
                 <Card as="section" className="w-full max-w-[560px] p-6 sm:p-7">
-                    <h1 className="text-[22px] font-semibold tracking-tight">Laporkan penyalahgunaan</h1>
+                    <h1 className="text-[22px] font-semibold tracking-tight">Report abuse</h1>
                     <p className="mt-1 text-[13px] leading-relaxed text-kumo-subtle">
-                        Laporkan Service yang mungkin melanggar aturan platform. Sertakan detail yang cukup untuk
-                        ditinjau.
+                        Report a Service that may break the platform rules. Include enough detail for the team to review
+                        it.
                     </p>
 
                     {sent && (
@@ -23,14 +23,14 @@ export default function AbuseReport() {
                             className="mt-4"
                             size="sm"
                             variant="default"
-                            description="Terima kasih. Laporan Anda sudah dikirim untuk ditinjau."
+                            description="Thank you. Your report has been sent for review."
                         />
                     )}
 
                     <Form action="/abuse-report" method="post" className="mt-5 grid gap-4">
                         {({ errors, processing }) => (
                             <>
-                                <Field label="URL yang dilaporkan" error={errors.target_url}>
+                                <Field label="Reported URL" error={errors.target_url}>
                                     {({ id, describedBy, invalid }) => (
                                         <input
                                             id={id}
@@ -58,18 +58,18 @@ export default function AbuseReport() {
                                             className={`${inputClass} h-11`}
                                         >
                                             <option value="" disabled>
-                                                Pilih kategori
+                                                Select a category
                                             </option>
                                             <option value="malware">Malware</option>
                                             <option value="phishing">Phishing</option>
                                             <option value="spam">Spam</option>
-                                            <option value="copyright">Hak cipta</option>
-                                            <option value="other">Lainnya</option>
+                                            <option value="copyright">Copyright</option>
+                                            <option value="other">Other</option>
                                         </select>
                                     )}
                                 </Field>
 
-                                <Field label="Deskripsi" error={errors.description}>
+                                <Field label="Description" error={errors.description}>
                                     {({ id, describedBy, invalid }) => (
                                         <textarea
                                             id={id}
@@ -99,7 +99,7 @@ export default function AbuseReport() {
                                     )}
                                 </Field>
 
-                                <Field label="Cek spam: berapa 3 + 4?" error={errors.challenge_answer}>
+                                <Field label="Spam check: what is 3 + 4?" error={errors.challenge_answer}>
                                     {({ id, describedBy, invalid }) => (
                                         <input
                                             id={id}
@@ -120,7 +120,7 @@ export default function AbuseReport() {
                                     className="h-11 w-full"
                                     disabled={processing}
                                 >
-                                    {processing ? 'Mengirim…' : 'Kirim laporan'}
+                                    {processing ? 'Sending…' : 'Send report'}
                                 </Button>
                             </>
                         )}

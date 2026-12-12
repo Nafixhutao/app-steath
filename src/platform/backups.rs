@@ -338,7 +338,7 @@ pub async fn schedule_daily_backups_at(now_secs: i64) -> laravel::Result<usize> 
             )
             .insert_returning_as::<InsertedId>()
             .await?
-            .ok_or_else(|| laravel::Error::msg("Backup tidak tersimpan."))?;
+            .ok_or_else(|| laravel::Error::msg("The Backup was not saved."))?;
 
             crate::platform::jobs::enqueue(BACKUP_JOB, &serde_json::json!({ "backupId": inserted.id })).await?;
 
@@ -365,8 +365,8 @@ fn backup_storage_key(backup: &StoredBackup) -> String {
 /// `DATABASE_URL` so a renamed container does not silently break the copy.
 fn platform_target() -> laravel::Result<(String, String, String)> {
     let connection = std::env::var("DATABASE_URL")
-        .map_err(|_| laravel::Error::msg("DATABASE_URL wajib diisi untuk mem-backup PostgreSQL platform."))?;
-    let parsed = url::Url::parse(&connection).map_err(|_| laravel::Error::msg("DATABASE_URL tidak valid."))?;
+        .map_err(|_| laravel::Error::msg("DATABASE_URL is required to back up the platform PostgreSQL."))?;
+    let parsed = url::Url::parse(&connection).map_err(|_| laravel::Error::msg("DATABASE_URL is invalid."))?;
 
     let container = std::env::var("PLATFORM_DB_CONTAINER").unwrap_or_else(|_| "stealth-postgres".to_owned());
     let database = percent_decode(parsed.path().trim_start_matches('/'));
@@ -440,7 +440,7 @@ pub async fn fail_stale(job: &crate::platform::jobs::Job, message: &str) -> lara
 pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result<(String, String)> {
     let backup_id = job.payload["backupId"]
         .as_str()
-        .ok_or_else(|| laravel::Error::msg("Backup Job tidak punya backupId."))?
+        .ok_or_else(|| laravel::Error::msg("The Backup Job has no backupId."))?
         .to_owned();
 
     let Some(backup) = load_backup(&backup_id).await? else {
@@ -458,7 +458,7 @@ pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result
     let node = match crate::platform::nodes::healthy().await? {
         Some(node) => node,
         None => {
-            let message = "Node Agent tidak bisa dihubungi, jadi Backup tidak dijalankan.";
+            let message = "The Node Agent cannot be reached, so the Backup was not run.";
             mark_failed(&backup_id, message).await?;
             record_failure(&backup, message).await;
             return Ok(("failed".into(), message.into()));
@@ -497,7 +497,7 @@ pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result
             return Ok(("failed".into(), message));
         }
         crate::platform::node_agent::Reply::Unreachable => {
-            let message = "Node Agent tidak bisa dihubungi, jadi Backup tidak dijalankan.";
+            let message = "The Node Agent cannot be reached, so the Backup was not run.";
             mark_failed(&backup_id, message).await?;
             record_failure(&backup, message).await;
             return Ok(("failed".into(), message.into()));
@@ -515,17 +515,17 @@ pub async fn run_backup_job(job: &crate::platform::jobs::Job) -> laravel::Result
                 }
                 crate::platform::node_agent::DownloadFileOutcome::Refused(status) => {
                     return Err(laravel::Error::msg(format!(
-                        "Node Agent tidak menyerahkan Backup ({status})."
+                        "The Node Agent did not hand over the Backup ({status})."
                     )));
                 }
                 crate::platform::node_agent::DownloadFileOutcome::Unreachable => {
                     return Err(laravel::Error::msg(
-                        "Node Agent tidak bisa dihubungi saat mengunduh Backup.",
+                        "The Node Agent cannot be reached while downloading the Backup.",
                     ));
                 }
                 crate::platform::node_agent::DownloadFileOutcome::Io(message) => {
                     return Err(laravel::Error::msg(format!(
-                        "Gagal menulis file sementara Backup: {message}"
+                        "Failed to write the temporary Backup file: {message}"
                     )));
                 }
             };
@@ -617,19 +617,19 @@ pub async fn get_download_meta(organization_id: &str, backup_id: &str) -> larave
     )
     .select_one_as::<Row>()
     .await?
-    .ok_or_else(|| laravel::abort_with(laravel::http::StatusCode::NOT_FOUND, "Backup tidak ditemukan."))?;
+    .ok_or_else(|| laravel::abort_with(laravel::http::StatusCode::NOT_FOUND, "Backup not found."))?;
 
     if row.status != "completed" {
         return Err(laravel::abort_with(
             laravel::http::StatusCode::CONFLICT,
-            "Backup belum selesai sehingga belum bisa diunduh.",
+            "The Backup has not finished, so it cannot be downloaded yet.",
         ));
     }
 
     let Some(storage_key) = row.storage_key else {
         return Err(laravel::abort_with(
             laravel::http::StatusCode::NOT_FOUND,
-            "Artefak Backup tidak tersedia.",
+            "The Backup artifact is unavailable.",
         ));
     };
 

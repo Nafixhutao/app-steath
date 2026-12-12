@@ -35,10 +35,10 @@ export interface ConsoleMember {
 
 const navigation: ShellNavGroup[] = [
     {
-        label: 'Utama',
+        label: 'Main',
         items: [
-            { href: '/dashboard', label: 'Ringkasan', icon: SquaresFour },
-            { href: '/dashboard/usage', label: 'Pemakaian', icon: ChartBar },
+            { href: '/dashboard', label: 'Overview', icon: SquaresFour },
+            { href: '/dashboard/usage', label: 'Usage', icon: ChartBar },
         ],
     },
     {
@@ -53,11 +53,11 @@ const navigation: ShellNavGroup[] = [
         ],
     },
     {
-        label: 'Organisasi',
+        label: 'Organization',
         items: [
-            { href: '/dashboard/members', label: 'Anggota', icon: Users },
+            { href: '/dashboard/members', label: 'Members', icon: Users },
             { href: '/dashboard/organizations', label: 'Organization', icon: Buildings },
-            { href: '/dashboard/settings', label: 'Pengaturan', icon: Gear },
+            { href: '/dashboard/settings', label: 'Settings', icon: Gear },
         ],
     },
 ];

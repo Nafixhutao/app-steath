@@ -1,40 +1,36 @@
 # Testing
 
-## Prasyarat
+## Prerequisites
 
-- Rust 1.100+ (toolchain stabil saat ini) dan `cargo`
-- Node 22.18+, 24.11+, atau 26
-- Docker dan Docker Compose (untuk PostgreSQL lokal)
+- Rust 1.100+ (the current stable toolchain) and `cargo`
+- Node 22.18+, 24.11+, or 26
+- Docker and Docker Compose (for the local PostgreSQL)
 - PostgreSQL 16
 
-## Menjalankan
+## Running
 
 ```bash
 docker compose up -d postgres
-cd control-plane
-cp .env.example .env      # sekali saja
+cp .env.example .env      # once
 cargo test
 ```
 
-`DATABASE_URL` dari `.env` dipakai oleh `src/testing.rs`. `refresh_database`
-membuat salinan database terisolasi per tes dan me-rollback perubahan, jadi tes
-boleh menulis data tanpa saling mengganggu. Untuk menunjuk database uji lain,
-ubah `DATABASE_URL` di `.env.testing` atau `.env`.
+The `DATABASE_URL` from `.env` is used by `src/testing.rs`. `refresh_database` makes an isolated copy of the database per test and rolls back the changes, so tests may write data without disturbing each other. To point at a different test database, change `DATABASE_URL` in `.env.testing` or `.env`.
 
-Jalankan satu berkas atau satu nama tes:
+Run one file or one test name:
 
 ```bash
 cargo test --test deployments
 cargo test suspends_and_restores_one_service
 ```
 
-Gerbang frontend:
+Frontend gates:
 
 ```bash
 npm run types:check     # tsc --noEmit
 npm run check           # format + lint + typecheck (Vite Plus)
-npm run check:fix       # perbaiki otomatis
-npm run build           # aset produksi
+npm run check:fix       # fix automatically
+npm run build           # production assets
 ```
 
 Node Agent:
@@ -44,22 +40,20 @@ cd agent-rs
 cargo test
 ```
 
-Tes Agent memakai `Executor` palsu, jadi tidak memerlukan Docker. Uji integrasi
-runtime yang memakai engine sungguhan hanya berjalan bila daemon Docker tersedia.
+The Agent tests use a fake `Executor`, so they need no Docker. Runtime integration tests that use a real engine only run when the Docker daemon is available.
 
-## Lint dan format
+## Lint and format
 
 ```bash
-cd control-plane && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cd agent-rs && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
 ## CI
 
-`.github/workflows/ci.yml` menjalankan dua job:
+`.github/workflows/ci.yml` runs two jobs:
 
-- **Control Plane** — `cargo fmt --check`, `cargo clippy`, `cargo test`, lalu
-  `npm ci`, `npm run types:check`, `npm run check`, `npm run build` di akar repo.
-- **Node Agent** — `cargo fmt --check`, `cargo clippy`, `cargo test` di `agent-rs/`.
+- **Control Plane** — `cargo fmt --check`, `cargo clippy`, `cargo test`, then `npm ci`, `npm run types:check`, `npm run check`, `npm run build` at the repo root.
+- **Node Agent** — `cargo fmt --check`, `cargo clippy`, `cargo test` in `agent-rs/`.
 
-Tidak ada langkah Go atau Next.js; pohon lama sudah dihapus dari `main`.
+There is no Go or Next.js step; the old tree is removed from `main`.

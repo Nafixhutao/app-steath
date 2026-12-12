@@ -26,32 +26,32 @@ pub async fn create(
     ip: &str,
 ) -> laravel::Result<()> {
     if challenge_answer.trim() != "7" {
-        return Err(invalid("Jawaban cek spam salah."));
+        return Err(invalid("The spam check answer is incorrect."));
     }
 
     let target_url = target_url.trim();
     if target_url.is_empty() || target_url.len() > MAX_URL {
-        return Err(invalid("URL yang dilaporkan tidak valid."));
+        return Err(invalid("The reported URL is invalid."));
     }
-    let parsed = url::Url::parse(target_url).map_err(|_| invalid("URL yang dilaporkan harus URL HTTP atau HTTPS."))?;
+    let parsed = url::Url::parse(target_url).map_err(|_| invalid("The reported URL must be an HTTP or HTTPS URL."))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(invalid("URL yang dilaporkan harus URL HTTP atau HTTPS."));
+        return Err(invalid("The reported URL must be an HTTP or HTTPS URL."));
     }
 
     let categories = ["malware", "phishing", "spam", "copyright", "other"];
     if !categories.contains(&category.trim()) {
-        return Err(invalid("Kategori laporan tidak dikenal."));
+        return Err(invalid("Unknown report category."));
     }
 
     let description = description.trim();
     if description.is_empty() || description.chars().count() > MAX_DESCRIPTION {
-        return Err(invalid("Deskripsi laporan wajib diisi."));
+        return Err(invalid("The report description is required."));
     }
 
     let email = match reporter_email.map(str::trim).filter(|value| !value.is_empty()) {
         Some(email) => {
             if email.len() > MAX_EMAIL || !email.contains('@') || !email.contains('.') {
-                return Err(invalid("Email pelapor tidak valid."));
+                return Err(invalid("The reporter email is invalid."));
             }
             Some(email.to_lowercase())
         }
@@ -114,7 +114,7 @@ const STATUSES: [&str; 4] = ["new", "triaged", "resolved", "dismissed"];
 pub struct InvalidStatus(pub String);
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
-#[error("Laporan tidak ditemukan.")]
+#[error("Report not found.")]
 #[status(404)]
 pub struct ReportNotFound;
 
@@ -123,7 +123,7 @@ pub struct ReportNotFound;
 pub async fn set_status(report_id: &str, status: &str, actor_user_id: &str) -> laravel::Result<()> {
     if !STATUSES.contains(&status) {
         return Err(laravel::Error::from(InvalidStatus(format!(
-            "Status laporan tidak dikenal: {status}."
+            "Unknown report status: {status}."
         ))));
     }
 

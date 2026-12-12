@@ -34,7 +34,7 @@ interface DeploymentSummary {
 }
 
 function formatTime(value: string | null) {
-    if (!value) return 'belum ada';
+    if (!value) return 'none yet';
     return new Date(value).toLocaleString('id-ID', {
         day: '2-digit',
         month: 'short',
@@ -45,11 +45,11 @@ function formatTime(value: string | null) {
 }
 
 function duration(deployment: DeploymentSummary) {
-    if (!deployment.startedAt || !deployment.finishedAt) return 'belum ada';
+    if (!deployment.startedAt || !deployment.finishedAt) return 'none yet';
     const ms = new Date(deployment.finishedAt).getTime() - new Date(deployment.startedAt).getTime();
     if (ms < 1000) return `${Math.max(0, ms)} ms`;
-    if (ms < 60_000) return `${(ms / 1000).toFixed(1)} detik`;
-    return `${Math.floor(ms / 60_000)} menit ${Math.round((ms % 60_000) / 1000)} detik`;
+    if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+    return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
 }
 
 export default function DeploymentShow({
@@ -101,7 +101,7 @@ export default function DeploymentShow({
                                         type="submit"
                                         disabled={processing}
                                     >
-                                        Batalkan
+                                        Cancel
                                     </Button>
                                 )}
                             </Form>
@@ -151,16 +151,16 @@ export default function DeploymentShow({
                         <dt className="text-kumo-subtle">Status</dt>
                         <dd className="text-kumo-default">{statusLabel(deployment.status)}</dd>
                         <dt className="text-kumo-subtle">Commit</dt>
-                        <dd className="font-mono text-kumo-default">{deployment.commitSha ?? 'belum ada'}</dd>
+                        <dd className="font-mono text-kumo-default">{deployment.commitSha ?? 'none yet'}</dd>
                         <dt className="text-kumo-subtle">Image</dt>
                         <dd className="font-mono text-[11.5px] break-all text-kumo-subtle">
-                            {deployment.imageRef ?? 'belum ada'}
+                            {deployment.imageRef ?? 'none yet'}
                         </dd>
-                        <dt className="text-kumo-subtle">Dibuat</dt>
+                        <dt className="text-kumo-subtle">Created</dt>
                         <dd className="text-kumo-default">{formatTime(deployment.createdAt)}</dd>
-                        <dt className="text-kumo-subtle">Mulai</dt>
+                        <dt className="text-kumo-subtle">Started</dt>
                         <dd className="text-kumo-default">{formatTime(deployment.startedAt)}</dd>
-                        <dt className="text-kumo-subtle">Selesai</dt>
+                        <dt className="text-kumo-subtle">Finished</dt>
                         <dd className="text-kumo-default">{formatTime(deployment.finishedAt)}</dd>
                         <dt className="text-kumo-subtle">Durasi</dt>
                         <dd className="text-kumo-default tabular-nums">{duration(deployment)}</dd>
@@ -169,16 +169,16 @@ export default function DeploymentShow({
 
                 <section className="mt-4">
                     <div className="mb-3">
-                        <SectionLabel>Log build</SectionLabel>
+                        <SectionLabel>Build log</SectionLabel>
                         <p className="mt-1 text-[12px] text-kumo-subtle">
-                            Diputar ulang dari awal lalu berlanjut selama build berjalan.
+                            Replayed from the start, then continues while the build runs.
                         </p>
                     </div>
                     <LogStream
                         url={`/dashboard/services/${service.id}/deployments/${deployment.id}/logs`}
                         event="build"
                         live={isActive}
-                        empty="Build ini tidak punya log, misalnya karena dibuat lewat rollback."
+                        empty="This Build has no logs, for example because it was created by a rollback."
                         height="h-[360px]"
                     />
                 </section>
@@ -194,8 +194,8 @@ export default function DeploymentShow({
                 tone="primary"
             >
                 <p className="text-[12.5px] text-kumo-subtle">
-                    Image Deployment ini dijalankan lagi tanpa build ulang. Deployment aktif yang sedang berjalan akan
-                    digantikan.
+                    This Deployment's image runs again without a rebuild. The active Deployment that is currently
+                    running will be replaced.
                 </p>
             </ConfirmModal>
         </>

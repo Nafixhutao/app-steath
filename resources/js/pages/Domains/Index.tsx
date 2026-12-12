@@ -50,9 +50,9 @@ interface ServiceOption {
 }
 
 const statusLabel: Record<string, string> = {
-    pending: 'Menunggu verifikasi',
-    active: 'Aktif',
-    failed: 'Gagal',
+    pending: 'Awaiting verification',
+    active: 'Active',
+    failed: 'Failed',
 };
 
 const statusDot: Record<string, string> = {
@@ -88,14 +88,14 @@ export default function DomainsIndex({
                 organization={organization}
                 member={member}
                 title="Domain"
-                description={`Custom Domain untuk ${organization.name}`}
+                description={`Custom Domains for ${organization.name}`}
             >
                 {can_manage && available.length > 0 && (
                     <Card as="section" padding="lg" className="mb-6">
-                        <CardTitle>Tambah Custom Domain</CardTitle>
+                        <CardTitle>Add Custom Domain</CardTitle>
                         <CardDescription>
-                            Satu Service punya satu Custom Domain. Verifikasi lewat TXT record sebelum domain diarahkan
-                            ke platform.
+                            A Service has one Custom Domain. Verify it through a TXT record before the domain is pointed
+                            at the platform.
                         </CardDescription>
                         <Form action="/dashboard/domains" method="post" className="mt-4 flex flex-wrap items-end gap-3">
                             {({ errors, processing }) => (
@@ -109,7 +109,7 @@ export default function DomainsIndex({
                                             aria-describedby={errors.service_id ? 'domain-service-error' : undefined}
                                             className={inputClass}
                                         >
-                                            <option value="">Pilih Service</option>
+                                            <option value="">Select a Service</option>
                                             {available.map((service) => (
                                                 <option key={service.id} value={service.id}>
                                                     {service.name}
@@ -135,7 +135,7 @@ export default function DomainsIndex({
                                         )}
                                     </label>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Menyimpan…' : 'Tambah Domain'}
+                                        {processing ? 'Saving…' : 'Add Domain'}
                                     </Button>
                                 </>
                             )}
@@ -146,8 +146,8 @@ export default function DomainsIndex({
                 {domains.length === 0 ? (
                     <Card>
                         <Empty
-                            title="Belum ada Custom Domain"
-                            hint="Service tetap bisa diakses lewat Platform Subdomain. Custom Domain dibutuhkan bila aplikasi harus memakai nama milik sendiri."
+                            title="No Custom Domains yet"
+                            hint="The Service stays reachable through its Platform Subdomain. A Custom Domain is needed when the app must use its own name."
                         />
                     </Card>
                 ) : (
@@ -188,7 +188,7 @@ export default function DomainsIndex({
                                                         type="submit"
                                                         disabled={processing}
                                                     >
-                                                        Verifikasi
+                                                        Verify
                                                     </Button>
                                                 )}
                                             </Form>
@@ -197,7 +197,7 @@ export default function DomainsIndex({
                                                 type="button"
                                                 onClick={() => setDeleting(domain)}
                                             >
-                                                Hapus
+                                                Delete
                                             </Button>
                                         </div>
                                     )}
@@ -236,13 +236,13 @@ export default function DomainsIndex({
                 <ConfirmModal
                     open
                     onClose={() => setDeleting(null)}
-                    title="Hapus Custom Domain"
+                    title="Delete Custom Domain"
                     description={deleting.hostname}
                     action={`/dashboard/services/${deleting.serviceId}/domain`}
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Custom Domain dan sertifikat TLS-nya dihapus. Record DNS di sisi Anda tidak ikut terhapus, jadi
-                        hapus juga bila sudah tidak dipakai.
+                        The Custom Domain and its TLS certificate are deleted. DNS records on your side are not removed,
+                        so delete them too once they are unused.
                     </p>
                 </ConfirmModal>
             )}
@@ -255,7 +255,7 @@ function DnsRow({ type, name, value }: { type: string; name: string; value: stri
         <div className="grid grid-cols-[52px_1fr_auto] gap-2 text-kumo-subtle">
             <span className="text-kumo-subtle">{type}</span>
             <span className="truncate">{name}</span>
-            <span className="text-kumo-default">{value ?? 'belum ada'}</span>
+            <span className="text-kumo-default">{value ?? 'none yet'}</span>
         </div>
     );
 }

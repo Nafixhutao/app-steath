@@ -2,6 +2,6 @@
 status: superseded by ADR-0006
 ---
 
-# Satu cluster MySQL bersama untuk database user
+# One shared MySQL cluster for user databases
 
-Database yang dijual ke user berjalan di satu cluster MySQL bersama. Setiap Project mendapat satu Database dan satu Database User dengan grant terbatas, alih-alih container atau instance MySQL sendiri. Ini menekan biaya dan mempercepat provisioning; konsekuensinya isolasi bersifat logis, ada risiko noisy neighbor, dan backup/restore harus per database.
+Databases sold to users run on one shared MySQL cluster. Each Project gets one Database and one Database User with limited grants, instead of its own container or MySQL instance. This cuts cost and speeds up provisioning; the consequences are that isolation is logical, there is a noisy-neighbor risk, and backup/restore has to happen per database.

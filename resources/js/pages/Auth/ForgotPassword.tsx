@@ -15,7 +15,7 @@ interface Props {
 }
 
 /**
- * "Atur ulang" asks for one address, on the sign-in screen's canvas, so the
+ * "Reset password" asks for one address, on the sign-in screen's canvas, so the
  * recovery flow never drops the visitor into a differently styled page.
  */
 export default function ForgotPassword({ status }: Props) {
@@ -30,11 +30,11 @@ export default function ForgotPassword({ status }: Props) {
 
     return (
         <>
-            <Head title="Lupa kata sandi · Stealth Hosting" />
+            <Head title="Forgot password · Stealth Hosting" />
 
-            <AuthPage headline="Atur ulang kata sandi" contentId="forgot-content">
+            <AuthPage headline="Reset your password" contentId="forgot-content">
                 <p className="mx-0 mt-1 mb-0 text-center text-[13px] leading-[20px] text-[#8b918a]">
-                    Masukkan email akun. Kalau terdaftar, kami mengirim tautan untuk membuat kata sandi baru.
+                    Enter the account email. If it is registered, we send a link to create a new password.
                 </p>
 
                 {status && <AuthNotice message={status} />}
@@ -47,7 +47,7 @@ export default function ForgotPassword({ status }: Props) {
                         input={{
                             type: 'email',
                             autoComplete: 'email',
-                            placeholder: 'kamu@domain.com',
+                            placeholder: 'you@domain.com',
                             required: true,
                             disabled: processing,
                             value: data.email,
@@ -55,14 +55,14 @@ export default function ForgotPassword({ status }: Props) {
                         }}
                     />
 
-                    <AuthSubmit processing={processing} idle="Kirim tautan" busy="Mengirim…" />
+                    <AuthSubmit processing={processing} idle="Send link" busy="Mengirim…" />
                 </AuthFormBody>
 
                 <AuthFooter>
                     <p className="mx-0 mb-0">
-                        Ingat kata sandi?{' '}
+                        Remembered your password?{' '}
                         <Link href="/login" className={FOOTER_LINK_CLASS}>
-                            Masuk
+                            Sign in
                         </Link>
                     </p>
                 </AuthFooter>

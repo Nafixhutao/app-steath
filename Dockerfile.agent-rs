@@ -23,7 +23,10 @@ RUN cargo build --release --locked --target-dir /src/target
 # The Docker CLI image ships both `docker` and the buildx plugin that `docker
 # build` delegates to since Docker 23.
 FROM docker:cli AS dockercli
-FROM aquasec/trivy:latest AS trivy
+# Pinned to the version the running agent reports (`trivy --version` = 0.77.0), so
+# a rebuild cannot swap the scanner under a Deployment that was scanned with a
+# different rule set.
+FROM aquasec/trivy:0.77.0 AS trivy
 
 FROM debian:bookworm-slim
 

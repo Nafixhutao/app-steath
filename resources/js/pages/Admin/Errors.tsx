@@ -33,15 +33,15 @@ export default function AdminErrors({
         <>
             <Head title="Admin · Errors" />
 
-            <AdminShell user={user} title="Errors" description="Job, Deployment, dan Backup yang gagal.">
+            <AdminShell user={user} title="Errors" description="Failed Jobs, Deployments, and Backups.">
                 <div className="grid gap-4">
-                    <Card title="Job gagal">
+                    <Card title="Failed Jobs">
                         <JobTable jobs={jobs} />
                     </Card>
 
-                    <Card title="Deployment gagal">
+                    <Card title="Failed Deployments">
                         {deployments.length === 0 ? (
-                            <Empty>Belum ada Deployment yang gagal.</Empty>
+                            <Empty>No failed Deployments yet.</Empty>
                         ) : (
                             deployments.map((deployment) => (
                                 <Row key={deployment.id}>
@@ -50,7 +50,7 @@ export default function AdminErrors({
                                             {deployment.serviceName}
                                         </p>
                                         <p className="truncate text-[11.5px] text-kumo-danger">
-                                            {deployment.errorMessage ?? 'tanpa pesan'}
+                                            {deployment.errorMessage ?? 'no message'}
                                         </p>
                                     </div>
                                     <span className="text-[11.5px] text-kumo-subtle">
@@ -61,9 +61,9 @@ export default function AdminErrors({
                         )}
                     </Card>
 
-                    <Card title="Backup gagal">
+                    <Card title="Failed Backups">
                         {backups.length === 0 ? (
-                            <Empty>Belum ada Backup yang gagal.</Empty>
+                            <Empty>No failed Backups yet.</Empty>
                         ) : (
                             backups.map((backup) => (
                                 <Row key={backup.id}>
@@ -72,7 +72,7 @@ export default function AdminErrors({
                                             {backup.targetType}
                                         </p>
                                         <p className="truncate text-[11.5px] text-kumo-danger">
-                                            {backup.errorMessage ?? 'tanpa pesan'}
+                                            {backup.errorMessage ?? 'no message'}
                                         </p>
                                     </div>
                                     <span className="text-[11.5px] text-kumo-subtle">

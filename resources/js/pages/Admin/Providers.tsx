@@ -51,12 +51,12 @@ export default function AdminProviders({
             <AdminShell
                 user={user}
                 title="Providers"
-                description="Kredensial provider AI, OAuth, dan email. Secret tidak pernah dikirim ke browser."
+                description="AI provider, OAuth, and email credentials. Secrets are never sent to the browser."
             >
                 <div className="grid gap-4">
-                    <Card title="Provider asisten" description="Kredensial model untuk Console Assistant.">
+                    <Card title="Assistant provider" description="Model credentials for the Console Assistant.">
                         {assistants.length === 0 ? (
-                            <Empty>Belum ada provider asisten.</Empty>
+                            <Empty>No assistant providers yet.</Empty>
                         ) : (
                             assistants.map((provider) => (
                                 <Row key={provider.id}>
@@ -65,31 +65,31 @@ export default function AdminProviders({
                                             {provider.label}
                                             {provider.active && (
                                                 <span className="ml-2 rounded bg-kumo-success-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kumo-success">
-                                                    Aktif
+                                                    Active
                                                 </span>
                                             )}
                                         </p>
                                         <p className="truncate text-[11.5px] text-kumo-subtle">{provider.baseUrl}</p>
                                     </div>
                                     <div className="text-right text-[11.5px] text-kumo-subtle">
-                                        <p>{provider.defaultModel ?? 'model bawaan'}</p>
-                                        <p>{provider.hasKey ? 'API key tersimpan' : 'tanpa API key'}</p>
+                                        <p>{provider.defaultModel ?? 'default model'}</p>
+                                        <p>{provider.hasKey ? 'API key stored' : 'no API key'}</p>
                                     </div>
                                 </Row>
                             ))
                         )}
                     </Card>
 
-                    <Card title="OAuth" description="Tombol masuk Google dan GitHub.">
+                    <Card title="OAuth" description="Google and GitHub sign-in buttons.">
                         {oauth.length === 0 ? (
-                            <Empty>Belum ada provider OAuth yang dikonfigurasi.</Empty>
+                            <Empty>No OAuth provider configured yet.</Empty>
                         ) : (
                             <Table>
                                 <thead>
                                     <tr>
                                         <Th>Provider</Th>
                                         <Th>Client ID</Th>
-                                        <Th>Diperbarui</Th>
+                                        <Th>Updated</Th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -107,16 +107,16 @@ export default function AdminProviders({
                         )}
                     </Card>
 
-                    <Card title="Email" description="Urutan fallback dan kuota pengiriman.">
+                    <Card title="Email" description="Fallback order and sending quotas.">
                         <Table>
                             <thead>
                                 <tr>
                                     <Th>Provider</Th>
                                     <Th>Status</Th>
-                                    <Th>Prioritas</Th>
-                                    <Th>Bulan ini</Th>
-                                    <Th>Hari ini</Th>
-                                    <Th>Dari</Th>
+                                    <Th>Priority</Th>
+                                    <Th>This month</Th>
+                                    <Th>Today</Th>
+                                    <Th>From</Th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -131,7 +131,7 @@ export default function AdminProviders({
                                                         : 'bg-kumo-tint text-kumo-subtle'
                                                 }`}
                                             >
-                                                {provider.enabled ? 'aktif' : 'nonaktif'}
+                                                {provider.enabled ? 'active' : 'inactive'}
                                             </span>
                                             {provider.lastError && (
                                                 <p className="mt-1 text-[11px] text-kumo-danger">
@@ -147,7 +147,7 @@ export default function AdminProviders({
                                             {provider.usedDay}/{provider.dailyLimit}
                                         </Td>
                                         <Td className="text-kumo-subtle">
-                                            {provider.fromName} &lt;{provider.fromEmail || 'belum diisi'}&gt;
+                                            {provider.fromName} &lt;{provider.fromEmail || 'not set'}&gt;
                                         </Td>
                                     </tr>
                                 ))}

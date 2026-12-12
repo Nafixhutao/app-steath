@@ -109,7 +109,7 @@ pub async fn delete(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     if !allows(&context.member.role, Capability::Owner) {
-        laravel::abort!(403, "Hanya owner yang bisa menghapus Organization.");
+        laravel::abort!(403, "Only the owner can delete the Organization.");
     }
 
     organizations::delete(&context.organization.id, &user.id, &input.confirmation).await?;
@@ -123,6 +123,6 @@ fn require_manage(member: &Member) -> laravel::Result<()> {
     if allows(&member.role, Capability::Manage) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh mengubah Organization.")
+        laravel::abort!(403, "This role cannot change the Organization.")
     }
 }

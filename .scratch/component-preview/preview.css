@@ -1,17 +1,17 @@
-/* Pratinjau komponen — Tailwind entry MILIK SENDIRI.
+/* Component preview — its OWN Tailwind entry.
  *
- * Kenapa tidak mengimpor resources/css/app.css:
- * `@import 'tailwindcss'` tanpa argumen memindai seluruh project root (termasuk
- * .scratch/component-preview). Kalau file ini mengimpor app.css, utility milik
- * file preview ikut masuk ke CSS aplikasi, sehingga hash build produksi berubah
- * (terbukti: app.css 98070add… → d45e94e0…).
+ * Why it does not import resources/css/app.css:
+ * `@import 'tailwindcss'` with no argument scans the whole project root (including
+ * .scratch/component-preview). If this file imported app.css, the utilities used by
+ * the preview file would land in the application CSS, changing the production build
+ * hash (measured: app.css 98070add… → d45e94e0…).
  *
- * Jadi file ini memuat ulang rantai yang sama tanpa memindai folder preview:
- *   - @source HANYA resources/js, plus Kumo (sama seperti app.css), jadi utility
- *     yang dipakai komponen asli tetap lengkap.
- *   - @source not untuk resources/js/pages dan components yang tidak dipakai di
- *     sini, agar hasilnya kecil.
- *   - Belum ada @import app.css, jadi tidak ada pemindaian root.
+ * So this file reloads the same chain without scanning the preview folder:
+ *   - @source ONLY resources/js, plus Kumo (same as app.css), so the utilities the
+ *     real components use stay complete.
+ *   - @source not for the resources/js/pages and components not used here, to keep
+ *     the output small.
+ *   - No @import app.css yet, so there is no root scan.
  */
 
 @source '../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}';
@@ -28,9 +28,9 @@
         'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
-    /* Token shadcn yang dipakai `deployment-process`, dengan nilai tema GELAP
-       upstream (`.dark` di CoDesign-Spa27/skecher-ui app/globals.css), karena
-       console ini berjalan di `<html data-mode="dark">`. */
+    /* The shadcn tokens `deployment-process` uses, with the upstream DARK theme
+       values (`.dark` in CoDesign-Spa27/skecher-ui app/globals.css), because this
+       console runs on `<html data-mode="dark">`. */
     --color-background: oklch(0.2046 0 0);
     --color-foreground: oklch(0.985 0 0);
     --color-muted: oklch(0.269 0 0);
@@ -41,23 +41,23 @@
     --color-destructive: oklch(0.704 0.191 22.216);
 }
 
-/* Unlayered supaya mengalahkan aturan berlapis yang kalah.
+/* Unlayered so it beats the layered rule that loses.
  *
- * `@ui-sdk/core/web.css` diimpor dengan `layer(components)`, dan berisi
+ * `@ui-sdk/core/web.css` is imported with `layer(components)` and contains
  *     :where(:root, :host) { color-scheme: light dark }
- * Layer `components` dideklarasikan setelah `base`, jadi aturan itu mengalahkan
- *     [data-mode="dark"] { color-scheme: dark }   (milik Kumo, di layer `base`)
- * Akibatnya semua token `light-dark()` resolve ke nilai TERANG walau
- * <html data-mode="dark">. Sudah diukur di aplikasi produksi: colorScheme
+ * The `components` layer is declared after `base`, so that rule beats
+ *     [data-mode="dark"] { color-scheme: dark }   (Kumo's, in the `base` layer)
+ * As a result every `light-dark()` token resolves to the LIGHT value even under
+ * <html data-mode="dark">. Measured in the production app: colorScheme
  * "light dark", --color-kumo-canvas oklch(98.75% 0 0).
  *
- * Aturan ini mengembalikan maksud Kumo, khusus halaman preview.
- * resources/css/app.css tidak disentuh. */
+ * This rule restores Kumo's intent, for the preview page only.
+ * resources/css/app.css is not touched. */
 html[data-mode='dark'] {
     color-scheme: dark;
 }
 
-/* Native buttons default `cursor: default`; samakan dengan app.css. */
+/* Native buttons default to `cursor: default`; match app.css. */
 button:not(:disabled),
 [role='button']:not(:disabled) {
     cursor: pointer;

@@ -27,8 +27,8 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
         <>
             <Head title="Admin · Incidents" />
 
-            <AdminShell user={user} title="Incidents" description="Insiden platform dan Status Page.">
-                <Card title="Buat insiden">
+            <AdminShell user={user} title="Incidents" description="Platform incidents and the Status Page.">
+                <Card title="Create incident">
                     <Form action="/admin/incidents" method="post" className="flex flex-wrap items-end gap-2 px-4 py-4">
                         {({ errors, processing }) => (
                             <>
@@ -63,20 +63,20 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                     <span className="mb-1 block text-[11.5px] text-kumo-subtle">Service</span>
                                     <input
                                         name="services"
-                                        placeholder="api, web (pisahkan koma)"
+                                        placeholder="api, web (comma separated)"
                                         className={`${inputClass} w-[200px]`}
                                     />
                                 </label>
                                 <label className="block flex-1">
-                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Catatan</span>
+                                    <span className="mb-1 block text-[11.5px] text-kumo-subtle">Note</span>
                                     <input
                                         name="message"
-                                        placeholder="Konteks awal"
+                                        placeholder="Starting context"
                                         className={`${inputClass} w-full`}
                                     />
                                 </label>
                                 <Button variant="primary" type="submit" disabled={processing}>
-                                    {processing ? 'Membuat…' : 'Buat'}
+                                    {processing ? 'Creating…' : 'Create'}
                                 </Button>
                             </>
                         )}
@@ -84,17 +84,19 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                 </Card>
 
                 <div className="mt-4">
-                    <Card title="Daftar insiden">
+                    <Card title="Incident list">
                         {incidents.length === 0 ? (
-                            <Empty>Belum ada insiden.</Empty>
+                            <Empty>No incidents yet.</Empty>
                         ) : (
                             incidents.map((incident) => (
                                 <Row key={incident.id}>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-[13px] text-kumo-strong">{incident.title}</p>
                                         <p className="text-[11.5px] text-kumo-subtle">
-                                            Mulai {formatTime(incident.startedAt)}
-                                            {incident.resolvedAt ? ` · selesai ${formatTime(incident.resolvedAt)}` : ''}
+                                            Started {formatTime(incident.startedAt)}
+                                            {incident.resolvedAt
+                                                ? ` · resolved ${formatTime(incident.resolvedAt)}`
+                                                : ''}
                                         </p>
                                         {Array.isArray(incident.services) && incident.services.length > 0 && (
                                             <p className="mt-0.5 truncate text-[11px] text-kumo-subtle">
@@ -114,7 +116,7 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                                 <>
                                                     <select
                                                         name="status"
-                                                        aria-label="Status insiden"
+                                                        aria-label="Incident status"
                                                         defaultValue={incident.status}
                                                         className={inputClass}
                                                     >
@@ -137,7 +139,7 @@ export default function AdminIncidents({ user, incidents }: { user: AdminUser; i
                                                         type="submit"
                                                         disabled={processing}
                                                     >
-                                                        Simpan
+                                                        Save
                                                     </Button>
                                                 </>
                                             )}

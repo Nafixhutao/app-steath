@@ -79,7 +79,7 @@ interface ServiceSummary {
 }
 
 function serviceStatusLabel(status: string): string {
-    return status === 'not_deployed' ? 'Belum di-deploy' : statusLabel(status);
+    return status === 'not_deployed' ? 'Not deployed yet' : statusLabel(status);
 }
 
 function formatTime(value: string) {
@@ -135,7 +135,7 @@ export default function ServiceShow({
                             {serviceStatusLabel(service.status)}
                         </span>
                         {can_deploy && service.status === 'stopped' && (
-                            <PowerButton serviceId={service.id} action="start" label="Mulai" tone="neutral" />
+                            <PowerButton serviceId={service.id} action="start" label="Start" tone="neutral" />
                         )}
                         {can_deploy && service.status === 'running' && (
                             <>
@@ -161,7 +161,7 @@ export default function ServiceShow({
                 <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
                     <Card padding="lg">
                         <div className="flex items-center justify-between gap-2">
-                            <SectionLabel>Konfigurasi</SectionLabel>
+                            <SectionLabel>Configuration</SectionLabel>
                             {can_manage && (
                                 <Button variant="secondary" size="sm" type="button" onClick={() => setEditOpen(true)}>
                                     Edit
@@ -182,7 +182,7 @@ export default function ServiceShow({
                             </Row>
                             <Row label="Port container">{service.containerPort}</Row>
                             <Row label="Health path">
-                                <span className="font-mono">{service.healthPath ?? 'belum ada'}</span>
+                                <span className="font-mono">{service.healthPath ?? 'none yet'}</span>
                             </Row>
                             <Row label="CPU / RAM">
                                 {service.cpuLimit} CPU · {service.memoryLimitMb} MB
@@ -201,9 +201,9 @@ export default function ServiceShow({
                     </Card>
 
                     <Card padding="lg">
-                        <SectionLabel>Deploy saat push</SectionLabel>
+                        <SectionLabel>Deploy on push</SectionLabel>
                         <p className="mt-1 text-[12px] text-kumo-subtle">
-                            Setiap push ke <span className="font-mono">{service.branch}</span> memulai Deployment baru.
+                            Every push to <span className="font-mono">{service.branch}</span> starts a new Deployment.
                         </p>
                         {can_manage ? (
                             <Form action={`/dashboard/services/${service.id}`} method="patch" className="mt-4">
@@ -229,14 +229,14 @@ export default function ServiceShow({
                                             disabled={processing}
                                             className="ml-auto"
                                         >
-                                            Simpan
+                                            Save
                                         </Button>
                                     </div>
                                 )}
                             </Form>
                         ) : (
                             <p className="mt-4 text-[12.5px] text-kumo-subtle">
-                                {service.autoDeploy ? 'Aktif' : 'Nonaktif'}
+                                {service.autoDeploy ? 'Active' : 'Inactive'}
                             </p>
                         )}
                     </Card>
@@ -246,7 +246,7 @@ export default function ServiceShow({
                     <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
                         <SectionLabel>Deployment</SectionLabel>
                         <div className="flex items-center gap-3">
-                            <span className="text-[12px] text-kumo-subtle">{deployments.length} riwayat</span>
+                            <span className="text-[12px] text-kumo-subtle">{deployments.length} runs</span>
                             {can_deploy && service.status !== 'suspended' && (
                                 <Form action={`/dashboard/services/${service.id}/deployments`} method="post">
                                     {({ processing }) => (
@@ -260,7 +260,7 @@ export default function ServiceShow({
                     </div>
                     {deployments.length === 0 ? (
                         <p className="px-5 py-6 text-[12.5px] text-kumo-subtle">
-                            Belum ada Deployment. Klik Deploy untuk memulai build pertama.
+                            No Deployments yet. Click Deploy to start the first build.
                         </p>
                     ) : (
                         <div className="mt-3">
@@ -297,7 +297,7 @@ export default function ServiceShow({
                                                         type="submit"
                                                         disabled={processing}
                                                     >
-                                                        Batal
+                                                        Cancel
                                                     </Button>
                                                 )}
                                             </Form>
@@ -313,7 +313,7 @@ export default function ServiceShow({
                         <div>
                             <SectionLabel>Environment Variable</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
-                                Nilai disegel dan hanya dibuka saat diminta.
+                                Values are sealed and only opened on demand.
                             </p>
                         </div>
                         <LinkButton
@@ -321,7 +321,7 @@ export default function ServiceShow({
                             size="sm"
                             href={`/dashboard/services/${service.id}/environment-variables`}
                         >
-                            Kelola
+                            Manage
                         </LinkButton>
                     </div>
                 </Card>
@@ -331,7 +331,7 @@ export default function ServiceShow({
                         <div>
                             <SectionLabel>Volume</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
-                                Data persisten yang tetap ada di antara Deployment.
+                                Persistent data that survives between Deployments.
                             </p>
                         </div>
                         {volume.volume && (
@@ -367,7 +367,7 @@ export default function ServiceShow({
                                             )}
                                         </label>
                                         <label className="block">
-                                            <FieldLabel>Ukuran (MB)</FieldLabel>
+                                            <FieldLabel>Size (MB)</FieldLabel>
                                             <input
                                                 name="size_mb"
                                                 type="number"
@@ -378,13 +378,13 @@ export default function ServiceShow({
                                             />
                                         </label>
                                         <Button variant="primary" type="submit" disabled={processing}>
-                                            {processing ? 'Menyimpan…' : 'Tambah Volume'}
+                                            {processing ? 'Saving…' : 'Add Volume'}
                                         </Button>
                                     </>
                                 )}
                             </Form>
                         ) : (
-                            <p className="mt-3 text-[12.5px] text-kumo-subtle">Belum ada Volume.</p>
+                            <p className="mt-3 text-[12.5px] text-kumo-subtle">No Volumes yet.</p>
                         )
                     ) : (
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-kumo-elevated ring ring-kumo-hairline px-4 py-3">
@@ -392,8 +392,8 @@ export default function ServiceShow({
                                 <p className="font-mono text-[13px] text-kumo-strong">{volume.volume.mountPath}</p>
                                 <p className="mt-0.5 text-[11.5px] text-kumo-subtle">
                                     {volume.volume.exists
-                                        ? 'Docker Volume sudah dibuat'
-                                        : 'Dibuat saat Deployment pertama'}
+                                        ? 'The Docker Volume already exists'
+                                        : 'Created on the first Deployment'}
                                 </p>
                             </div>
                             {can_manage && (
@@ -402,7 +402,7 @@ export default function ServiceShow({
                                     type="button"
                                     onClick={() => setVolumeDeleteOpen(true)}
                                 >
-                                    Hapus Volume
+                                    Delete Volume
                                 </Button>
                             )}
                         </div>
@@ -412,14 +412,14 @@ export default function ServiceShow({
                 <Card as="section" padding="lg" className="mt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <SectionLabel>Log runtime</SectionLabel>
+                            <SectionLabel>Runtime log</SectionLabel>
                             <p className="mt-1 text-[12px] text-kumo-subtle">
-                                Keluaran container terbaru, diperbarui saat Service berjalan.
+                                Latest container output, updated while the Service runs.
                             </p>
                         </div>
                     </div>
                     <div className="mt-3">
-                        <LogStream url={`/dashboard/services/${service.id}/logs`} empty="Belum ada log container." />
+                        <LogStream url={`/dashboard/services/${service.id}/logs`} empty="No container logs yet." />
                     </div>
                 </Card>
 
@@ -428,7 +428,7 @@ export default function ServiceShow({
                         className="mt-4"
                         size="sm"
                         variant="alert"
-                        description="Ada perubahan konfigurasi yang belum live. Deploy ulang untuk menerapkannya."
+                        description="Some configuration changes are not live yet. Redeploy to apply them."
                     />
                 )}
 
@@ -436,7 +436,7 @@ export default function ServiceShow({
                     <DangerCard className="mt-8">
                         <CardTitle tone="danger">Area berbahaya</CardTitle>
                         <CardDescription>
-                            Menghapus Service menghapus container, Volume, Domain, dan Environment Variable-nya.
+                            Deleting a Service deletes its container, Volume, Domains, and Environment Variables.
                         </CardDescription>
                         <Button
                             variant="secondary-destructive"
@@ -444,7 +444,7 @@ export default function ServiceShow({
                             className="mt-3"
                             onClick={() => setDeleteOpen(true)}
                         >
-                            Hapus Service
+                            Delete Service
                         </Button>
                     </DangerCard>
                 )}
@@ -460,7 +460,7 @@ export default function ServiceShow({
                         <Modal
                             open
                             onClose={() => setEditOpen(false)}
-                            title="Edit Konfigurasi Service"
+                            title="Edit Service configuration"
                             footer={
                                 <>
                                     <Button
@@ -469,10 +469,10 @@ export default function ServiceShow({
                                         onClick={() => setEditOpen(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                        {processing ? 'Saving…' : 'Save'}
                                     </Button>
                                 </>
                             }
@@ -564,7 +564,7 @@ export default function ServiceShow({
                         <Modal
                             open
                             onClose={() => setDeleteOpen(false)}
-                            title="Hapus Service"
+                            title="Delete Service"
                             footer={
                                 <>
                                     <Button
@@ -573,18 +573,17 @@ export default function ServiceShow({
                                         onClick={() => setDeleteOpen(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="destructive" type="submit" disabled={processing}>
-                                        Hapus Service
+                                        Delete Service
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Ketik <span className="font-mono text-kumo-default">{service.name}</span> untuk
-                                    konfirmasi.
+                                    Type <span className="font-mono text-kumo-default">{service.name}</span> to confirm.
                                 </p>
                                 <input
                                     name="confirmation"
@@ -609,13 +608,13 @@ export default function ServiceShow({
             <ConfirmModal
                 open={volumeDeleteOpen}
                 onClose={() => setVolumeDeleteOpen(false)}
-                title="Hapus Volume"
+                title="Delete Volume"
                 description={volume.volume?.mountPath}
                 action={`/dashboard/services/${service.id}/volume`}
-                confirmLabel="Hapus Volume"
+                confirmLabel="Delete Volume"
             >
                 <p className="text-[12.5px] text-kumo-subtle">
-                    Docker Volume beserta seluruh datanya dihapus permanen dan tidak bisa dipulihkan.
+                    The Docker Volume and all of its data are deleted permanently and cannot be recovered.
                 </p>
             </ConfirmModal>
         </>
@@ -651,7 +650,7 @@ function PowerButton({
             <Form action={endpoint} method="post">
                 {({ processing }) => (
                     <Button variant={variant} type="submit" disabled={processing}>
-                        {processing ? 'Memproses…' : label}
+                        {processing ? 'Working…' : label}
                     </Button>
                 )}
             </Form>
@@ -674,8 +673,8 @@ function PowerButton({
             >
                 <p className="text-[12.5px] text-kumo-subtle">
                     {action === 'stop'
-                        ? 'Container dihentikan; Service tidak bisa diakses sampai dinyalakan lagi.'
-                        : 'Container dijalankan ulang; koneksi aktif akan terputus sesaat.'}
+                        ? 'The container is stopped; the Service is unreachable until it is started again.'
+                        : 'The container restarts; active connections drop briefly.'}
                 </p>
             </ConfirmModal>
         </>

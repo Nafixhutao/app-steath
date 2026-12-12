@@ -26,7 +26,7 @@ export default function AdminUsage({
         <>
             <Head title="Admin · Usage" />
 
-            <AdminShell user={user} title="Usage" description="Pemakaian resource seluruh Organization.">
+            <AdminShell user={user} title="Usage" description="Resource usage across every Organization.">
                 <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
                     <Stat label="Organization" value={totals.organizations ?? 0} />
                     <Stat label="Project" value={totals.projects ?? 0} />
@@ -39,9 +39,9 @@ export default function AdminUsage({
                 </section>
 
                 <div className="mt-6">
-                    <Card title="Per Organization" description="Diurutkan dari Service terbanyak.">
+                    <Card title="Per Organization" description="Sorted by most Services.">
                         {organizations.length === 0 ? (
-                            <Empty>Belum ada Organization.</Empty>
+                            <Empty>No Organizations yet.</Empty>
                         ) : (
                             <Table>
                                 <thead>
@@ -51,7 +51,7 @@ export default function AdminUsage({
                                         <Th>Service</Th>
                                         <Th>Database</Th>
                                         <Th>Bucket</Th>
-                                        <Th>Dibuat</Th>
+                                        <Th>Created</Th>
                                     </tr>
                                 </thead>
                                 <tbody>

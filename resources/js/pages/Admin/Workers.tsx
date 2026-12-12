@@ -22,12 +22,12 @@ export default function AdminWorkers({
         <>
             <Head title="Admin · Workers" />
 
-            <AdminShell user={user} title="Workers" description="Antrean Job yang dijalankan proses worker.">
+            <AdminShell user={user} title="Workers" description="The queue of Jobs run by the worker process.">
                 {stale > 0 && (
                     <Banner
                         className="mb-4"
                         variant="error"
-                        description={`${stale} Job berstatus running lebih dari 15 menit. Worker mungkin berhenti di tengah Job.`}
+                        description={`${stale} Jobs have been running for more than 15 minutes. The worker may have stopped mid-Job.`}
                     />
                 )}
 

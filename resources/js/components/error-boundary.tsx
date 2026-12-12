@@ -29,19 +29,19 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         return (
             <div className="flex min-h-screen items-center justify-center bg-kumo-canvas px-6 text-kumo-strong">
                 <div className="w-full max-w-md rounded-lg bg-kumo-base shadow-xs ring ring-kumo-line p-6 text-center">
-                    <h1 className="text-[16px] font-semibold text-kumo-strong">Ada yang salah di halaman ini</h1>
+                    <h1 className="text-[16px] font-semibold text-kumo-strong">Something went wrong on this page</h1>
                     <p className="mt-2 text-[12.5px] text-kumo-subtle">
-                        Halaman gagal dirender. Data tidak hilang — coba muat ulang, atau kembali ke Dashboard.
+                        The page failed to render. No data is lost — try reloading, or go back to the Dashboard.
                     </p>
                     <pre className="mt-3 max-h-32 overflow-auto rounded-md bg-kumo-elevated ring ring-kumo-hairline p-2 text-left font-mono text-[11px] text-kumo-danger">
                         {this.state.error.message}
                     </pre>
                     <div className="mt-5 flex items-center justify-center gap-2">
                         <Button variant="secondary" type="button" onClick={() => this.setState({ error: null })}>
-                            Coba lagi
+                            Try again
                         </Button>
                         <LinkButton variant="primary" href="/dashboard">
-                            Ke Dashboard
+                            Back to the Dashboard
                         </LinkButton>
                     </div>
                 </div>

@@ -27,7 +27,7 @@ pub struct Encryption {
 pub struct EncryptionNotConfigured(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Environment Variable yang tersimpan tidak bisa dibaca dengan kunci enkripsi ini.")]
+#[error("The stored Environment Variable cannot be read with this encryption key.")]
 #[status(500)]
 pub struct Unreadable;
 
@@ -43,24 +43,24 @@ fn key() -> laravel::Result<[u8; KEY_BYTES]> {
 
     if configured.is_empty() {
         return Err(EncryptionNotConfigured(
-            "ENV_ENCRYPTION_KEY belum diset, jadi nilai Environment Variable tidak bisa disimpan.".to_owned(),
+            "ENV_ENCRYPTION_KEY is not set, so Environment Variable values cannot be saved.".to_owned(),
         )
         .into());
     }
 
     let bytes = if configured.len() == 64 && configured.chars().all(|c| c.is_ascii_hexdigit()) {
         hex::decode(&configured).map_err(|_| {
-            EncryptionNotConfigured("ENV_ENCRYPTION_KEY harus berupa 64 karakter hex atau base64 32 byte.".to_owned())
+            EncryptionNotConfigured("ENV_ENCRYPTION_KEY must be 64 hex characters or 32 bytes of base64.".to_owned())
         })?
     } else {
         BASE64.decode(&configured).map_err(|_| {
-            EncryptionNotConfigured("ENV_ENCRYPTION_KEY harus berupa 64 karakter hex atau base64 32 byte.".to_owned())
+            EncryptionNotConfigured("ENV_ENCRYPTION_KEY must be 64 hex characters or 32 bytes of base64.".to_owned())
         })?
     };
 
     if bytes.len() != KEY_BYTES {
         return Err(EncryptionNotConfigured(
-            "ENV_ENCRYPTION_KEY harus berupa 64 karakter hex atau base64 32 byte.".to_owned(),
+            "ENV_ENCRYPTION_KEY must be 64 hex characters or 32 bytes of base64.".to_owned(),
         )
         .into());
     }
@@ -79,16 +79,16 @@ pub fn key_material() -> laravel::Result<[u8; KEY_BYTES]> {
 /// Seals a value: `v1.<iv>.<tag>.<ciphertext>` with each part base64.
 pub fn encrypt(plaintext: &str) -> laravel::Result<String> {
     let cipher = Aes256Gcm::new_from_slice(&key()?)
-        .map_err(|_| EncryptionNotConfigured("ENV_ENCRYPTION_KEY tidak valid.".to_owned()))?;
+        .map_err(|_| EncryptionNotConfigured("ENV_ENCRYPTION_KEY is invalid.".to_owned()))?;
 
     let mut iv = [0u8; IV_BYTES];
-    getrandom::fill(&mut iv).map_err(|_| laravel::Error::msg("Gagal membuat IV acak."))?;
+    getrandom::fill(&mut iv).map_err(|_| laravel::Error::msg("Failed to generate a random IV."))?;
 
-    let nonce = Nonce::try_from(&iv[..]).map_err(|_| laravel::Error::msg("Panjang IV tidak valid."))?;
+    let nonce = Nonce::try_from(&iv[..]).map_err(|_| laravel::Error::msg("The IV length is invalid."))?;
 
     let sealed = cipher
         .encrypt(&nonce, plaintext.as_bytes())
-        .map_err(|_| laravel::Error::msg("Gagal mengenkripsi nilai."))?;
+        .map_err(|_| laravel::Error::msg("Failed to encrypt the value."))?;
 
     let (ciphertext, tag) = sealed.split_at(sealed.len() - TAG_BYTES);
 
@@ -109,7 +109,7 @@ pub fn decrypt(payload: &str) -> laravel::Result<String> {
     }
 
     let cipher = Aes256Gcm::new_from_slice(&key()?)
-        .map_err(|_| EncryptionNotConfigured("ENV_ENCRYPTION_KEY tidak valid.".to_owned()))?;
+        .map_err(|_| EncryptionNotConfigured("ENV_ENCRYPTION_KEY is invalid.".to_owned()))?;
 
     let iv = BASE64.decode(parts[1]).map_err(|_| Unreadable)?;
     let tag = BASE64.decode(parts[2]).map_err(|_| Unreadable)?;

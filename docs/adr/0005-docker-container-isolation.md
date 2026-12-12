@@ -1,3 +1,3 @@
-# Docker container sebagai batas isolasi
+# Docker containers as the isolation boundary
 
-Setiap Service dan Database berjalan sebagai container Docker dengan limit CPU/RAM, network bridge per Project, dan hardening (non-root, tanpa privileged, read-only rootfs bila memungkinkan). Kami memilih Docker, bukan microVM, karena cukup untuk memvalidasi produk dan jauh lebih sederhana di satu VPS; konsekuensinya isolasi keamanan lebih lemah daripada microVM, sehingga jalur upgrade ke gVisor/Firecracker harus tetap terbuka.
+Every Service and Database runs as a Docker container with CPU/RAM limits, a network bridge per Project, and hardening (non-root, no privileged mode, read-only rootfs where possible). We chose Docker rather than microVMs because it is enough to validate the product and far simpler on one VPS; the consequence is that the security isolation is weaker than microVMs, so the upgrade path to gVisor/Firecracker has to stay open.

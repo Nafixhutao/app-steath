@@ -14,13 +14,26 @@ RUN apt-get update \
 
 WORKDIR /app
 
+# The binary never needs root: it serves HTTP, runs `git ls-remote`, and writes
+# Backups under /app/backups (a named Volume). A dedicated user keeps a
+# compromised request from owning the container as uid 0. UID 1001 matches the
+# owner of the existing `backups_data` Volume; a new uid would break every
+# Backup write the moment the image is rebuilt.
+RUN groupadd --gid 1001 app \
+    && useradd --uid 1001 --gid app --no-create-home --shell /usr/sbin/nologin app
+
 COPY control-plane ./control-plane
 COPY public ./public
 COPY resources/views ./resources/views
 COPY storage ./storage
 
+RUN mkdir -p /app/backups /app/storage \
+    && chown -R app:app /app/backups /app/storage
+
 ENV SERVER_HOST=0.0.0.0
 ENV SERVER_PORT=3000
 EXPOSE 3000
+
+USER app
 
 CMD ["./control-plane", "serve"]

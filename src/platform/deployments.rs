@@ -136,7 +136,7 @@ pub async fn service_status(service_id: &str) -> laravel::Result<String> {
     db::query!(r#"SELECT "status" FROM "service" WHERE "id" = {service_id}"#)
         .scalar::<String>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Service tidak ditemukan."))
+        .ok_or_else(|| laravel::Error::msg("Service not found."))
 }
 
 #[derive(Debug, thiserror::Error, laravel::errors::Status)]
@@ -181,10 +181,10 @@ async fn start_deployment(
         )
         .select_one_as::<Service>()
         .await?
-        .ok_or_else(|| laravel::Error::from(DeploymentConflict("Service tidak ditemukan.".into())))?;
+        .ok_or_else(|| laravel::Error::from(DeploymentConflict("Service not found.".into())))?;
 
         if service.status == "suspended" {
-            return Err(DeploymentConflict("Service ditangguhkan dan tidak bisa di-deploy.".into()).into());
+            return Err(DeploymentConflict("The Service is suspended and cannot be deployed.".into()).into());
         }
 
         let active = db::query!(
@@ -196,7 +196,7 @@ async fn start_deployment(
         .scalar::<String>()
         .await?;
         if active.is_some() {
-            return Err(DeploymentConflict("Service ini sudah punya Deployment yang berjalan.".into()).into());
+            return Err(DeploymentConflict("This Service already has a running Deployment.".into()).into());
         }
 
         let env_revision = service.env_revision;
@@ -209,7 +209,7 @@ async fn start_deployment(
         )
         .insert_returning_as::<Deployment>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Deployment tidak tersimpan."))?;
+        .ok_or_else(|| laravel::Error::msg("The Deployment was not saved."))?;
 
         jobs::enqueue(
             job_kind,
@@ -341,7 +341,7 @@ pub async fn rollback(organization_id: &str, deployment_id: &str, user_id: &str)
     let source = get(organization_id, deployment_id).await?;
     let Some(image_ref) = source.image_ref.clone() else {
         return Err(DeploymentConflict(
-            "Deployment ini tidak punya image untuk di-rollback. Jalankan Redeploy untuk membangunnya.".into(),
+            "This Deployment has no image to roll back to. Run Redeploy to build one.".into(),
         )
         .into());
     };
@@ -462,7 +462,7 @@ pub async fn cancel(organization_id: &str, deployment_id: &str, user_id: &str) -
 
     if found.status != "queued" && found.status != "building" {
         return Err(
-            DeploymentConflict("Hanya Deployment yang masih antre atau build yang bisa dibatalkan.".into()).into(),
+            DeploymentConflict("Only a Deployment that is still queued or building can be cancelled.".into()).into(),
         );
     }
 
@@ -500,7 +500,7 @@ pub async fn cancel(organization_id: &str, deployment_id: &str, user_id: &str) -
 pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)> {
     let deployment_id = job.payload["deploymentId"]
         .as_str()
-        .ok_or_else(|| laravel::Error::msg("Build Job tidak punya deploymentId."))?
+        .ok_or_else(|| laravel::Error::msg("The Build Job has no deploymentId."))?
         .to_owned();
 
     let details = load_details(&deployment_id).await?;
@@ -520,7 +520,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
     let node = match nodes::healthy().await? {
         Some(node) => node,
         None => {
-            let message = "Node Agent tidak bisa dihubungi, jadi Build tidak dimulai.";
+            let message = "The Node Agent cannot be reached, so the Build did not start.";
             mark_failed(&deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -545,7 +545,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
             return Ok(("failed".into(), message));
         }
         node_agent::Reply::Unreachable => {
-            let message = "Node Agent tidak bisa dihubungi, jadi Build tidak dimulai.";
+            let message = "The Node Agent cannot be reached, so the Build did not start.";
             mark_failed(&deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -555,7 +555,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
         Some(build) => build,
         None => {
             let _ = node_agent::cancel_build(&node, &deployment_id).await;
-            let message = "Node Agent tidak melaporkan hasil Build sebelum batas waktu.";
+            let message = "The Node Agent did not report the Build result before the timeout.";
             mark_failed(&deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -571,7 +571,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
     let image_ref = match (&build.status[..], build.image_ref) {
         ("succeeded", Some(image_ref)) => image_ref,
         _ => {
-            let message = build.error.unwrap_or_else(|| "Build gagal.".to_owned());
+            let message = build.error.unwrap_or_else(|| "The Build failed.".to_owned());
             mark_failed(&deployment_id, &message).await?;
             return Ok(("failed".into(), message));
         }
@@ -592,7 +592,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
     }
 
     if service_status(&details.service_id).await.ok().as_deref() == Some("suspended") {
-        let message = "Service ditangguhkan saat Build berjalan.";
+        let message = "The Service was suspended while the Build was running.";
         mark_failed(&deployment_id, message).await?;
         return Ok(("failed".into(), message.into()));
     }
@@ -609,7 +609,7 @@ pub async fn run_build_job(job: &jobs::Job) -> laravel::Result<(String, String)>
 pub async fn run_rollback_job(job: &jobs::Job) -> laravel::Result<(String, String)> {
     let deployment_id = job.payload["deploymentId"]
         .as_str()
-        .ok_or_else(|| laravel::Error::msg("Rollback Job tidak punya deploymentId."))?
+        .ok_or_else(|| laravel::Error::msg("The Rollback Job has no deploymentId."))?
         .to_owned();
 
     let details = load_details(&deployment_id).await?;
@@ -619,7 +619,7 @@ pub async fn run_rollback_job(job: &jobs::Job) -> laravel::Result<(String, Strin
     }
 
     let Some(image_ref) = details.image_ref.clone() else {
-        let message = "Deployment ini tidak punya image untuk dijalankan.";
+        let message = "This Deployment has no image to run.";
         mark_failed(&deployment_id, message).await?;
         return Ok(("failed".into(), message.into()));
     };
@@ -627,7 +627,7 @@ pub async fn run_rollback_job(job: &jobs::Job) -> laravel::Result<(String, Strin
     let node = match nodes::healthy().await? {
         Some(node) => node,
         None => {
-            let message = "Node Agent tidak bisa dihubungi, jadi rollback tidak dijalankan.";
+            let message = "The Node Agent cannot be reached, so the rollback was not run.";
             mark_failed(&deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -650,7 +650,7 @@ async fn load_details(deployment_id: &str) -> laravel::Result<BuildDetails> {
     )
     .select_one_as::<BuildDetails>()
     .await?
-    .ok_or_else(|| laravel::Error::msg("Deployment tidak ditemukan."))
+    .ok_or_else(|| laravel::Error::msg("Deployment not found."))
 }
 
 fn build_timeout_polls() -> usize {
@@ -809,7 +809,7 @@ async fn scan_and_store_findings(node: &crate::models::Node, deployment_id: &str
         let is_secret = details.get("kind").and_then(serde_json::Value::as_str) == Some("secret");
         let urgent = scanner == "clamav" || matches!(severity, "critical" | "high") || is_secret;
         let title = if finding.title.trim().is_empty() {
-            "Temuan keamanan".to_owned()
+            "Security finding".to_owned()
         } else {
             finding.title
         };
@@ -834,7 +834,7 @@ async fn run_runtime(
     deployment_id: &str,
 ) -> laravel::Result<(String, String)> {
     if service_status(&details.service_id).await.ok().as_deref() == Some("suspended") {
-        let message = "Service ditangguhkan dan tidak bisa di-deploy.";
+        let message = "The Service is suspended and cannot be deployed.";
         mark_failed(deployment_id, message).await?;
         return Ok(("failed".into(), message.into()));
     }
@@ -878,7 +878,7 @@ async fn run_runtime(
             return Ok(("failed".into(), message));
         }
         node_agent::Reply::Unreachable => {
-            let message = "Node Agent tidak bisa dihubungi saat Deploy.";
+            let message = "The Node Agent cannot be reached during Deploy.";
             mark_failed(deployment_id, message).await?;
             return Ok(("failed".into(), message.into()));
         }
@@ -904,7 +904,7 @@ async fn run_runtime(
         return Ok(("running".into(), String::new()));
     }
 
-    let message = result.error.unwrap_or_else(|| "Deploy gagal.".to_owned());
+    let message = result.error.unwrap_or_else(|| "The Deploy failed.".to_owned());
     mark_failed(deployment_id, &message).await?;
     Ok(("failed".into(), message))
 }
@@ -944,7 +944,7 @@ struct BuildDetails {
 /// `deploying` forever, because no other pass moves a Deployment.
 pub async fn fail_stale(job: &jobs::Job) -> laravel::Result<()> {
     if let Some(deployment_id) = job.payload["deploymentId"].as_str() {
-        mark_failed(deployment_id, "Worker berhenti sebelum percobaan terakhir selesai.").await?;
+        mark_failed(deployment_id, "The worker stopped before the last attempt finished.").await?;
     }
 
     Ok(())

@@ -48,13 +48,13 @@ pub async fn download(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     if !allows(&context.member.role, Capability::Manage) {
-        laravel::abort!(403, "Role ini tidak boleh mengunduh Backup.");
+        laravel::abort!(403, "This role cannot download Backups.");
     }
 
     let meta = backups::get_download_meta(&context.organization.id, &backup_id).await?;
     let stream = backup_storage::open_stream(&meta.storage_key, meta.provider)
         .await
-        .map_err(|_| laravel::abort_with(StatusCode::NOT_FOUND, "File Backup tidak ditemukan."))?;
+        .map_err(|_| laravel::abort_with(StatusCode::NOT_FOUND, "The Backup file was not found."))?;
 
     let safe_id: String = meta
         .id
@@ -109,7 +109,7 @@ pub async fn restore(
     let user = &*user;
     let context = organization_context::require(user, &session).await?;
     if !allows(&context.member.role, Capability::Manage) {
-        laravel::abort!(403, "Role ini tidak boleh memulihkan Backup.");
+        laravel::abort!(403, "This role cannot restore Backups.");
     }
 
     restores::create_restore(&context.organization.id, &user.id, &backup_id, &input.confirmation).await?;

@@ -60,32 +60,32 @@ pub struct ProjectDatabase {
 pub struct InvalidDatabase(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not start the Database. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not start the Database. Try again when the node is healthy.")]
 #[status(502)]
 pub struct ProvisioningFailed;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not remove the Database. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not remove the Database. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RemovalFailed;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("The Node Agent could not rotate the credentials. Coba lagi saat node sehat.")]
+#[error("The Node Agent could not rotate the credentials. Try again when the node is healthy.")]
 #[status(502)]
 pub struct RotationFailed;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Database belum berjalan. Nyalakan Database sebelum mengganti kredensial.")]
+#[error("The Database is not running. Start it before rotating credentials.")]
 #[status(409)]
 pub struct NotRunning;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Tidak bisa mengalokasikan username Database yang unik. Coba lagi.")]
+#[error("Could not allocate a unique Database username. Try again.")]
 #[status(503)]
 pub struct UsernameConflict;
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("phpMyAdmin hanya tersedia untuk Database MySQL.")]
+#[error("phpMyAdmin is only available for MySQL Databases.")]
 #[status(409)]
 pub struct PhpMyAdminUnsupported;
 
@@ -106,7 +106,7 @@ fn normalize_engine(value: Option<&str>) -> laravel::Result<&'static str> {
         None => Ok("postgres"),
         Some("postgres") => Ok("postgres"),
         Some("mysql") => Ok("mysql"),
-        Some(_) => Err(invalid("Engine Database harus \"postgres\" atau \"mysql\".")),
+        Some(_) => Err(invalid("The Database engine must be \"postgres\" or \"mysql\".")),
     }
 }
 
@@ -114,7 +114,7 @@ fn normalize_storage(value: Option<i32>) -> laravel::Result<i32> {
     let value = value.unwrap_or(Quotas::DATABASE_STORAGE_MB);
     if !(1..=Quotas::DATABASE_STORAGE_MB).contains(&value) {
         return Err(invalid(format!(
-            "Batas penyimpanan Database harus antara 1 dan {} MB.",
+            "The Database storage limit must be between 1 and {} MB.",
             Quotas::DATABASE_STORAGE_MB
         )));
     }
@@ -123,7 +123,7 @@ fn normalize_storage(value: Option<i32>) -> laravel::Result<i32> {
 
 fn random_password() -> laravel::Result<String> {
     let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Tidak bisa membuat password Database."))?;
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Could not create the Database password."))?;
     Ok(hex::encode(bytes))
 }
 
@@ -164,7 +164,7 @@ fn role_prefix(project_name: &str) -> String {
 
 fn role_suffix() -> laravel::Result<String> {
     let mut bytes = [0u8; MAX_HOSTNAME_SUFFIX];
-    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Tidak bisa membuat username Database."))?;
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("Could not create the Database username."))?;
     Ok(bytes
         .into_iter()
         .map(|byte| HOSTNAME_ALPHABET[byte as usize % HOSTNAME_ALPHABET.len()] as char)
@@ -420,7 +420,7 @@ pub async fn create_project_database(
         )
         .insert_returning_as::<DatabaseInstance>()
         .await?
-        .ok_or_else(|| laravel::Error::msg("Database tidak tersimpan."))?;
+        .ok_or_else(|| laravel::Error::msg("The Database was not saved."))?;
 
         Ok(database)
     })
@@ -480,7 +480,7 @@ pub async fn create_project_database(
     get_project_database(organization_id, project_id, true)
         .await?
         .database
-        .ok_or_else(|| laravel::Error::msg("Database tidak ditemukan setelah dibuat."))
+        .ok_or_else(|| laravel::Error::msg("The Database was not found after creation."))
 }
 
 async fn load_for_project(project_id: &str) -> laravel::Result<Option<DatabaseInstance>> {
@@ -548,10 +548,10 @@ pub async fn delete_project_database(
 ) -> laravel::Result<()> {
     let project = projects::get(organization_id, project_id).await?;
     if confirmation.trim().is_empty() {
-        return Err(invalid("Konfirmasi nama Project wajib diisi."));
+        return Err(invalid("Confirmation of the Project name is required."));
     }
     if confirmation.trim() != project.name {
-        return Err(invalid("Konfirmasi tidak cocok dengan nama Project."));
+        return Err(invalid("The confirmation does not match the Project name."));
     }
 
     let database = load_for_project(project_id).await?.or_abort(404)?;

@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function Error({ error }: Props) {
-    const title = error.status === 404 ? 'Halaman tidak ditemukan' : 'Terjadi kesalahan';
+    const title = error.status === 404 ? 'Page not found' : 'An error occurred';
 
     return (
         <>
@@ -24,7 +24,7 @@ export default function Error({ error }: Props) {
 
                     <div className="mt-6 flex flex-wrap gap-2">
                         <LinkButton variant="primary" href="/dashboard">
-                            Kembali ke dasbor
+                            Back to the dashboard
                         </LinkButton>
                     </div>
                 </Card>

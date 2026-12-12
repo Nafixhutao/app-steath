@@ -99,7 +99,7 @@ pub async fn store(
 
     let repo_url = form.repo_url.trim();
     if repo_url.is_empty() || repo_url.chars().count() > MAX_REPO_URL || !is_public_https(repo_url) {
-        return Err(InvalidSession("Repository URL harus berupa clone URL HTTPS publik.".into()).into());
+        return Err(InvalidSession("The Repository URL must be a public HTTPS clone URL.".into()).into());
     }
 
     let title = text(form.title.as_deref(), MAX_TITLE).unwrap_or_else(|| {
@@ -187,7 +187,7 @@ pub async fn prompt(
 
     let prompt = form.prompt.trim();
     if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT {
-        return Err(InvalidSession("Prompt wajib diisi dan tidak boleh terlalu panjang.".into()).into());
+        return Err(InvalidSession("The prompt is required and must not be too long.".into()).into());
     }
 
     agent_runtime::prompt(&context.organization.id, &session_id, prompt).await?;

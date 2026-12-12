@@ -1,5 +1,5 @@
 @startuml
-title Gambar 8a — Use Case yang Dipicu Sendiri oleh Node Agent
+title Figure 8a — Use Cases Initiated by the Node Agent Itself
 
 left to right direction
 skinparam shadowing false
@@ -10,11 +10,11 @@ skinparam usecase {
   FontSize 12
 }
 
-actor "Instance Server\n(Node Agent)" as IS
+actor "Server Instance\n(Node Agent)" as IS
 
 rectangle "Stealth Hosting — Control Plane" {
-  usecase "UC-56\nMengirim Heartbeat Node" as UC56
-  usecase "UC-57\nMeminta Otorisasi\nSertifikat TLS" as UC57
+  usecase "UC-56\nSend a Node Heartbeat" as UC56
+  usecase "UC-57\nRequest TLS Certificate\nAuthorization" as UC57
 }
 
 IS --> UC56

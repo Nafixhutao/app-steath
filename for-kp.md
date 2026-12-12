@@ -1,6 +1,6 @@
-# for-kp — Diagram Login
+# for-kp — Login Diagrams
 
-Dua diagram alur login (activity diagram dan sequence diagram) yang disalin dari gambar yang dikirim.
+Two login flow diagrams (an activity diagram and a sequence diagram) copied from the images that were sent.
 
 ## 1. Activity Diagram — Login
 
@@ -9,47 +9,47 @@ flowchart TB
     subgraph CUSTOMER["Customer / Admin"]
         direction TB
         start(( )):::terminal
-        buka("Buka halaman<br/>/login")
-        metode{"Metode<br/>masuk?"}
-        isi("Isi email &<br/>password")
-        err("Tampilkan<br/>pesan error")
-        menu("Tampilkan menu<br/>Admin Console")
+        openLogin("Open the<br/>/login page")
+        method{"Sign-in<br/>method?"}
+        enterCreds("Enter email &<br/>password")
+        err("Show the<br/>error message")
+        menu("Show the<br/>Admin Console menu")
     end
 
-    subgraph SISTEM["Sistem — Control Plane"]
+    subgraph SYSTEM["System — Control Plane"]
         direction TB
-        verif("Verifikasi<br/>kredensial")
-        valid{"Kredensial<br/>valid?"}
+        verif("Verify the<br/>credentials")
+        valid{"Credentials<br/>valid?"}
         join1{" "}
-        oauth("Alihkan ke<br/>provider OAuth")
-        callback("Terima callback &<br/>buat/temukan akun")
-        err2("Kembali ke /login<br/>+ pesan error")
-        session("Buat sesi & cookie")
-        admin{"Admin<br/>platform?"}
+        oauth("Redirect to the<br/>OAuth provider")
+        callback("Receive the callback &<br/>create/find the account")
+        err2("Back to /login<br/>+ error message")
+        session("Create the session & cookie")
+        admin{"Platform<br/>admin?"}
         join2{" "}
-        redirect("Alihkan ke returnTo<br/>/ dashboard")
+        redirect("Redirect to returnTo<br/>/ dashboard")
         finish(( )):::terminal
     end
 
     subgraph IDP["Identity Provider"]
         direction TB
-        auth("Autentikasi &<br/>setujui akses")
-        setuju{"Akses<br/>disetujui?"}
+        auth("Authenticate &<br/>approve access")
+        approved{"Access<br/>approved?"}
     end
 
-    start --> buka --> metode
-    metode -->|"[Email]"| isi
-    metode -->|"[OAuth: Google / GitHub]"| oauth
-    isi --> verif --> valid
-    valid -->|"[tidak valid]"| err
-    err --> isi
+    start --> openLogin --> method
+    method -->|"[Email]"| enterCreds
+    method -->|"[OAuth: Google / GitHub]"| oauth
+    enterCreds --> verif --> valid
+    valid -->|"[invalid]"| err
+    err --> enterCreds
     valid -->|"[valid]"| join1
-    oauth --> auth --> setuju
-    setuju -->|"[Ya]"| callback --> join1
-    setuju -->|"[ditolak]"| err2
+    oauth --> auth --> approved
+    approved -->|"[Yes]"| callback --> join1
+    approved -->|"[denied]"| err2
     join1 --> session --> admin
     admin -->|"[admin]"| menu --> join2
-    admin -->|"[bukan admin]"| join2
+    admin -->|"[not admin]"| join2
     join2 --> redirect --> finish
 
     classDef terminal fill:#000,stroke:#000,stroke-width:2px;
@@ -64,47 +64,47 @@ sequenceDiagram
     participant CP as :Control Plane
     participant IdP as :Identity Provider
 
-    A->>WB: buka halaman /login
+    A->>WB: open the /login page
     WB->>CP: GET /login
-    CP-->>WB: halaman login
-    WB-->>A: tampilkan halaman login
+    CP-->>WB: the login page
+    WB-->>A: show the login page
 
     alt [Email & password]
-        A->>WB: isi email & password
-        WB->>CP: kirim email & password
-        CP->>CP: verifikasi kredensial
+        A->>WB: enter email & password
+        WB->>CP: send email & password
+        CP->>CP: verify the credentials
     else [OAuth: Google / GitHub]
-        A->>WB: pilih login OAuth
-        WB->>CP: minta login OAuth
+        A->>WB: choose OAuth sign-in
+        WB->>CP: request OAuth sign-in
         CP-->>WB: &lt;&lt;http redirect&gt;&gt;
         WB->>IdP: authorize
-        IdP-->>WB: form izin
-        WB-->>A: tampilkan form izin
-        A->>WB: setujui / tolak akses
-        WB->>IdP: kirim persetujuan
+        IdP-->>WB: consent form
+        WB-->>A: show the consent form
+        A->>WB: approve / deny access
+        WB->>IdP: send the consent
         IdP-->>WB: &lt;&lt;http redirect&gt;&gt; + code
-        WB->>CP: callback OAuth (code / error)
-        CP->>IdP: tukar kode dengan token
+        WB->>CP: OAuth callback (code / error)
+        CP->>IdP: exchange the code for a token
         IdP-->>CP: access token / error
         opt [token valid]
-            CP->>CP: buat/temukan akun
+            CP->>CP: create/find the account
         end
     end
 
-    alt [kredensial / token valid]
-        CP->>CP: buat sesi & cookie
+    alt [credentials / token valid]
+        CP->>CP: create the session & cookie
         CP-->>WB: &lt;&lt;http redirect&gt;&gt; + cookie
         WB->>CP: GET /dashboard
-        CP->>CP: cek peran pengguna
-        opt [admin platform]
-            CP->>CP: sertakan menu admin
+        CP->>CP: check the user role
+        opt [platform admin]
+            CP->>CP: include the admin menu
         end
-        CP-->>WB: halaman dashboard
-        WB-->>A: tampilkan dashboard
-    else [kredensial / token tidak valid]
-        CP-->>WB: &lt;&lt;http redirect&gt;&gt; ke /login
+        CP-->>WB: the dashboard page
+        WB-->>A: show the dashboard
+    else [credentials / token invalid]
+        CP-->>WB: &lt;&lt;http redirect&gt;&gt; to /login
         WB->>CP: GET /login (error)
-        CP-->>WB: halaman login + pesan error
-        WB-->>A: tampilkan pesan error
+        CP-->>WB: the login page + error message
+        WB-->>A: show the error message
     end
 ```

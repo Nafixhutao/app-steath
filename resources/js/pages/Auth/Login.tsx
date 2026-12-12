@@ -64,9 +64,9 @@ export default function Login({ status, oauth_providers = [] }: Props) {
 
     return (
         <>
-            <Head title="Masuk · Stealth Hosting" />
+            <Head title="Sign in · Stealth Hosting" />
 
-            <AuthPage headline="Masuk ke Stealth" contentId="login-content">
+            <AuthPage headline="Sign in to Stealth" contentId="login-content">
                 <div className="mt-6 grid grid-cols-2 gap-2.5">
                     {googleReady ? (
                         <a href="/auth/google" className={PROVIDER_CLASS}>
@@ -94,7 +94,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
 
                 <button type="button" className={`${PROVIDER_CLASS} mt-2.5 w-full`} disabled>
                     <LockMark className="h-3.5 w-3.5" />
-                    Lanjutkan dengan SSO
+                    Continue with SSO
                 </button>
 
                 <AuthNotice message={notice} />
@@ -118,7 +118,7 @@ export default function Login({ status, oauth_providers = [] }: Props) {
 
                     <AuthPasswordField
                         id="password"
-                        label="Kata sandi"
+                        label="Password"
                         reveal={showPassword}
                         onToggle={() => setShowPassword((visible) => !visible)}
                         input={{
@@ -137,26 +137,26 @@ export default function Login({ status, oauth_providers = [] }: Props) {
                             setData('remember', checked);
                         }}
                         disabled={processing}
-                        label="Ingat saya di perangkat ini"
+                        label="Remember me on this device"
                     />
 
                     {/* `justify-center` is the fix, not decoration: Kumo's Button only
                         sets `items-center`, so a full-width button leaves its label
                         hugging the left edge instead of centring it. */}
-                    <AuthSubmit processing={processing} idle="Masuk" busy="Memproses…" />
+                    <AuthSubmit processing={processing} idle="Sign in" busy="Working…" />
                 </AuthFormBody>
 
                 <AuthFooter>
                     <p className="mx-0 mb-0">
-                        Baru di Stealth?{' '}
+                        New to Stealth?{' '}
                         <Link href="/register" className={FOOTER_LINK_CLASS}>
-                            Daftar
+                            Sign up
                         </Link>
                     </p>
                     <p className="mx-0 mb-0">
-                        Lupa kata sandi?{' '}
+                        Forgot your password?{' '}
                         <Link href="/forgot-password" className={FOOTER_LINK_CLASS}>
-                            Atur ulang
+                            Reset
                         </Link>
                     </p>
                 </AuthFooter>

@@ -22,7 +22,7 @@ impl Quotas {
 
 /// A Quota rejection carries the numbers the UI shows next to the limit.
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Kuota {resource} habis: {scope} ini memakai {usage} dari {limit} yang diizinkan.")]
+#[error("The {resource} quota is exhausted: this {scope} uses {usage} of the {limit} allowed.")]
 #[status(409)]
 pub struct QuotaExceeded {
     pub resource: &'static str,

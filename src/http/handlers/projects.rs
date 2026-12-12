@@ -142,7 +142,7 @@ pub async fn switch_organization(
     let user = &*user;
 
     if !organization_context::switch(user, &session, &input.organization_id).await? {
-        laravel::abort!(403, "Organization itu bukan milik akun ini.");
+        laravel::abort!(403, "That Organization does not belong to this account.");
     }
 
     Ok(Redirect::to("/dashboard/projects"))
@@ -152,7 +152,7 @@ fn require_manage(member: &Member) -> laravel::Result<()> {
     if allows(&member.role, Capability::Manage) {
         Ok(())
     } else {
-        laravel::abort!(403, "Role ini tidak boleh mengubah Project.")
+        laravel::abort!(403, "This role cannot change Projects.")
     }
 }
 

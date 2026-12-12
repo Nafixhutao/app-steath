@@ -27,10 +27,10 @@ interface DatabaseSummary {
 }
 
 const statusLabel: Record<string, string> = {
-    running: 'Berjalan',
-    provisioning: 'Menyiapkan',
-    stopped: 'Berhenti',
-    failed: 'Gagal',
+    running: 'Running',
+    provisioning: 'Provisioning',
+    stopped: 'Stopped',
+    failed: 'Failed',
 };
 
 const statusDot: Record<string, string> = {
@@ -62,19 +62,19 @@ export default function DatabasesIndex({
                 organization={organization}
                 member={member}
                 title="Database"
-                description={`${databases.length} Database di ${organization.name}`}
+                description={`${databases.length} Databases in ${organization.name}`}
             >
                 {databases.length === 0 ? (
                     <Card className="px-6 py-14 text-center">
-                        <h2 className="text-[15px] font-medium">Belum ada Database</h2>
+                        <h2 className="text-[15px] font-medium">No Databases yet</h2>
                         <p className="mx-auto mt-1 max-w-md text-[12.5px] text-kumo-subtle">
-                            Database dibuat dari tab Database di sebuah Project.{' '}
+                            Databases are created from the Database tab in a Project.{' '}
                             {can_manage
-                                ? 'Buka Project untuk membuat yang pertama.'
-                                : 'Hubungi owner atau admin Organization.'}
+                                ? 'Open a Project to create the first one.'
+                                : 'Ask the Organization owner or an admin.'}
                         </p>
                         <LinkButton variant="primary" href="/dashboard/projects">
-                            Buka Project
+                            Open a Project
                         </LinkButton>
                     </Card>
                 ) : (

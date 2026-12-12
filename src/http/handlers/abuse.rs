@@ -25,7 +25,7 @@ pub struct ReportForm {
 pub struct InvalidReport(pub String);
 
 #[derive(Debug, thiserror::Error, Status)]
-#[error("Anda hanya bisa mengirim tiga laporan per jam.")]
+#[error("You can send only three reports per hour.")]
 #[status(429)]
 pub struct RateLimited;
 

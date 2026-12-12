@@ -1,1010 +1,726 @@
-# Analisis dan Dokumentasi Use Case Diagram UML — Stealth Hosting
+# UML Use Case Diagram Analysis and Documentation — Stealth Hosting
 
-> **Snapshot historis.** Dokumen ini dibaca dari pohon Next.js/Go sebelum cutover
-> ke Laravel for Rust dan sengaja dipertahankan sebagai catatan produk. Rujukan
-> berkas `lib/`, `app/`, dan `database/migrations` di bawah menunjuk ke branch
-> `archive/legacy-nextjs-tree`, bukan ke `main`. Perilaku produk yang dijelaskan
-> tetap berlaku; implementasinya sekarang ada di crate Control Plane di akar repo.
+> **Historical snapshot.** This document was read from the Next.js/Go tree before the cutover to Laravel for Rust and is deliberately kept as a product record. The `lib/`, `app/`, and `database/migrations` references below point at the `archive/legacy-nextjs-tree` branch, not at `main`. The product behavior described still holds; the implementation now lives in the Control Plane crate at the repo root.
 
-Dokumen ini disusun dari pembacaan langsung kode sumber proyek `app-steath`
-(Control Plane Next.js, worker, Node Agent Go, dan skema `database/migrations`).
-Setiap aktor, use case, dan relasi di bawah memiliki rujukan ke berkas yang
-benar-benar ada di repositori. Tidak ada fitur yang dikarang.
+This document was compiled from a direct reading of the `app-steath` project source (the Next.js Control Plane, the worker, the Go Node Agent, and the `database/migrations` schema). Every actor, use case, and relationship below has a reference to a file that really exists in the repository. No feature was invented.
 
-- **Commit acuan**: `1f030bb4982e3c9c60383b2018f561905cc5aad9` (24 Nov 2026)
-- **Berkas diagram**: `docs/use-case/diagrams/*.puml` (sumber PlantUML) + `*.svg`
-  (hasil render, dipakai di Bagian D) + `*.png` (versi raster untuk dilihat langsung)
-- **Cara render ulang**:
-  - SVG: `POST https://kroki.io/plantuml/svg` dengan isi berkas `.puml`
-  - PNG: `POST https://kroki.io/plantuml/png` dengan isi berkas `.puml`
+- **Reference commit**: `1f030bb4982e3c9c60383b2018f561905cc5aad9` (24 Nov 2026)
+- **Diagram files**: `docs/use-case/diagrams/*.puml` (PlantUML source) + `*.svg` (rendered output, used in Part D) + `*.png` (raster versions for direct viewing)
+- **How to re-render**:
+  - SVG: `POST https://kroki.io/plantuml/svg` with the `.puml` file contents
+  - PNG: `POST https://kroki.io/plantuml/png` with the `.puml` file contents
 
 ---
 
-## A. Deskripsi Sistem
+## A. System Description
 
-### A.1 Tujuan
+### A.1 Purpose
 
-Stealth Hosting adalah **Platform as a Service (PaaS)** bergaya Railway: pengguna
-menghubungkan sebuah repository Git, platform melakukan **Build** menjadi image
-container, menjalankan container tersebut, lalu memberi alamat URL. Selain itu
-platform menyediakan **managed Database**, **Volume** penyimpanan persisten,
-**Custom Domain**, serta **Backup dan Restore** (`README.md`, `docs/adr/0004-paas-ala-railway.md`).
+Stealth Hosting is a Railway-style **Platform as a Service (PaaS)**: the user connects a Git repository, the platform turns it into a container image through a **Build**, runs that container, then gives it a URL. The platform also provides a **managed Database**, persistent **Volume** storage, **Custom Domains**, and **Backup and Restore** (`README.md`, `docs/adr/0004-paas-ala-railway.md`).
 
-### A.2 Fungsi utama
+### A.2 Main functions
 
-| Kelompok fungsi     | Implementasi                                                                                                         |
+| Function group      | Implementation                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Autentikasi & sesi  | Better Auth + sesi basis data (`lib/auth.ts`, `lib/auth-config.ts`)                                                  |
-| Multi-tenancy       | Organisasi sebagai tenant, peran `owner`/`admin`/`member` (`GLOSSARY.md`, `lib/platform/organization-management.ts`) |
+| Authentication & session | Better Auth + database session (`lib/auth.ts`, `lib/auth-config.ts`)                                            |
+| Multi-tenancy       | Organization as tenant, `owner`/`admin`/`member` roles (`GLOSSARY.md`, `lib/platform/organization-management.ts`)    |
 | Resource delivery   | Project → Service → Deployment (`lib/platform/projects.ts`, `services.ts`, `deployments.ts`)                         |
-| Managed data        | Database PostgreSQL 16 / MySQL 8 dengan schema+role di server bersama (`lib/platform/databases.ts`, ADR-0012)        |
-| Addressing          | Platform Subdomain otomatis dan Custom Domain dengan verifikasi TXT+DNS (`lib/platform/custom-domains.ts`)           |
-| Perlindungan data   | Backup harian 02.00 UTC, retensi 7 hari, Restore antrean (`lib/platform/backups.ts`, `restores.ts`)                  |
-| Pengawasan platform | Admin Console lintas Organisasi (`app/admin/**`, `features/admin/**`)                                                |
-| Pengawasan node     | Heartbeat, metrik host, operasi runtime lewat Node Agent (`agent/**`, `contracts/agent.openapi.yaml`)                |
+| Managed data        | PostgreSQL 16 / MySQL 8 Database with schema+role on a shared server (`lib/platform/databases.ts`, ADR-0012)          |
+| Addressing          | Automatic Platform Subdomain and Custom Domain with TXT+DNS verification (`lib/platform/custom-domains.ts`)           |
+| Data protection     | Daily backup at 02:00 UTC, 7-day retention, queued Restore (`lib/platform/backups.ts`, `restores.ts`)                 |
+| Platform oversight  | Cross-Organization Admin Console (`app/admin/**`, `features/admin/**`)                                               |
+| Node oversight      | Heartbeat, host metrics, runtime operations through the Node Agent (`agent/**`, `contracts/agent.openapi.yaml`)       |
 
-### A.3 Ruang lingkup dan batas sistem
+### A.3 Scope and system boundary
 
-Batas sistem pada diagram adalah **Control Plane** (aplikasi Next.js beserta
-worker-nya). Empat aktor berada di luar batas itu: **Customer**, **Pengunjung
-Publik**, **Platform Admin**, dan **Instance Server (Node Agent)**. Tiga yang
-terakhir dijelaskan lebih rinci di Bagian B karena bukan pengguna console biasa.
+The system boundary in the diagrams is the **Control Plane** (the Next.js application plus its worker). Four actors sit outside that boundary: **Customer**, **Public Visitor**, **Platform Admin**, and **Server Instance (Node Agent)**. The last three are explained in more detail in Part B because they are not ordinary console users.
 
-> **Yang sengaja bukan aktor:** worker, scheduler, PostgreSQL, Redis, Caddy, dan
-> Cloudflare Tunnel. Semuanya komponen internal atau infrastruktur pasif; mereka
-> tidak punya antarmuka yang dipanggil dari luar batas sistem, sehingga tidak
-> digambar sebagai stick figure.
+> **Deliberately not actors:** worker, scheduler, PostgreSQL, Redis, Caddy, and Cloudflare Tunnel. All of them are internal components or passive infrastructure; they have no interface called from outside the system boundary, so they are not drawn as stick figures.
 
-### A.4 Stack teknis (dari `README.md` dan `package.json`)
+### A.4 Technical stack (from `README.md` and `package.json`)
 
-Next.js 16 (App Router) + React 19 · Better Auth (sesi PostgreSQL) · PostgreSQL 16 ·
-Tailwind CSS 4 · worker Node proses terpisah · Node Agent dalam Go · Caddy untuk
-TLS/routing · Docker Compose untuk deployment satu VPS.
+Next.js 16 (App Router) + React 19 · Better Auth (PostgreSQL session) · PostgreSQL 16 · Tailwind CSS 4 · Node worker as a separate process · Node Agent in Go · Caddy for TLS/routing · Docker Compose for single-VPS deployment.
 
-### A.5 Asumsi yang digunakan
+### A.5 Assumptions used
 
-Tidak ada modul bernama `InstanceServer` di repositori ini. Istilah “Instance
-Server” dipetakan ke **Node Agent** karena memenuhi semua kriteria aktor
-eksternal (lihat B.2). Satu-satunya kemunculan kata “Instance” di UI adalah
-judul grup navigasi Admin Console yang berisi _Scan Findings_ dan _Abuse Reports_
-(`features/admin/components/admin-nav.ts`) — itu label menu, bukan komponen
-sistem, sehingga tidak dijadikan aktor.
+There is no module named `InstanceServer` in this repository. The term "Server Instance" is mapped to the **Node Agent** because it meets all the criteria for an external actor (see B.2). The only place the word "Instance" appears in the UI is the title of the Admin Console navigation group holding _Scan Findings_ and _Abuse Reports_ (`features/admin/components/admin-nav.ts`) — that is a menu label, not a system component, so it is not made an actor.
 
-Asumsi lain yang dinyatakan terbuka:
+Other assumptions stated openly:
 
-1. **Satu node.** Implementasi saat ini berjalan di satu VPS dengan satu Node
-   Agent; kode mendukung daftar node (`listNodes`) tetapi pemilihan node masih
-   “node pertama” (`getPrimaryNode`).
-2. **Kredensial OAuth belum tentu ada.** Use case autentikasi sosial tidak
-   dijadikan use case tersendiri karena hanya muncul sebagai tombol
-   _Coming soon_ sampai admin menyimpan kredensial.
-3. **Worker dianggap bagian internal Control Plane**, sehingga tidak digambar
-   sebagai aktor walaupun prosesnya terpisah, karena ia tidak memiliki antarmuka
-   yang dapat dipanggil dari luar dan tidak pernah berinteraksi dengan pengguna.
-4. **Peran bukan aktor.** `owner`, `admin`, dan `member` adalah peran di dalam
-   aktor Customer, sehingga digambarkan sebagai _precondition_ pada setiap use
-   case, bukan sebagai tiga stick figure.
-5. **Integrasi eksternal yang belum aktif** (Resend, OTLP collector, billing)
-   tidak dibuatkan use case karena belum ada implementasinya di kode.
+1. **One node.** The current implementation runs on one VPS with one Node Agent; the code supports a node list (`listNodes`) but node selection is still "first node" (`getPrimaryNode`).
+2. **OAuth credentials may not exist.** Social authentication is not made a use case of its own because it only appears as a _Coming soon_ button until an admin stores credentials.
+3. **The worker is considered part of the Control Plane internals**, so it is not drawn as an actor even though its process is separate, because it has no interface callable from outside and never interacts with users.
+4. **Roles are not actors.** `owner`, `admin`, and `member` are roles inside the Customer actor, so they are drawn as a _precondition_ on each use case, not as three stick figures.
+5. **Inactive external integrations** (Resend, OTLP collector, billing) get no use case because there is no implementation in the code yet.
 
 ---
 
-## B. Identifikasi Aktor
+## B. Actor Identification
 
-### B.1 Customer (Member Organisasi)
+### B.1 Customer (Organization Member)
 
-- **Definisi:** User terautentikasi yang menjadi Member pada sebuah Organisasi
-  (`GLOSSARY.md` — _User_, _Member_).
-- **Peran:** bekerja di dalam satu Organisasi aktif dan mengelola resource milik
-  Organisasi tersebut.
-- **Tanggung jawab:** membuat Project/Service, menjalankan Deployment, mengatur
-  Environment Variable, Volume, Database, Custom Domain, memantau kuota, serta —
-  bila perannya `owner`/`admin` — mengundang dan mengatur anggota.
-- **Batas wewenang (dari kode):**
-  - `member`: boleh membaca seluruh resource dan **boleh memicu Deployment**
-    (`app/api/services/[serviceId]/deployments/route.ts`), tetapi tidak melihat
-    nilai Environment Variable atau password Database, tidak mengubah
-    konfigurasi, tidak redeploy/cancel.
-  - `admin` dan `owner`: boleh mengubah konfigurasi, menghapus resource,
-    merotasi kredensial, memulihkan Backup.
-  - Hanya `owner`: menghapus/menurunkan owner terakhir dilarang, menghapus
-    Organisasi, dan menghapus anggota
-    (`lib/auth-config.ts`, `app/api/organizations/**`, `app/api/organizations/members/[memberId]/route.ts`).
-- **Catatan penamaan:** istilah “Customer” dipakai sebagai nama aktor karena
-  itu istilah yang diminta, tetapi dokumentasi ini menuliskannya sebagai
-  “Customer (Member Organisasi)” agar sesuai istilah domain proyek
-  (`GLOSSARY.md` meminta menghindari kata _customer_ untuk User).
+- **Definition:** an authenticated User who is a Member of an Organization (`GLOSSARY.md` — _User_, _Member_).
+- **Role:** works inside one active Organization and manages that Organization's resources.
+- **Responsibilities:** creates Projects/Services, runs Deployments, configures Environment Variables, Volumes, Databases, Custom Domains, monitors quota, and — if their role is `owner`/`admin` — invites and manages members.
+- **Authority limits (from the code):**
+  - `member`: may read every resource and **may trigger a Deployment** (`app/api/services/[serviceId]/deployments/route.ts`), but does not see Environment Variable values or Database passwords, does not change configuration, and does not redeploy/cancel.
+  - `admin` and `owner`: may change configuration, delete resources, rotate credentials, and restore a Backup.
+  - `owner` only: removing/demoting the last owner is forbidden, as is deleting the Organization and removing members (`lib/auth-config.ts`, `app/api/organizations/**`, `app/api/organizations/members/[memberId]/route.ts`).
+- **Naming note:** the term "Customer" is used as the actor name because it is the requested term, but this documentation writes it as "Customer (Organization Member)" to match the project's domain terms (`GLOSSARY.md` asks to avoid the word _customer_ for a User).
 
-### B.2 Instance Server (Node Agent) — aktor sistem eksternal
+### B.2 Server Instance (Node Agent) — external system actor
 
-- **Definisi:** proses `stealth/agent` (Go) di hosting node
-  (`agent/cmd/agent/main.go`).
-- **Mengapa memenuhi kriteria aktor UML:**
-  1. Berada **di luar** batas sistem Control Plane (proses, image, dan
-     `Dockerfile.agent` terpisah).
-  2. **Menginisiasi** interaksi: mengirim heartbeat setiap 30 detik ke
-     `POST /api/nodes/heartbeat` (`agent/internal/heartbeat/sender.go`).
-  3. **Menerima** permintaan dari Control Plane lewat kontrak HTTP ber-token
-     (`lib/agent-client.ts`, `contracts/agent.openapi.yaml`), misalnya
-     `/v1/builds`, `/v1/deployments`, `/v1/services/{id}/start|stop|restart`,
-     `/v1/databases/{id}`, `/v1/backups`, `/v1/restores/{id}`.
-  4. Memiliki kredensial sendiri (`AGENT_TOKEN`), bukan sesi User.
-- **Kontribusi use case:** heartbeat, otorisasi sertifikat TLS on-demand, dan
-  eksekusi operasi runtime yang diminta Control Plane (lihat Gambar 8a–8c).
-- **Bukan aktor:** Caddy admin API (diprogram oleh Agent, bukan berinteraksi
-  dengan Control Plane), Docker daemon, PostgreSQL/Redis internal.
-- **Catatan batas:** Caddy sendiri memanggil `GET /api/internal/caddy/ask` untuk
-  on-demand TLS. Panggilan itu dilakukan Caddy, bukan Node Agent. Pada diagram
-  panggilan tersebut dikaitkan ke aktor Instance Server karena satu node
-  menjalankan Agent dan Caddy sebagai satu kesatuan runtime, dan
-  mengatributkannya ke aktor membuat batas sistem tetap jelas. Secara kode,
-  endpoint-nya diautentikasi dengan `AGENT_TOKEN` yang sama — token milik node
-  tersebut — sehingga kepemilikan aktornya konsisten.
+- **Definition:** the `stealth/agent` process (Go) on the hosting node (`agent/cmd/agent/main.go`).
+- **Why it meets UML actor criteria:**
+  1. It sits **outside** the Control Plane system boundary (separate process, image, and `Dockerfile.agent`).
+  2. It **initiates** interaction: it sends a heartbeat every 30 seconds to `POST /api/nodes/heartbeat` (`agent/internal/heartbeat/sender.go`).
+  3. It **receives** requests from the Control Plane over a token-bearing HTTP contract (`lib/agent-client.ts`, `contracts/agent.openapi.yaml`), for example `/v1/builds`, `/v1/deployments`, `/v1/services/{id}/start|stop|restart`, `/v1/databases/{id}`, `/v1/backups`, `/v1/restores/{id}`.
+  4. It has its own credentials (`AGENT_TOKEN`), not a User session.
+- **Use case contribution:** heartbeat, on-demand TLS certificate authorization, and execution of the runtime operations the Control Plane requests (see Figures 8a–8c).
+- **Not actors:** the Caddy admin API (programmed by the Agent, it does not interact with the Control Plane), the Docker daemon, internal PostgreSQL/Redis.
+- **Boundary note:** Caddy itself calls `GET /api/internal/caddy/ask` for on-demand TLS. That call is made by Caddy, not the Node Agent. In the diagrams that call is attributed to the Server Instance actor because one node runs the Agent and Caddy as one runtime unit, and attributing it to the actor keeps the system boundary clear. In code, the endpoint is authenticated with the same `AGENT_TOKEN` — the token of that node — so the actor attribution is consistent.
 
-### B.3 Pengunjung Publik
+### B.3 Public Visitor
 
-Aktor tanpa autentikasi untuk `POST /api/abuse-reports`. Berbeda dari Customer
-karena tidak memiliki sesi, Organisasi, maupun wewenang apa pun di console.
-Dibatasi _rate limit_ per IP dan tantangan aritmetika `3 + 4`
-(`lib/platform/abuse.ts`, `app/abuse-report/page.tsx`).
+An unauthenticated actor for `POST /api/abuse-reports`. Different from a Customer because it has no session, Organization, or authority in the console. Limited by a per-IP _rate limit_ and an arithmetic challenge `3 + 4` (`lib/platform/abuse.ts`, `app/abuse-report/page.tsx`).
 
 ### B.4 Platform Admin
 
-Aktor manusia lintas Organisasi, ditentukan oleh `PLATFORM_ADMIN_EMAILS`
-(`lib/platform/platform-admin.ts`, `app/admin/layout.tsx`). Memakai **Admin
-Console** (`/admin/**`) yang disalin verbatim dari stealth-forge (ADR-0008).
-Tidak memakai dashboard user dan tidak membutuhkan keanggotaan Organisasi.
+A human cross-Organization actor, determined by `PLATFORM_ADMIN_EMAILS` (`lib/platform/platform-admin.ts`, `app/admin/layout.tsx`). It uses the **Admin Console** (`/admin/**`) copied verbatim from stealth-forge (ADR-0008). It does not use the user dashboard and needs no Organization membership.
 
-### B.5 Aktor yang **tidak** ditambahkan (dan alasannya)
+### B.5 Actors **not** added (and why)
 
-| Kandidat                | Alasan tidak dijadikan aktor                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Worker / scheduler      | Komponen internal Control Plane (`worker/index.mts`); tidak punya antarmuka eksternal                         |
-| Caddy                   | Infrastruktur pasif; diprogram Agent lewat admin API                                                          |
-| PostgreSQL, Redis       | Penyimpanan internal; Redis bahkan opsional (ADR-0009)                                                        |
-| GitHub/Google OAuth     | Provider eksternal opsional; muncul sebagai tombol “Coming soon” bila belum dikonfigurasi, bukan aktor sistem |
-| Email provider (Resend) | Belum terpasang; tautan reset hanya ditulis ke log server (`lib/auth-config.ts`)                              |
+| Candidate               | Why it is not made an actor                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Worker / scheduler      | Internal Control Plane component (`worker/index.mts`); no external interface                                    |
+| Caddy                   | Passive infrastructure; programmed by the Agent through the admin API                                          |
+| PostgreSQL, Redis       | Internal storage; Redis is even optional (ADR-0009)                                                            |
+| GitHub/Google OAuth     | Optional external provider; appears as a "Coming soon" button when unconfigured, not a system actor             |
+| Email provider (Resend) | Not installed yet; the reset link is only written to the server log (`lib/auth-config.ts`)                       |
 
 ---
 
-## C. Identifikasi Use Case
+## C. Use Case Identification
 
-Legenda status: **✅ berjalan** = ada UI + API + efek nyata; **🟡 sebagian** =
-jalur ada tetapi dibatasi/bergantung konfigurasi; **🚧 rencana** = belum ada.
+Status legend: **✅ working** = has UI + API + real effect; **🟡 partial** = the path exists but is limited/config-dependent; **🚧 planned** = not there yet.
 
-| No    | Nama Use Case                           | Aktor                         | Deskripsi aktivitas                                               | Hasil yang diharapkan                                                         | Status                   |
+| No    | Use Case Name                           | Actor                         | Activity description                                              | Expected result                                                               | Status                   |
 | ----- | --------------------------------------- | ----------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------ |
-| UC-01 | Mendaftar Akun                          | Customer                      | Mengisi username, email, password di `/signup`                    | User dibuat, Organisasi personal + Member `owner` otomatis, sesi aktif        | ✅                       |
-| UC-02 | Masuk ke Aplikasi                       | Customer                      | Login email/password, opsi _remember_                             | Sesi basis data dibuat, diarahkan ke `/dashboard`                             | ✅                       |
-| UC-03 | Keluar dari Aplikasi                    | Customer                      | Menekan _Log out_                                                 | Sesi dihapus, kembali ke halaman login                                        | ✅                       |
-| UC-04 | Mereset Password                        | Customer                      | `/forgot-password` → tautan `/reset-password`                     | Password baru tersimpan; tautan dicatat pada log server                       | 🟡 (belum ada email)     |
-| UC-05 | Membuat Organisasi                      | Customer                      | Form “Create a new organization”                                  | Organisasi baru dengan pemohon sebagai `owner`                                | ✅                       |
-| UC-06 | Memilih Organisasi Aktif                | Customer                      | Memilih kartu Organisasi di `/dashboard/organizations`            | `session.activeOrganizationId` berganti                                       | ✅                       |
-| UC-07 | Menerima Undangan Organisasi            | Customer                      | Membuka `/invite/[id]` lalu _Accept_                              | Member baru masuk Organisasi dengan peran undangan                            | ✅                       |
-| UC-08 | Memperbarui Identitas Organisasi        | Customer (owner)              | Ubah nama/slug di `/dashboard/settings`                           | Nama dan slug Organisasi diperbarui + audit                                   | ✅                       |
-| UC-09 | Mengundang Anggota                      | Customer (owner/admin)        | Modal _Invite_ → peran `admin`/`member`                           | Invitation 7 hari + URL undangan                                              | ✅                       |
-| UC-10 | Mengubah Peran Anggota                  | Customer (owner/admin)        | Pilih peran baru pada tabel anggota                               | Peran Member berubah (owner terakhir dilindungi)                              | ✅                       |
-| UC-11 | Menghapus Anggota                       | Customer (owner)              | Konfirmasi hapus anggota                                          | Member dikeluarkan dari Organisasi                                            | ✅                       |
-| UC-12 | Membatalkan Undangan                    | Customer (owner/admin)        | _Cancel_ pada daftar undangan                                     | Invitation menjadi tidak berlaku                                              | ✅                       |
-| UC-13 | Keluar dari Organisasi                  | Customer                      | _Leave organization_                                              | Keanggotaan dihapus; Organisasi aktif dialihkan                               | ✅                       |
-| UC-14 | Menghapus Organisasi                    | Customer (owner)              | Ketik nama Organisasi lalu hapus                                  | Organisasi, undangan, dan keanggotaan dihapus                                 | ✅                       |
-| UC-15 | Memantau Penggunaan & Kuota             | Customer                      | Buka `/dashboard/usage`, tombol _Refresh_                         | Snapshot CPU/RAM/Volume/DB dan status kuota terbaru                           | ✅                       |
-| UC-16 | Membuat Project                         | Customer (owner/admin)        | Modal “New project” (nama + slug)                                 | Project dibuat (kuota 3/Organisasi)                                           | ✅                       |
-| UC-17 | Melihat Daftar Project                  | Customer                      | Halaman `/dashboard/projects`                                     | Ringkasan Project, jumlah Service & Database                                  | ✅                       |
-| UC-18 | Memperbarui Project                     | Customer (owner/admin)        | Tab _Settings_ Project → _Save Changes_                           | Nama/slug Project diperbarui                                                  | ✅                       |
-| UC-19 | Menghapus Project                       | Customer (owner/admin)        | Ketik nama Project → _Delete Permanently_                         | Project beserta turunannya dihapus                                            | ✅                       |
-| UC-20 | Membuat Service                         | Customer (owner/admin)        | Modal “New Service” (repo, branch, Dockerfile, port, health path) | Service + Platform Subdomain dibuat                                           | ✅                       |
-| UC-21 | Melihat Detail Service                  | Customer                      | Tab Deployments/Environment/Domains/Runtime/Settings              | Status, konfigurasi, dan kebutuhan redeploy                                   | ✅                       |
-| UC-22 | Menghapus Service                       | Customer (owner/admin)        | Ketik nama Service → hapus                                        | Service dan runtime-nya dibersihkan (best effort)                             | ✅                       |
-| UC-23 | Men-deploy Service                      | Customer (semua peran)        | Tombol _Deploy_ di tab Deployments                                | Deployment `queued`→`building`→`deploying`→`running`                          | ✅                       |
-| UC-24 | Men-deploy Ulang (Redeploy)             | Customer (owner/admin)        | _Redeploy_ pada riwayat Deployment                                | Deployment baru yang membangun commit yang sama                               | ✅                       |
-| UC-25 | Membatalkan Deployment                  | Customer (owner/admin)        | _Cancel_ saat Deployment aktif                                    | Build dihentikan, container/image sisa dibersihkan                            | ✅                       |
-| UC-26 | Melihat Riwayat & Log Build             | Customer                      | Buka riwayat lalu lihat log                                       | Riwayat Deployment dan log Build (retensi 7 hari)                             | ✅                       |
-| UC-27 | Menghentikan Service                    | Customer (owner/admin)        | _Stop_ di tab Runtime                                             | Container berhenti, hostname berhenti menjawab                                | ✅                       |
-| UC-28 | Menjalankan Service                     | Customer (owner/admin)        | _Start_                                                           | Container yang sama hidup kembali (data layer tetap)                          | ✅                       |
-| UC-29 | Me-restart Service                      | Customer (owner/admin)        | _Restart_                                                         | Container dijalankan ulang tanpa mengubah konfigurasi                         | ✅                       |
-| UC-30 | Melihat Log Runtime                     | Customer                      | Buka panel log                                                    | Log container mengalir (tail 200, buffer 500 baris)                           | ✅                       |
-| UC-31 | Mengelola Environment Variable          | Customer (owner/admin)        | Tambah/Ubah/Hapus, _Reveal_ nilai                                 | Variabel tersimpan terenkripsi; Service ditandai perlu redeploy               | ✅                       |
-| UC-32 | Mengelola Volume                        | Customer (owner/admin)        | Tambah Volume (mount path, ukuran) / hapus                        | Volume Docker disiapkan pada Deployment berikutnya; hapus meminta Agent       | ✅                       |
-| UC-33 | Menyediakan Database                    | Customer (owner/admin)        | Pilih engine (PostgreSQL/MySQL) → _Provision_                     | Schema + role di server bersama dibuat Agent; kredensial disegel              | ✅                       |
-| UC-34 | Melihat Detail Database                 | Customer                      | Tab Database pada Project                                         | Engine, versi, pemakaian storage, status phpMyAdmin                           | ✅                       |
-| UC-35 | Menampilkan Password Database           | Customer (owner/admin)        | Tombol _Reveal_ / salin                                           | Password dikembalikan sesuai permintaan + audit (bukan di HTML)               | ✅                       |
-| UC-36 | Merotasi Kredensial Database            | Customer (owner/admin)        | _Rotate Password_                                                 | Password role diganti Agent; Service perlu redeploy                           | ✅                       |
-| UC-37 | Menghapus Database                      | Customer (owner/admin)        | Ketik nama Project → hapus                                        | Schema+role dihapus Agent, lalu baris Database                                | ✅                       |
-| UC-38 | Membuka phpMyAdmin                      | Customer (owner/admin, MySQL) | _Open phpMyAdmin_                                                 | Token SSO 60 detik sekali pakai → sesi phpMyAdmin                             | ✅ (MySQL)               |
-| UC-39 | Menambahkan Custom Domain               | Customer (owner/admin)        | Tambah hostname ke Service                                        | Domain `pending` + instruksi TXT/CNAME                                        | ✅                       |
-| UC-40 | Memverifikasi Custom Domain             | Customer (owner/admin)        | _Verify_                                                          | DNS/TXT cocok → route dipasang, sertifikat `issued`                           | ✅                       |
-| UC-41 | Menghapus Custom Domain                 | Customer (owner/admin)        | Hapus pada daftar Domain                                          | Route dan status sertifikat dibersihkan                                       | ✅                       |
-| UC-42 | Melihat Daftar Backup                   | Customer                      | `/dashboard/backups`                                              | Daftar Backup Database/Volume/platform + status                               | ✅                       |
-| UC-43 | Memulihkan Backup                       | Customer (owner/admin)        | Ketik nama target → _Restore_                                     | Restore diantrekan; Service terkait dihentikan lalu dinyalakan                | ✅                       |
-| UC-44 | Melihat Status Restore                  | Customer                      | Panel restore                                                     | Status `pending`/`running`/`completed`/`failed`                               | ✅                       |
-| UC-45 | Melaporkan Konten Abuse                 | Pengunjung Publik             | Form `/abuse-report`                                              | Laporan tersimpan dengan status `new`                                         | ✅                       |
-| UC-46 | Melihat Overview Platform               | Platform Admin                | Halaman `/admin`                                                  | Kesehatan komponen, jumlah operasi, Deployment terbaru                        | ✅                       |
-| UC-47 | Memantau Infrastruktur                  | Platform Admin                | `/admin/infrastructure`                                           | Daftar node, worker, dan grafik resource                                      | ✅                       |
-| UC-48 | Menelusuri Log, Trace & Error           | Platform Admin                | `/admin/logs`, `/admin/traces`, `/admin/errors`                   | Tail log Build, daftar error group; trace masih kosong                        | 🟡 (trace kosong)        |
-| UC-49 | Melihat Antrean & Agent Run             | Platform Admin                | `/admin/workers`, `/admin/runs`, `/admin/usage`                   | Daftar job/operasi durable dan ringkasan beban kerja control-plane            | ✅                       |
-| UC-50 | Mengelola Insiden                       | Platform Admin                | `/admin/incidents`                                                | Buat insiden, ubah status, tambah event                                       | ✅                       |
-| UC-51 | Melihat Daftar Akun                     | Platform Admin                | `/admin/users`                                                    | Daftar akun, status verifikasi, provider, sign-in terakhir                    | ✅                       |
-| UC-52 | Meninjau Scan Findings                  | Platform Admin                | `/admin/findings`                                                 | Temuan Trivy/ClamAV per Deployment                                            | ✅                       |
-| UC-53 | Menangani Abuse Report                  | Platform Admin                | `/admin/abuse-reports`                                            | Status laporan `new`→`triaged`→`resolved`/`dismissed`                         | ✅                       |
-| UC-54 | Menangguhkan Service/Organisasi         | Platform Admin                | Aksi suspend/unsuspend                                            | Service dihentikan dan menjawab 503 administratif                             | ✅                       |
-| UC-55 | Mengatur Provider Sign-in & Status Page | Platform Admin                | `/admin/settings`, `/admin/providers`, `/admin/status`            | Kredensial OAuth tersimpan (berlaku setelah restart); status page             | 🟡 (sebagian form lokal) |
-| UC-56 | Mengirim Heartbeat Node                 | Instance Server               | Kirim berkala tiap 30 detik                                       | `node.lastSeenAt`/`capacity` diperbarui; Deployment diblokir bila tidak sehat | ✅                       |
-| UC-57 | Meminta Otorisasi Sertifikat TLS        | Instance Server               | Caddy memanggil `GET /api/internal/caddy/ask`                     | Jawaban `allowed` hanya untuk hostname sah                                    | ✅                       |
+| UC-01 | Register an Account                     | Customer                      | Fill in username, email, password at `/signup`                    | User created, personal Organization + `owner` Member automatically, session active | ✅                       |
+| UC-02 | Sign In                                 | Customer                      | Email/password login, _remember_ option                           | Database session created, redirected to `/dashboard`                          | ✅                       |
+| UC-03 | Sign Out                                | Customer                      | Press _Log out_                                                   | Session deleted, back to the login page                                       | ✅                       |
+| UC-04 | Reset Password                          | Customer                      | `/forgot-password` → `/reset-password` link                       | New password stored; the link is written to the server log                     | 🟡 (no email yet)        |
+| UC-05 | Create an Organization                  | Customer                      | "Create a new organization" form                                  | New Organization with the requester as `owner`                                | ✅                       |
+| UC-06 | Select the Active Organization          | Customer                      | Pick an Organization card at `/dashboard/organizations`           | `session.activeOrganizationId` changes                                        | ✅                       |
+| UC-07 | Accept an Organization Invitation       | Customer                      | Open `/invite/[id]` then _Accept_                                 | New Member joins the Organization with the invited role                        | ✅                       |
+| UC-08 | Update the Organization Identity        | Customer (owner)              | Change the name/slug at `/dashboard/settings`                     | Organization name and slug updated + audit                                    | ✅                       |
+| UC-09 | Invite Members                          | Customer (owner/admin)        | _Invite_ modal → `admin`/`member` role                            | 7-day Invitation + invitation URL                                             | ✅                       |
+| UC-10 | Change a Member's Role                  | Customer (owner/admin)        | Pick a new role in the member table                               | Member role changes (last owner protected)                                    | ✅                       |
+| UC-11 | Remove a Member                         | Customer (owner)              | Confirm member removal                                            | Member is removed from the Organization                                       | ✅                       |
+| UC-12 | Cancel an Invitation                    | Customer (owner/admin)        | _Cancel_ in the invitation list                                   | Invitation becomes invalid                                                    | ✅                       |
+| UC-13 | Leave an Organization                   | Customer                      | _Leave organization_                                              | Membership removed; active Organization switched                              | ✅                       |
+| UC-14 | Delete an Organization                  | Customer (owner)              | Type the Organization name then delete                            | Organization, invitations, and memberships deleted                            | ✅                       |
+| UC-15 | Monitor Usage & Quota                   | Customer                      | Open `/dashboard/usage`, the _Refresh_ button                     | Latest CPU/RAM/Volume/DB snapshot and quota status                            | ✅                       |
+| UC-16 | Create a Project                        | Customer (owner/admin)        | "New project" modal (name + slug)                                 | Project created (quota 3/Organization)                                        | ✅                       |
+| UC-17 | View the Project List                   | Customer                      | `/dashboard/projects` page                                        | Project summary, Service & Database counts                                    | ✅                       |
+| UC-18 | Update a Project                        | Customer (owner/admin)        | Project _Settings_ tab → _Save Changes_                           | Project name/slug updated                                                     | ✅                       |
+| UC-19 | Delete a Project                        | Customer (owner/admin)        | Type the Project name → _Delete Permanently_                      | Project and its children deleted                                              | ✅                       |
+| UC-20 | Create a Service                        | Customer (owner/admin)        | "New Service" modal (repo, branch, Dockerfile, port, health path) | Service + Platform Subdomain created                                          | ✅                       |
+| UC-21 | View Service Details                    | Customer                      | Deployments/Environment/Domains/Runtime/Settings tabs             | Status, configuration, and redeploy needs                                     | ✅                       |
+| UC-22 | Delete a Service                        | Customer (owner/admin)        | Type the Service name → delete                                    | Service and its runtime cleaned up (best effort)                              | ✅                       |
+| UC-23 | Deploy a Service                        | Customer (all roles)          | _Deploy_ button in the Deployments tab                            | Deployment `queued`→`building`→`deploying`→`running`                          | ✅                       |
+| UC-24 | Redeploy                                | Customer (owner/admin)        | _Redeploy_ in the Deployment history                              | A new Deployment building the same commit                                     | ✅                       |
+| UC-25 | Cancel a Deployment                     | Customer (owner/admin)        | _Cancel_ while a Deployment is active                             | Build stopped, leftover container/image cleaned                              | ✅                       |
+| UC-26 | View Build History & Logs               | Customer                      | Open the history then view the logs                               | Deployment history and Build logs (7-day retention)                           | ✅                       |
+| UC-27 | Stop a Service                          | Customer (owner/admin)        | _Stop_ in the Runtime tab                                         | Container stopped, hostname stops answering                                   | ✅                       |
+| UC-28 | Start a Service                         | Customer (owner/admin)        | _Start_                                                           | The same container comes back (data layer preserved)                          | ✅                       |
+| UC-29 | Restart a Service                       | Customer (owner/admin)        | _Restart_                                                         | Container run again without changing configuration                           | ✅                       |
+| UC-30 | View the Runtime Log                    | Customer                      | Open the log panel                                                | Container logs stream (tail 200, 500-line buffer)                             | ✅                       |
+| UC-31 | Manage Environment Variables            | Customer (owner/admin)        | Add/Change/Delete, _Reveal_ a value                               | Variables stored encrypted; the Service is marked as needing a redeploy       | ✅                       |
+| UC-32 | Manage Volumes                          | Customer (owner/admin)        | Add a Volume (mount path, size) / delete                          | Docker Volume prepared on the next Deployment; deleting asks the Agent        | ✅                       |
+| UC-33 | Provision a Database                    | Customer (owner/admin)        | Pick an engine (PostgreSQL/MySQL) → _Provision_                    | Schema + role created on the shared server by the Agent; credentials sealed   | ✅                       |
+| UC-34 | View Database Details                   | Customer                      | Database tab in the Project                                       | Engine, version, storage usage, phpMyAdmin status                             | ✅                       |
+| UC-35 | Reveal a Database Password              | Customer (owner/admin)        | _Reveal_ / copy button                                            | Password returned on request + audit (never in the HTML)                      | ✅                       |
+| UC-36 | Rotate Database Credentials             | Customer (owner/admin)        | _Rotate Password_                                                 | Role password changed by the Agent; the Service needs a redeploy              | ✅                       |
+| UC-37 | Delete a Database                       | Customer (owner/admin)        | Type the Project name → delete                                    | Schema+role removed by the Agent, then the Database row                       | ✅                       |
+| UC-38 | Open phpMyAdmin                         | Customer (owner/admin, MySQL) | _Open phpMyAdmin_                                                 | Single-use 60-second SSO token → phpMyAdmin session                           | ✅ (MySQL)               |
+| UC-39 | Add a Custom Domain                     | Customer (owner/admin)        | Add a hostname to the Service                                     | Domain `pending` + TXT/CNAME instructions                                     | ✅                       |
+| UC-40 | Verify a Custom Domain                  | Customer (owner/admin)        | _Verify_                                                          | DNS/TXT matches → route installed, certificate `issued`                       | ✅                       |
+| UC-41 | Delete a Custom Domain                  | Customer (owner/admin)        | Delete in the Domain list                                         | Route and certificate status cleaned up                                       | ✅                       |
+| UC-42 | View the Backup List                    | Customer                      | `/dashboard/backups`                                              | List of Database/Volume/platform Backups + status                             | ✅                       |
+| UC-43 | Restore a Backup                        | Customer (owner/admin)        | Type the target name → _Restore_                                  | Restore queued; the related Service stopped then started                      | ✅                       |
+| UC-44 | View Restore Status                     | Customer                      | The restore panel                                                 | Status `pending`/`running`/`completed`/`failed`                               | ✅                       |
+| UC-45 | Report Abuse Content                    | Public Visitor                | The `/abuse-report` form                                          | Report stored with status `new`                                               | ✅                       |
+| UC-46 | View the Platform Overview              | Platform Admin                | The `/admin` page                                                 | Component health, operation counts, latest Deployments                        | ✅                       |
+| UC-47 | Monitor Infrastructure                  | Platform Admin                | `/admin/infrastructure`                                           | Node list, workers, and resource charts                                       | ✅                       |
+| UC-48 | Browse Logs, Traces & Errors            | Platform Admin                | `/admin/logs`, `/admin/traces`, `/admin/errors`                   | Build log tail, error group list; traces still empty                          | 🟡 (empty traces)        |
+| UC-49 | View the Queue & Agent Runs             | Platform Admin                | `/admin/workers`, `/admin/runs`, `/admin/usage`                   | Durable job/operation list and control-plane workload summary                 | ✅                       |
+| UC-50 | Manage Incidents                        | Platform Admin                | `/admin/incidents`                                                | Create incidents, change status, add events                                   | ✅                       |
+| UC-51 | View the Account List                   | Platform Admin                | `/admin/users`                                                    | Account list, verification status, provider, last sign-in                     | ✅                       |
+| UC-52 | Review Scan Findings                    | Platform Admin                | `/admin/findings`                                                 | Trivy/ClamAV findings per Deployment                                          | ✅                       |
+| UC-53 | Handle Abuse Reports                    | Platform Admin                | `/admin/abuse-reports`                                            | Report status `new`→`triaged`→`resolved`/`dismissed`                          | ✅                       |
+| UC-54 | Suspend a Service/Organization          | Platform Admin                | Suspend/unsuspend actions                                         | Service stopped and answering an administrative 503                           | ✅                       |
+| UC-55 | Manage Sign-in Providers & Status Page  | Platform Admin                | `/admin/settings`, `/admin/providers`, `/admin/status`            | OAuth credentials stored (effective after a restart); status page             | 🟡 (some local form state) |
+| UC-56 | Send a Node Heartbeat                   | Server Instance               | Send periodically every 30 seconds                                | `node.lastSeenAt`/`capacity` updated; Deployments blocked when unhealthy       | ✅                       |
+| UC-57 | Request TLS Certificate Authorization   | Server Instance               | Caddy calls `GET /api/internal/caddy/ask`                         | An `allowed` answer only for legitimate hostnames                             | ✅                       |
 
-### C.1 Ringkasan status fitur
+### C.1 Feature status summary
 
-**Sudah berjalan (utama):** autentikasi, organisasi & peran, Project, Service,
-Deployment (trigger/redeploy/cancel/log), runtime start/stop/restart/log,
-Environment Variable + reveal, Volume, Database dua engine, password reveal,
-rotasi, hapus, phpMyAdmin SSO (MySQL), Custom Domain + verifikasi, Backup &
-Restore, kuota, abuse report publik, seluruh panel Admin Console, heartbeat dan
-otorisasi TLS.
+**Already working (main):** authentication, organizations & roles, Project, Service, Deployment (trigger/redeploy/cancel/log), runtime start/stop/restart/log, Environment Variables + reveal, Volume, two-engine Database, password reveal, rotation, delete, phpMyAdmin SSO (MySQL), Custom Domain + verification, Backup & Restore, quota, public abuse reports, the whole Admin Console, heartbeat and TLS authorization.
 
-**Sudah dibuat tetapi belum selesai / bergantung konfigurasi:**
+**Built but not finished / configuration-dependent:**
 
-| Fitur                          | Kondisi sebenarnya                                                 | Dasar                                                          |
-| ------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Reset password                 | Tautan hanya ditulis ke log server; belum ada pengiriman email     | `lib/auth-config.ts` (`sendResetPassword`)                     |
-| Verifikasi email               | `requireEmailVerification: false`                                  | `lib/auth-config.ts`                                           |
-| OAuth Google/GitHub            | Tombol _Coming soon_ sampai kredensial disimpan admin              | `components/auth-form.tsx`, `lib/platform/oauth-providers.ts`  |
-| phpMyAdmin                     | Hanya Database MySQL; PostgreSQL tidak punya jalur ini             | `lib/platform/databases.ts`, `app/api/phpmyadmin/sso/route.ts` |
-| Public Database Proxy          | **Sengaja dinonaktifkan**; selalu `409 database_proxy_unsupported` | `lib/platform/databases.ts`, ADR-0012                          |
-| Traces                         | Endpoint menjawab daftar kosong (belum ada kolektor OTLP)          | `app/api/admin/telemetry/traces/route.ts`                      |
-| Status error group             | Perubahan status divalidasi lalu diakui, belum dipersist           | `app/api/admin/telemetry/errors/[fingerprint]/status/route.ts` |
-| Plan langganan                 | Selalu `free`; perubahan plan diakui tanpa kolom plan              | `app/api/admin/accounts/[accountID]/plan/route.ts`             |
-| Form Settings admin            | Sebagian switch/field hanya state lokal                            | `features/admin/settings/settings-page.tsx`                    |
-| Agent catalog / eksekusi agent | Katalog kosong, `ready:false`                                      | `app/api/admin/agent-catalog/route.ts`                         |
+| Feature                        | Actual condition                                                    | Basis                                                          |
+| ------------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Password reset                 | The link is only written to the server log; no email delivery yet    | `lib/auth-config.ts` (`sendResetPassword`)                     |
+| Email verification             | `requireEmailVerification: false`                                   | `lib/auth-config.ts`                                           |
+| Google/GitHub OAuth            | _Coming soon_ button until an admin stores credentials               | `components/auth-form.tsx`, `lib/platform/oauth-providers.ts`  |
+| phpMyAdmin                     | MySQL Databases only; PostgreSQL has no such path                    | `lib/platform/databases.ts`, `app/api/phpmyadmin/sso/route.ts` |
+| Public Database Proxy          | **Deliberately disabled**; always `409 database_proxy_unsupported`  | `lib/platform/databases.ts`, ADR-0012                          |
+| Traces                         | The endpoint answers with an empty list (no OTLP collector yet)      | `app/api/admin/telemetry/traces/route.ts`                      |
+| Error group status             | Status changes are validated then acknowledged, not persisted        | `app/api/admin/telemetry/errors/[fingerprint]/status/route.ts` |
+| Subscription plan              | Always `free`; plan changes are acknowledged with no plan column     | `app/api/admin/accounts/[accountID]/plan/route.ts`             |
+| Admin Settings form            | Some switches/fields are local state only                            | `features/admin/settings/settings-page.tsx`                    |
+| Agent catalog / agent execution| Empty catalog, `ready:false`                                        | `app/api/admin/agent-catalog/route.ts`                         |
 
-**Masih berupa rencana:** email transaksional (Resend), OAuth aktif tanpa
-konfigurasi, billing/plan berbayar, kolektor telemetri (log/trace OTLP),
-auto-deploy lewat webhook Git (tidak ditemukan kode webhook), profil/avatar,
-dan Redis sebagai cache wajib (opsional per ADR-0009).
+**Still planned:** transactional email (Resend), active OAuth without configuration, paid billing/plans, telemetry collectors (OTLP logs/traces), auto-deploy through a Git webhook (no webhook code found), profile/avatar, and Redis as a required cache (optional per ADR-0009).
 
 ---
 
-## D. Use Case Diagram
+## D. Use Case Diagrams
 
-Sepuluh diagram berikut membagi sistem per modul agar tidak padat. Semua berada
-di `docs/use-case/diagrams/`.
+The ten diagrams below split the system per module so it is not crowded. All live in `docs/use-case/diagrams/`.
 
-**Aturan pemetaan aktor Instance Server pada diagram.** Node Agent hanya
-diasosiasikan dengan use case yang **pekerjaan utamanya dijalankan di node** —
-build/deploy, hapus Service beserta container & route-nya, stop/start/restart,
-stream log container, Volume, schema Database, verifikasi/hapus Custom Domain,
-Restore, dan suspensi. Use case yang datanya **dibaca dari PostgreSQL milik
-Control Plane** (UC-26 riwayat & log Build, UC-34 detail Database, UC-42 daftar
-Backup, UC-44 status Restore) tidak diasosiasikan dengan Node Agent walaupun
-datanya pernah berasal dari Agent. UC-31 (Environment Variable) juga tidak:
-nilainya baru dikirim ke Agent sebagai bagian dari UC-23. UC-15 (Penggunaan &
-Kuota) hanya membaca metrik pasif `GET /v1/usage` yang kegagalannya ditoleransi,
-sehingga tidak digambar sebagai interaksi dengan aktor.
+**Attribution rule for the Server Instance actor in the diagrams.** The Node Agent is only associated with use cases whose **main work runs on the node** — build/deploy, deleting a Service with its container & route, stop/start/restart, container log streaming, Volume, Database schema, Custom Domain verification/deletion, Restore, and suspension. Use cases whose data is **read from the Control Plane's PostgreSQL** (UC-26 Build history & logs, UC-34 Database details, UC-42 Backup list, UC-44 Restore status) are not associated with the Node Agent even though their data once came from the Agent. UC-31 (Environment Variables) is not either: its values are only sent to the Agent as part of UC-23. UC-15 (Usage & Quota) only reads the passive `GET /v1/usage` metric whose failure is tolerated, so it is not drawn as an interaction with the actor.
 
-### Gambar 1 — Peta Aktor dan Modul Sistem
+### Figure 1 — Actor and System Module Map
 
-Menunjukkan empat aktor dan pengelompokan 57 use case ke delapan modul. Berguna
-sebagai peta navigasi sebelum membaca diagram rinci: modul 1–5 untuk Customer,
-modul 6 untuk Pengunjung Publik, modul 7 untuk Platform Admin, dan modul 8 untuk
-Instance Server. Instance Server juga menarik garis ke modul 3, 4, 5, dan 7
-karena sebagian use case di sana mengubah keadaan di node (lihat Gambar 8b–8c).
+Shows the four actors and the grouping of the 57 use cases into eight modules. Useful as a navigation map before reading the detailed diagrams: modules 1–5 for the Customer, module 6 for the Public Visitor, module 7 for the Platform Admin, and module 8 for the Server Instance. The Server Instance also draws lines to modules 3, 4, 5, and 7 because some use cases there change state on the node (see Figures 8b–8c).
 
-![Gambar 1 — Peta Aktor dan Modul Sistem](diagrams/01-overview.svg)
+![Figure 1 — Actor and System Module Map](diagrams/01-overview.svg)
 
-### Gambar 2 — Autentikasi dan Onboarding
+### Figure 2 — Authentication and Onboarding
 
-![Gambar 2 — Autentikasi dan Onboarding](diagrams/02-auth.svg)
+![Figure 2 — Authentication and Onboarding](diagrams/02-auth.svg)
 
-### Gambar 3 — Organisasi, Tim, dan Kuota
+### Figure 3 — Organization, Team, and Quota
 
-![Gambar 3 — Organisasi, Tim, dan Kuota](diagrams/03-team.svg)
+![Figure 3 — Organization, Team, and Quota](diagrams/03-team.svg)
 
-### Gambar 4 — Project dan Service
+### Figure 4 — Project and Service
 
-![Gambar 4 — Project dan Service](diagrams/04-project-service.svg)
+![Figure 4 — Project and Service](diagrams/04-project-service.svg)
 
-### Gambar 5 — Deployment dan Runtime Service
+### Figure 5 — Deployment and Service Runtime
 
-![Gambar 5 — Deployment dan Runtime Service](diagrams/05-deployment.svg)
+![Figure 5 — Deployment and Service Runtime](diagrams/05-deployment.svg)
 
-### Gambar 6 — Database, Custom Domain, dan Backup
+### Figure 6 — Database, Custom Domain, and Backup
 
-![Gambar 6 — Database, Custom Domain, dan Backup](diagrams/06-data.svg)
+![Figure 6 — Database, Custom Domain, and Backup](diagrams/06-data.svg)
 
-### Gambar 7 — Layanan Publik dan Admin Console
+### Figure 7 — Public Services and the Admin Console
 
-![Gambar 7 — Layanan Publik dan Admin Console](diagrams/07-public.svg)
+![Figure 7 — Public Services and the Admin Console](diagrams/07-public.svg)
 
-### Gambar 8a — Use Case yang Dipicu Sendiri oleh Node Agent
+### Figure 8a — Use Cases Initiated by the Node Agent Itself
 
-Dua use case ini berasal dari Instance Server: Node Agent mengirim heartbeat
-setiap 30 detik dan Caddy meminta otorisasi sertifikat TLS on-demand. Panahnya
-`IS --> use case`, artinya Node Agent adalah aktor di luar batas sistem yang
-berinteraksi dengan fungsi sistem, bukan bagian dari sistem.
+These two use cases come from the Server Instance: the Node Agent sends a heartbeat every 30 seconds and Caddy requests on-demand TLS certificate authorization. Their arrows are `IS --> use case`, meaning the Node Agent is an actor outside the system boundary interacting with system functions, not part of the system.
 
-![Gambar 8a — Use Case yang Dipicu Sendiri oleh Node Agent](diagrams/08a-node-initiated.svg)
+![Figure 8a — Use Cases Initiated by the Node Agent Itself](diagrams/08a-node-initiated.svg)
 
-### Gambar 8b — Operasi Runtime atas Permintaan Control Plane
+### Figure 8b — Runtime Operations Requested by the Control Plane
 
-Operasi yang mengubah container atau route: deploy/redeploy/cancel, hapus
-Service, stop/start/restart, log runtime, dan Volume. Use case-nya sama dengan
-Gambar 4 dan 5, tetapi di sini yang digambar adalah sisi aktor sistemnya.
+Operations that change a container or route: deploy/redeploy/cancel, delete a Service, stop/start/restart, runtime logs, and Volume. The use cases are the same as in Figures 4 and 5, but here the system actor side is drawn.
 
-![Gambar 8b — Operasi Runtime atas Permintaan Control Plane](diagrams/08b-node-runtime.svg)
+![Figure 8b — Runtime Operations Requested by the Control Plane](diagrams/08b-node-runtime.svg)
 
-### Gambar 8c — Data dan Suspensi atas Permintaan Control Plane
+### Figure 8c — Data and Suspension Requested by the Control Plane
 
-Operasi yang menyentuh data atau trafik publik: provision/rotate/hapus Database,
-verifikasi dan hapus Custom Domain, Restore Backup, serta suspensi Service.
-Sebagian use case ini juga muncul di Gambar 6 dan 7.
+Operations that touch data or public traffic: provision/rotate/delete a Database, verify and delete a Custom Domain, Restore a Backup, and suspend a Service. Some of these use cases also appear in Figures 6 and 7.
 
-![Gambar 8c — Data dan Suspensi atas Permintaan Control Plane](diagrams/08c-node-data-platform.svg)
+![Figure 8c — Data and Suspension Requested by the Control Plane](diagrams/08c-node-data-platform.svg)
 
 ---
 
-## E. Deskripsi Setiap Use Case
-
-Format: **Aktor · Tujuan · Prasyarat · Alur utama · Alur alternatif · Kondisi akhir.**
-Karena jumlahnya 57, use case dengan pola serupa dikelompokkan dalam satu blok
-tetapi tetap dijelaskan satu per satu.
-
-### E.1 Modul Autentikasi dan Onboarding
+## E. Description of Each Use Case
 
-#### UC-01 Mendaftar Akun
-
-- **Aktor:** Customer (belum terautentikasi)
-- **Tujuan:** membuat akun dan ruang kerja pertama.
-- **Prasyarat:** belum ada sesi; username, email, password valid.
-- **Alur utama:** buka `/signup` → isi username/email/password → `signUp.email` →
-  trigger `platform_create_personal_organization` membuat Organisasi personal →
-  Member `owner` dibuat → sesi dibuat → diarahkan ke dashboard.
-- **Alur alternatif:** email/username sudah dipakai → pesan error, akun tidak dibuat.
-- **Kondisi akhir:** User, Organisasi personal, dan Member `owner` ada; sesi aktif.
-
-#### UC-02 Masuk ke Aplikasi
+Format: **Actor · Goal · Precondition · Main flow · Alternative flow · End condition.**
+Because there are 57, use cases with a similar pattern are grouped in one block but still described one by one.
 
-- **Aktor:** Customer
-- **Tujuan:** memperoleh sesi.
-- **Prasyarat:** akun terdaftar.
-- **Alur utama:** `/login` → email+password → Better Auth memverifikasi → sesi
-  basis data dibuat (30 hari, refresh harian) → `/dashboard`.
-- **Alur alternatif:** kredensial salah → error tanpa sesi; provider OAuth belum
-  dikonfigurasi → tombol _Coming soon_.
-- **Kondisi akhir:** sesi aktif dengan `activeOrganizationId` bila ada.
-
-#### UC-03 Keluar dari Aplikasi
+### E.1 Authentication and Onboarding Module
 
-- **Aktor:** Customer · **Prasyarat:** sesi aktif.
-- **Alur utama:** menu pengguna → _Log out_ → `signOut` → sesi dihapus → `/`.
-- **Kondisi akhir:** tidak ada sesi.
-
-#### UC-04 Mereset Password
-
-- **Aktor:** Customer · **Prasyarat:** akun dengan email.
-- **Alur utama:** `/forgot-password` → Better Auth membuat token & URL →
-  `sendResetPassword` menulis tautan ke log server + audit → pengguna membuka
-  `/reset-password` → password baru disimpan.
-- **Alur alternatif:** layanan email belum ada sehingga tautan harus diambil dari
-  log administrator.
-- **Kondisi akhir:** password baru berlaku; tautan kedaluwarsa 1 jam.
-
-#### UC-05 Membuat Organisasi
-
-- **Aktor:** Customer · **Prasyarat:** sesi aktif.
-- **Alur utama:** `/dashboard/organizations` → _Create organization_ → isi nama →
-  `organization.create` dengan slug unik → Organisasi muncul.
-- **Alur alternatif:** nama menghasilkan slug kosong → validasi menolak.
-- **Kondisi akhir:** Organisasi baru dengan pemohon sebagai `owner`.
-
-#### UC-06 Memilih Organisasi Aktif
-
-- **Aktor:** Customer · **Prasyarat:** menjadi Member minimal satu Organisasi.
-- **Alur utama:** pilih kartu Organisasi → `setActive` → `activeOrganizationId`
-  berubah → `router.refresh`.
-- **Alur alternatif:** tidak ada Organisasi → dashboard menampilkan onboarding.
-- **Kondisi akhir:** seluruh data dashboard mengikuti Organisasi aktif.
-
-#### UC-07 Menerima Undangan Organisasi
-
-- **Aktor:** Customer · **Prasyarat:** sesi aktif dan invitation `pending`.
-- **Alur utama:** buka `/invite/[id]` → `getInvitation` menampilkan nama
-  Organisasi dan peran → _Accept_ → Member dibuat → audit `member.joined`.
-- **Alur alternatif:** belum login → diarahkan ke login dengan `returnTo`;
-  invitation kedaluwarsa → pesan “invalid or expired”.
-- **Kondisi akhir:** keanggotaan baru aktif.
-
-### E.2 Modul Organisasi, Tim, dan Kuota
-
-#### UC-08 Memperbarui Identitas Organisasi
-
-- **Aktor:** Customer (`owner`) · **Prasyarat:** Organisasi aktif, peran owner.
-- **Alur utama:** `/dashboard/settings` → ubah nama → _Save_ →
-  `organization.update` → audit `organization.updated`.
-- **Alur alternatif:** slug bentrok/format salah → pesan error.
-- **Kondisi akhir:** nama/slug baru tersimpan.
-
-#### UC-09 Mengundang Anggota
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** peran memadai.
-- **Alur utama:** tab Team → _Invite_ → email + peran → `inviteMember` →
-  tautan `/invite/<id>` berlaku 7 hari.
-- **Alur alternatif:** email sudah menjadi Member Organisasi → ditolak.
-- **Kondisi akhir:** Invitation `pending` dan dapat dibagikan.
-
-#### UC-10 Mengubah Peran Anggota
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** target adalah Member.
-- **Alur utama:** ubah pilihan peran → `PATCH /api/organizations/members/[id]` →
-  hanya `admin`/`member` diterima.
-- **Alur alternatif:** menurunkan owner terakhir → hook `beforeUpdateMemberRole`
-  menolak.
-- **Kondisi akhir:** peran tersimpan + audit.
-
-#### UC-11 Menghapus Anggota
-
-- **Aktor:** Customer (`owner`) · **Prasyarat:** peran owner.
-- **Alur utama:** _Remove_ → konfirmasi → `DELETE /api/organizations/members/[id]`.
-- **Alur alternatif:** owner terakhir → `beforeRemoveMember` menolak.
-- **Kondisi akhir:** Member keluar dari Organisasi.
-
-#### UC-12 Membatalkan Undangan
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** ada undangan `pending`.
-- **Alur utama:** _Cancel_ → `cancelInvitation` → audit `invitation.cancelled`.
-- **Kondisi akhir:** tautan undangan tidak berlaku.
-
-#### UC-13 Keluar dari Organisasi
-
-- **Aktor:** Customer · **Prasyarat:** Member (bukan owner tunggal).
-- **Alur utama:** _Leave_ → `POST /api/organizations/leave` →
-  `leaveOrganization` → audit `member.left` → Organisasi aktif dialihkan.
-- **Alur alternatif:** owner terakhir → ditolak.
-- **Kondisi akhir:** keanggotaan hilang.
-
-#### UC-14 Menghapus Organisasi
-
-- **Aktor:** Customer (`owner`) · **Prasyarat:** owner, nama Organisasi diketahui.
-- **Alur utama:** _Danger zone_ → ketik nama → konfirmasi →
-  `deleteOrganizationWithConfirmation` → sesi/undangan/anggota/organisasi dihapus
-  dalam satu transaksi.
-- **Alur alternatif:** teks konfirmasi tidak sama → transaksi dibatalkan.
-- **Kondisi akhir:** Organisasi hilang; pengguna masuk alur onboarding.
-
-#### UC-15 Memantau Penggunaan & Kuota
-
-- **Aktor:** Customer · **Prasyarat:** Organisasi aktif.
-- **Alur utama:** buka `/dashboard/usage` → `GET /api/usage` memaksa
-  `refreshOrganizationUsage` (membaca `GET /v1/usage` dari Agent sekali untuk
-  seluruh node) → menampilkan CPU, RAM, Volume, Database, dan kuota (3 Project,
-  5 Service, 2 Service/Project, 1 Database/Project, 0.5 vCPU, 512 MB, 1 GB
-  Volume, 1 GB Database, retensi log 7 hari). Worker juga menyegarkan semua
-  Organisasi setiap 5 menit.
-- **Alur alternatif:** node tidak sehat/tidak terjangkau → `loadAgentUsage`
-  mencatat error dan mengembalikan `null`, sehingga snapshot terakhir tetap
-  ditampilkan tanpa menggagalkan halaman.
-- **Kondisi akhir:** snapshot terbaru tercatat.
-
-### E.3 Modul Project dan Service
-
-#### UC-16 Membuat Project
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** sesi, kuota Project < 3.
-- **Alur utama:** `/dashboard/projects` → _New project_ → nama (+slug) →
-  `createProject` → audit `project.created`.
-- **Alur alternatif:** kuota penuh → `409 quota_exceeded`; slug tidak valid →
-  `400`.
-- **Kondisi akhir:** Project `empty` muncul di daftar.
-
-#### UC-17 Melihat Daftar Project
-
-- **Aktor:** Customer · **Prasyarat:** Organisasi aktif.
-- **Alur utama:** halaman memuat `listProjects` → kartu Project dengan jumlah
-  Service/Database dan engine.
-- **Kondisi akhir:** data terbaca; tidak ada perubahan.
-
-#### UC-18 Memperbarui Project
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** Project ada.
-- **Alur utama:** tab _Settings_ → ubah nama/slug → _Save Changes_ →
-  `PATCH /api/projects/[id]` → audit `project.updated`.
-- **Alur alternatif:** slug bentrok/format salah → error, data lama tetap.
-- **Kondisi akhir:** Project diperbarui.
-
-#### UC-19 Menghapus Project
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** nama Project diketahui.
-- **Alur utama:** ketik nama → _Delete Permanently_ → `deleteProject` → audit
-  `project.deleted`.
-- **Alur alternatif:** teks tidak sama → `confirmation_mismatch`.
-- **Catatan runtime:** baris Service/Database/Volume/Domain ikut terhapus lewat
-  `ON DELETE CASCADE`, tetapi container dan route-nya **tidak** dihapus pada
-  request ini. Instance Server membersihkannya saat _Cleanup_/`reconcile`
-  (container kandidat sisa, image lama, Volume yatim, route yang upstream-nya
-  sudah hilang), sehingga node kembali rapi tanpa menunggu Control Plane.
-- **Kondisi akhir:** Project dan turunannya dihapus; sisa runtime dibersihkan
-  Agent pada siklus berikutnya.
-
-#### UC-20 Membuat Service
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** Project ada, kuota Service
-  (2/Project, 5/Organisasi) tersedia.
-- **Alur utama:** _New Service_ → URL repo HTTPS, branch, Dockerfile, port,
-  health path → `createService` → Platform Subdomain unik dibuat → audit.
-- **Alur alternatif:** repo bukan HTTPS/berisi kredensial → ditolak; bentrok
-  hostname → dicoba ulang dengan id pendek baru.
-- **Kondisi akhir:** Service `not_deployed` siap di-deploy.
-
-#### UC-21 Melihat Detail Service
-
-- **Aktor:** Customer · **Prasyarat:** Service milik Organisasi.
-- **Alur utama:** buka `/dashboard/services/[id]` → tab Deployments, Environment,
-  Domains, Runtime, Settings; penanda `needsRedeploy` bila konfigurasi berubah.
-- **Kondisi akhir:** informasi terbaca.
-
-#### UC-22 Menghapus Service
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** nama Service diketahui.
-- **Alur utama:** ketik nama → hapus → baris Service dihapus → Control Plane
-  meminta Agent menghapus container & route (best effort).
-- **Alur alternatif:** Agent tidak terjangkau → penghapusan tetap berhasil, sisa
-  runtime dicatat di log.
-- **Kondisi akhir:** Service hilang dari daftar.
-
-### E.4 Modul Deployment dan Runtime
-
-#### UC-23 Men-deploy Service
-
-- **Aktor:** Customer (semua peran), Instance Server
-- **Prasyarat:** node sehat (heartbeat segar), tidak ada Deployment aktif, Service
-  tidak `suspended`.
-- **Alur utama:** _Deploy_ → `triggerDeployment` membuat Deployment `queued` +
-  Build Job → worker mengklaim job → memanggil Agent `/v1/builds` → log Build
-  dialirkan → Agent `/v1/deployments` menjalankan container kandidat, health
-  check, lalu memindahkan route → Deployment `running`; scan image diantrekan.
-- **Alur alternatif:** (a) node tidak sehat → `409 node_unhealthy`; (b) sudah ada
-  Deployment aktif → `409 deployment_in_progress`; (c) build/health gagal →
-  Deployment `failed`, container lama tetap melayani.
-- **Kondisi akhir:** versi baru melayani Platform Subdomain, atau versi lama tetap
-  jalan dengan catatan kegagalan.
-
-#### UC-24 Men-deploy Ulang (Redeploy)
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** ada Deployment lampau.
-- **Alur utama:** pilih Deployment → _Redeploy_ → `redeployDeployment` membuat
-  Deployment baru untuk commit yang sama → bila Build Job diantrekan, alur
-  UC-23 berjalan.
-- **Alur alternatif:** commit tidak lagi dapat diambil → Build `failed`.
-- **Kondisi akhir:** Deployment baru dengan commit terpin.
-
-#### UC-25 Membatalkan Deployment
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** Deployment `queued`/`building`.
-- **Alur utama:** _Cancel_ → `cancelDeployment` → Agent
-  `/v1/deployments/{id}/cancel` menghentikan build dan membersihkan container
-  serta image sisa; route Service yang sudah melayani tidak disentuh.
-- **Alur alternatif:** (a) status sudah `deploying`/`running`/`failed`/
-  `cancelled` → `409 deployment_not_cancellable`; (b) Agent tidak terjangkau →
-  Deployment tetap ditandai `cancelled` (agar worker tidak membangunnya), sisa
-  container dibersihkan pada _startup Cleanup_ Agent.
-- **Kondisi akhir:** Deployment `cancelled`; Service kembali `running` bila ada
-  Deployment lama yang masih melayani, atau `not_deployed` bila ini percobaan
-  pertama.
-
-#### UC-26 Melihat Riwayat & Log Build
-
-- **Aktor:** Customer · **Prasyarat:** ada riwayat Deployment.
-- **Alur utama:** panel Deployments memuat riwayat dan log Build (NDJSON) yang
-  disimpan hingga 7 hari.
-- **Kondisi akhir:** riwayat dan log terbaca.
-
-#### UC-27 Menghentikan Service
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Alur utama:** _Stop_ → Control Plane memanggil Agent
-  `/v1/services/{id}/stop` → status Service disalin dari Agent (`stopped`) dan
-  route berhenti menjawab; container tidak dihapus.
-- **Alur alternatif:** (a) belum ada container → `409 service_not_running`;
-  (b) Agent gagal/lima-ratus → `502 agent_unavailable`, status Service tidak
-  berubah.
-- **Kondisi akhir:** container berhenti tanpa dihapus.
-
-#### UC-28 Menjalankan Service
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Alur utama:** _Start_ → Agent `/start` → container yang sama hidup lagi →
-  status Service disalin (`running`).
-- **Alur alternatif:** belum ada container → `409 service_not_running`.
-- **Kondisi akhir:** status `running`.
-
-#### UC-29 Me-restart Service
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Alur utama:** _Restart_ → Agent `/restart` → konfigurasi tidak berubah.
-- **Alur alternatif:** belum ada container → `409 service_not_running`.
-- **Kondisi akhir:** container dijalankan ulang.
-
-#### UC-30 Melihat Log Runtime
-
-- **Aktor:** Customer, Instance Server
-- **Alur utama:** buka panel log → Control Plane meneruskan `GET` ke Agent
-  `/v1/services/{id}/logs?tail=200` (dibatasi maksimum `1000`) → Agent
-  mengalirkan baris container sebagai NDJSON (`Content-Type:
-application/x-ndjson`, `Cache-Control: no-store`) dengan timestamp asli
-  container → panel menyimpan hingga 500 baris; stream ditutup saat panel
-  ditutup.
-- **Alur alternatif:** Service belum punya container → `409 service_not_running`
-  (diperiksa sebelum stream dibuka, agar dashboard tidak menunggu stream kosong).
-- **Kondisi akhir:** tidak ada perubahan state.
-
-#### UC-31 Mengelola Environment Variable
-
-- **Aktor:** Customer (`owner`/`admin`)
-- **Prasyarat:** Service ada; `ENV_ENCRYPTION_KEY` terpasang untuk penyimpanan.
-- **Catatan aktor:** Instance Server hanya menerima nilai variabel sebagai bagian
-  dari Deployment berikutnya (UC-23), sehingga tidak berasosiasi langsung dengan
-  use case ini.
-- **Alur utama:** tambah/ubah variabel → nilai disegel (AES) → audit mencatat
-  _key_ tanpa nilai → revisi Service naik (`needsRedeploy`). _Reveal_ memakai
-  `POST .../reveal` (owner/admin) dan selalu `no-store`.
-- **Alur alternatif:** kunci enkripsi tidak diset → `503 encryption_not_configured`;
-  peran `member` → 403.
-- **Kondisi akhir:** variabel tersimpan; nilai baru berlaku setelah Deployment.
-
-#### UC-32 Mengelola Volume
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** Service belum punya Volume (maksimal satu).
-- **Alur utama:** tambah Volume (mount path absolut, `sizeMb` 1–1024) → revisi
-  Service naik (`needsRedeploy`) → Agent membuat Volume saat Deployment; hapus →
-  Control Plane meminta Agent menghapus Volume lebih dulu.
-- **Alur alternatif:** Volume sudah ada → `409 volume_exists`; ukuran di luar
-  1–1024 MB atau mount path relatif → `422 validation_error`; Service masih
-  berjalan → Agent menjawab `409` dan Control Plane meneruskannya sebagai
-  `409 volume_in_use` (“Stop the Service before deleting its Volume”); Agent
-  gagal → `502 volume_removal_failed` dan baris dipertahankan agar dapat
-  diulang.
-- **Kondisi akhir:** Volume terpasang/terhapus.
-
-### E.5 Modul Database, Domain, dan Backup
-
-#### UC-33 Menyediakan Database
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** Project belum punya Database; kuota 1 Database/Project.
-- **Alur utama:** pilih engine (PostgreSQL 16 default / MySQL 8) → _Provision_ →
-  Control Plane menyegel password → Agent membuat schema+role di server bersama →
-  baris Database tersimpan → audit.
-- **Alur alternatif:** Agent gagal → `502 database_provisioning_failed`, baris
-  dibatalkan.
-- **Kondisi akhir:** Database berstatus `running`; Service satu Project mendapat
-  `DATABASE_URL`.
-
-#### UC-34 Melihat Detail Database
-
-- **Aktor:** Customer · **Prasyarat:** Database ada.
-- **Alur utama:** tab Database menampilkan engine, versi, storage terpakai/limit,
-  hostname privat, status phpMyAdmin (MySQL). Anggota `member` tidak menerima
-  connection string.
-- **Kondisi akhir:** informasi terbaca.
-
-#### UC-35 Menampilkan Password Database
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** Database ada.
-- **Alur utama:** _Reveal_ → `GET .../database/password` → password didekripsi →
-  audit `database.password_revealed` (nilai tidak dicatat).
-- **Alur alternatif:** peran member → 403.
-- **Kondisi akhir:** password tampil sementara di klien.
-
-#### UC-36 Merotasi Kredensial Database
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Alur utama:** _Rotate Password_ → buat password acak → Agent
-  `/v1/databases/{id}/rotate` → nilai tersegel diganti → audit.
-- **Alur alternatif:** Database tidak berjalan → `409 database_not_running`.
-- **Kondisi akhir:** password lama tidak berlaku; Service perlu redeploy.
-
-#### UC-37 Menghapus Database
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** nama Project diketahui.
-- **Alur utama:** ketik nama Project → hapus → Agent menghapus schema+role →
-  baris dihapus → revisi Project naik.
-- **Alur alternatif:** Agent gagal → `502 database_removal_failed`, data tidak
-  dihapus.
-- **Kondisi akhir:** Database hilang; `DATABASE_URL` dihapus pada deploy berikutnya.
-
-#### UC-38 Membuka phpMyAdmin
-
-- **Aktor:** Customer (`owner`/`admin`, MySQL)
-- **Prasyarat:** engine MySQL, `phpMyAdmin.enabled` benar untuk Database tersebut.
-- **Alur utama:** _Open phpMyAdmin_ → `POST .../database/phpmyadmin` menerbitkan
-  token bertanda tangan 60 detik sekali pakai dan mengembalikan
-  `https://<pma-host>/_sso?token=…` → Control Plane memverifikasi token, membaca
-  kredensial tenant, login ke phpMyAdmin di sisi server → cookie `__Secure-*`
-  milik phpMyAdmin diteruskan ke browser → browser masuk ke UI.
-- **Alur alternatif:** token kedaluwarsa/sudah dipakai → halaman gagal; engine
-  PostgreSQL → `409 phpmyadmin_unsupported`.
-- **Kondisi akhir:** sesi phpMyAdmin aktif tanpa password pernah menyentuh
-  browser; password tidak pernah dikirim ke klien.
-
-#### UC-39 Menambahkan Custom Domain
-
-- **Aktor:** Customer (`owner`/`admin`) · **Prasyarat:** Service ada.
-- **Alur utama:** tambah hostname → baris `pending` + token verifikasi + instruksi
-  TXT/CNAME.
-- **Alur alternatif:** Service sudah punya Custom Domain → `409 custom_domain_exists`
-  (satu domain per Service, ditegakkan `UNIQUE "serviceId"`).
-- **Kondisi akhir:** domain `pending`.
-
-#### UC-40 Memverifikasi Custom Domain
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** record TXT sudah dipublikasikan, Service berjalan.
-- **Alur utama:** _Verify_ → cek TXT `_stealth-verify.<host>` dan resolusi DNS →
-  Agent `PUT /v1/services/{id}/hostnames/{host}` → status `active`, sertifikat
-  `issued`.
-- **Alur alternatif:** TXT/DNS salah → status `failed` + alasan (HTTP 200, bukan
-  500); Service belum berjalan → `409 service_not_running`.
-- **Kondisi akhir:** domain melayani trafik dengan TLS.
-
-#### UC-41 Menghapus Custom Domain
-
-- **Aktor:** Customer (`owner`/`admin`)
-- **Alur utama:** hapus → Control Plane meminta Agent menghapus route lebih dulu
-  → baris hilang → audit.
-- **Alur alternatif:** Agent gagal → penghapusan dibatalkan agar route tidak
-  menggantung.
-- **Kondisi akhir:** domain tidak lagi diarahkan.
-
-#### UC-42 Melihat Daftar Backup
-
-- **Aktor:** Customer · **Prasyarat:** Organisasi aktif.
-- **Alur utama:** buka `/dashboard/backups` → daftar Backup Database, Volume, dan
-  platform + status + masa berlaku (7 hari) + jenis storage.
-- **Kondisi akhir:** informasi terbaca.
-
-#### UC-43 Memulihkan Backup
-
-- **Aktor:** Customer (`owner`/`admin`), Instance Server
-- **Prasyarat:** Backup `completed`, artifact tersedia, target bukan `platform`.
-- **Alur utama:** _Restore_ → ketik nama target → `createRestore` membuat Restore
-  - Job → worker: hentikan Service terkait → Agent `/v1/restores/{id}` →
-    nyalakan kembali.
-- **Alur alternatif:** nama salah → `confirmation_mismatch`; backup platform →
-  `backup_not_restorable`; backup belum selesai → `409`.
-- **Kondisi akhir:** data dipulihkan; Service kembali berjalan.
-
-#### UC-44 Melihat Status Restore
-
-- **Aktor:** Customer · **Prasyarat:** ada Restore.
-- **Alur utama:** panel menampilkan `pending`/`running`/`completed`/`failed` dan
-  pesan kegagalan.
-- **Kondisi akhir:** status terbaca.
-
-### E.6 Layanan Publik
-
-#### UC-45 Melaporkan Konten Abuse
-
-- **Aktor:** Pengunjung Publik · **Prasyarat:** tidak perlu sesi.
-- **Alur utama:** `/abuse-report` → URL target (maks. 2048 karakter), kategori
-  (`malware`/`phishing`/`spam`/`copyright`/`other`), deskripsi (maks. 5000
-  karakter), email opsional, jawaban `3 + 4` → `POST /api/abuse-reports` →
-  laporan `new`.
-- **Alur alternatif:** (a) jawaban bukan `7` → `400 challenge_failed`;
-  (b) URL/kategori/deskripsi tidak valid → `400 invalid_report`;
-  (c) melewati batas **tiga laporan per jam per IP** (jendela bergulir) →
-  `429 rate_limited` (`lib/platform/abuse.ts`).
-- **Kondisi akhir:** laporan masuk antrean admin.
+#### UC-01 Register an Account
+
+- **Actor:** Customer (not yet authenticated)
+- **Goal:** create an account and the first workspace.
+- **Precondition:** no session yet; a valid username, email, password.
+- **Main flow:** open `/signup` → fill username/email/password → `signUp.email` → the `platform_create_personal_organization` trigger creates a personal Organization → an `owner` Member is created → a session is created → redirect to the dashboard.
+- **Alternative flow:** email/username already used → error message, account not created.
+- **End condition:** User, personal Organization, and `owner` Member exist; session active.
+
+#### UC-02 Sign In
+
+- **Actor:** Customer
+- **Goal:** obtain a session.
+- **Precondition:** a registered account.
+- **Main flow:** `/login` → email+password → Better Auth verifies → a database session is created (30 days, daily refresh) → `/dashboard`.
+- **Alternative flow:** wrong credentials → error without a session; an OAuth provider not yet configured → _Coming soon_ button.
+- **End condition:** active session with `activeOrganizationId` when present.
+
+#### UC-03 Sign Out
+
+- **Actor:** Customer · **Precondition:** active session.
+- **Main flow:** user menu → _Log out_ → `signOut` → session deleted → `/`.
+- **End condition:** no session.
+
+#### UC-04 Reset Password
+
+- **Actor:** Customer · **Precondition:** an account with an email.
+- **Main flow:** `/forgot-password` → Better Auth creates a token & URL → `sendResetPassword` writes the link to the server log + audit → the user opens `/reset-password` → the new password is stored.
+- **Alternative flow:** no email service yet, so the link has to be taken from the administrator log.
+- **End condition:** the new password is in effect; the link expires in 1 hour.
+
+#### UC-05 Create an Organization
+
+- **Actor:** Customer · **Precondition:** active session.
+- **Main flow:** `/dashboard/organizations` → _Create organization_ → fill the name → `organization.create` with a unique slug → the Organization appears.
+- **Alternative flow:** the name produces an empty slug → validation rejects it.
+- **End condition:** a new Organization with the requester as `owner`.
+
+#### UC-06 Select the Active Organization
+
+- **Actor:** Customer · **Precondition:** a Member of at least one Organization.
+- **Main flow:** pick an Organization card → `setActive` → `activeOrganizationId` changes → `router.refresh`.
+- **Alternative flow:** no Organization → the dashboard shows onboarding.
+- **End condition:** all dashboard data follows the active Organization.
+
+#### UC-07 Accept an Organization Invitation
+
+- **Actor:** Customer · **Precondition:** active session and a `pending` invitation.
+- **Main flow:** open `/invite/[id]` → `getInvitation` shows the Organization name and role → _Accept_ → Member created → audit `member.joined`.
+- **Alternative flow:** not logged in → redirected to login with `returnTo`; expired invitation → "invalid or expired" message.
+- **End condition:** the new membership is active.
+
+### E.2 Organization, Team, and Quota Module
+
+#### UC-08 Update the Organization Identity
+
+- **Actor:** Customer (`owner`) · **Precondition:** active Organization, owner role.
+- **Main flow:** `/dashboard/settings` → change the name → _Save_ → `organization.update` → audit `organization.updated`.
+- **Alternative flow:** conflicting slug/bad format → error message.
+- **End condition:** the new name/slug is stored.
+
+#### UC-09 Invite Members
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** sufficient role.
+- **Main flow:** Team tab → _Invite_ → email + role → `inviteMember` → the `/invite/<id>` link is valid for 7 days.
+- **Alternative flow:** the email is already a Member of the Organization → rejected.
+- **End condition:** a `pending` Invitation that can be shared.
+
+#### UC-10 Change a Member's Role
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the target is a Member.
+- **Main flow:** change the role selection → `PATCH /api/organizations/members/[id]` → only `admin`/`member` accepted.
+- **Alternative flow:** demoting the last owner → the `beforeUpdateMemberRole` hook rejects it.
+- **End condition:** the role is stored + audit.
+
+#### UC-11 Remove a Member
+
+- **Actor:** Customer (`owner`) · **Precondition:** owner role.
+- **Main flow:** _Remove_ → confirm → `DELETE /api/organizations/members/[id]`.
+- **Alternative flow:** last owner → `beforeRemoveMember` rejects it.
+- **End condition:** the Member leaves the Organization.
+
+#### UC-12 Cancel an Invitation
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** a `pending` invitation exists.
+- **Main flow:** _Cancel_ → `cancelInvitation` → audit `invitation.cancelled`.
+- **End condition:** the invitation link is invalid.
+
+#### UC-13 Leave an Organization
+
+- **Actor:** Customer · **Precondition:** a Member (not the sole owner).
+- **Main flow:** _Leave_ → `POST /api/organizations/leave` → `leaveOrganization` → audit `member.left` → the active Organization is switched.
+- **Alternative flow:** last owner → rejected.
+- **End condition:** the membership is gone.
+
+#### UC-14 Delete an Organization
+
+- **Actor:** Customer (`owner`) · **Precondition:** owner, the Organization name known.
+- **Main flow:** _Danger zone_ → type the name → confirm → `deleteOrganizationWithConfirmation` → sessions/invitations/members/organization deleted in one transaction.
+- **Alternative flow:** the confirmation text does not match → the transaction is cancelled.
+- **End condition:** the Organization is gone; the user enters the onboarding flow.
+
+#### UC-15 Monitor Usage & Quota
+
+- **Actor:** Customer · **Precondition:** active Organization.
+- **Main flow:** open `/dashboard/usage` → `GET /api/usage` forces `refreshOrganizationUsage` (reading `GET /v1/usage` from the Agent once for the whole node) → shows CPU, RAM, Volume, Database, and quota (3 Projects, 5 Services, 2 Services/Project, 1 Database/Project, 0.5 vCPU, 512 MB, 1 GB Volume, 1 GB Database, 7-day log retention). The worker also refreshes every Organization every 5 minutes.
+- **Alternative flow:** the node is unhealthy/unreachable → `loadAgentUsage` logs the error and returns `null`, so the last snapshot is still shown without failing the page.
+- **End condition:** the latest snapshot is recorded.
+
+### E.3 Project and Service Module
+
+#### UC-16 Create a Project
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** session, Project quota < 3.
+- **Main flow:** `/dashboard/projects` → _New project_ → name (+slug) → `createProject` → audit `project.created`.
+- **Alternative flow:** quota full → `409 quota_exceeded`; invalid slug → `400`.
+- **End condition:** an `empty` Project appears in the list.
+
+#### UC-17 View the Project List
+
+- **Actor:** Customer · **Precondition:** active Organization.
+- **Main flow:** the page loads `listProjects` → Project cards with Service/Database counts and engine.
+- **End condition:** data read; no change.
+
+#### UC-18 Update a Project
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the Project exists.
+- **Main flow:** _Settings_ tab → change the name/slug → _Save Changes_ → `PATCH /api/projects/[id]` → audit `project.updated`.
+- **Alternative flow:** conflicting slug/bad format → error, old data kept.
+- **End condition:** the Project is updated.
+
+#### UC-19 Delete a Project
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the Project name known.
+- **Main flow:** type the name → _Delete Permanently_ → `deleteProject` → audit `project.deleted`.
+- **Alternative flow:** text does not match → `confirmation_mismatch`.
+- **Runtime note:** Service/Database/Volume/Domain rows are deleted through `ON DELETE CASCADE`, but their containers and routes are **not** deleted in this request. The Server Instance cleans them up during _Cleanup_/`reconcile` (leftover candidate containers, old images, orphan Volumes, routes whose upstream is gone), so the node gets tidy again without waiting for the Control Plane.
+- **End condition:** the Project and its children are deleted; the leftover runtime is cleaned by the Agent on the next cycle.
+
+#### UC-20 Create a Service
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the Project exists, Service quota (2/Project, 5/Organization) available.
+- **Main flow:** _New Service_ → HTTPS repo URL, branch, Dockerfile, port, health path → `createService` → a unique Platform Subdomain is created → audit.
+- **Alternative flow:** the repo is not HTTPS/contains credentials → rejected; hostname conflict → retried with a new short id.
+- **End condition:** a `not_deployed` Service ready to deploy.
+
+#### UC-21 View Service Details
+
+- **Actor:** Customer · **Precondition:** a Service owned by the Organization.
+- **Main flow:** open `/dashboard/services/[id]` → Deployments, Environment, Domains, Runtime, Settings tabs; a `needsRedeploy` marker when the configuration changed.
+- **End condition:** information read.
+
+#### UC-22 Delete a Service
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** the Service name known.
+- **Main flow:** type the name → delete → the Service row is deleted → the Control Plane asks the Agent to delete the container & route (best effort).
+- **Alternative flow:** the Agent is unreachable → deletion still succeeds, and the leftover runtime is logged.
+- **End condition:** the Service is gone from the list.
+
+### E.4 Deployment and Runtime Module
+
+#### UC-23 Deploy a Service
+
+- **Actor:** Customer (all roles), Server Instance
+- **Precondition:** the node is healthy (fresh heartbeat), no active Deployment, the Service is not `suspended`.
+- **Main flow:** _Deploy_ → `triggerDeployment` creates a `queued` Deployment + Build Job → the worker claims the job → calls the Agent `/v1/builds` → Build logs stream → the Agent `/v1/deployments` runs the candidate container, health check, then moves the route → Deployment `running`; image scan queued.
+- **Alternative flow:** (a) node unhealthy → `409 node_unhealthy`; (b) an active Deployment already exists → `409 deployment_in_progress`; (c) build/health fails → Deployment `failed`, the old container keeps serving.
+- **End condition:** the new version serves the Platform Subdomain, or the old version keeps running with a recorded failure.
+
+#### UC-24 Redeploy
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** a past Deployment exists.
+- **Main flow:** pick a Deployment → _Redeploy_ → `redeployDeployment` creates a new Deployment for the same commit → when a Build Job is queued, the UC-23 flow runs.
+- **Alternative flow:** the commit can no longer be fetched → Build `failed`.
+- **End condition:** a new Deployment with the pinned commit.
+
+#### UC-25 Cancel a Deployment
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** Deployment `queued`/`building`.
+- **Main flow:** _Cancel_ → `cancelDeployment` → Agent `/v1/deployments/{id}/cancel` stops the build and cleans up leftover containers and images; the Service route already serving is untouched.
+- **Alternative flow:** (a) status is already `deploying`/`running`/`failed`/`cancelled` → `409 deployment_not_cancellable`; (b) the Agent is unreachable → the Deployment is still marked `cancelled` (so the worker does not build it), and leftover containers are cleaned during the Agent's _startup Cleanup_.
+- **End condition:** Deployment `cancelled`; the Service returns to `running` if an old Deployment is still serving, or `not_deployed` if this was the first attempt.
+
+#### UC-26 View Build History & Logs
+
+- **Actor:** Customer · **Precondition:** Deployment history exists.
+- **Main flow:** the Deployments panel loads the history and Build logs (NDJSON) kept for up to 7 days.
+- **End condition:** history and logs read.
+
+#### UC-27 Stop a Service
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Main flow:** _Stop_ → the Control Plane calls the Agent `/v1/services/{id}/stop` → the Service status is copied from the Agent (`stopped`) and the route stops answering; the container is not deleted.
+- **Alternative flow:** (a) no container yet → `409 service_not_running`; (b) the Agent fails/500 → `502 agent_unavailable`, the Service status does not change.
+- **End condition:** the container is stopped without being deleted.
+
+#### UC-28 Start a Service
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Main flow:** _Start_ → Agent `/start` → the same container comes back → the Service status is copied (`running`).
+- **Alternative flow:** no container yet → `409 service_not_running`.
+- **End condition:** status `running`.
+
+#### UC-29 Restart a Service
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Main flow:** _Restart_ → Agent `/restart` → the configuration does not change.
+- **Alternative flow:** no container yet → `409 service_not_running`.
+- **End condition:** the container is run again.
+
+#### UC-30 View the Runtime Log
+
+- **Actor:** Customer, Server Instance
+- **Main flow:** open the log panel → the Control Plane forwards `GET` to the Agent `/v1/services/{id}/logs?tail=200` (capped at `1000`) → the Agent streams container lines as NDJSON (`Content-Type: application/x-ndjson`, `Cache-Control: no-store`) with the container's original timestamp → the panel keeps up to 500 lines; the stream closes when the panel closes.
+- **Alternative flow:** the Service has no container yet → `409 service_not_running` (checked before the stream opens, so the dashboard does not wait on an empty stream).
+- **End condition:** no state change.
+
+#### UC-31 Manage Environment Variables
+
+- **Actor:** Customer (`owner`/`admin`)
+- **Precondition:** the Service exists; `ENV_ENCRYPTION_KEY` set for storage.
+- **Actor note:** the Server Instance only receives the variable values as part of the next Deployment (UC-23), so it is not directly associated with this use case.
+- **Main flow:** add/change a variable → the value is sealed (AES) → the audit records the _key_ without the value → the Service revision increments (`needsRedeploy`). _Reveal_ uses `POST .../reveal` (owner/admin) and always `no-store`.
+- **Alternative flow:** the encryption key is not set → `503 encryption_not_configured`; `member` role → 403.
+- **End condition:** variables stored; the new values take effect after a Deployment.
+
+#### UC-32 Manage Volumes
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** the Service has no Volume yet (at most one).
+- **Main flow:** add a Volume (absolute mount path, `sizeMb` 1–1024) → the Service revision increments (`needsRedeploy`) → the Agent creates the Volume on Deployment; delete → the Control Plane asks the Agent to delete the Volume first.
+- **Alternative flow:** the Volume already exists → `409 volume_exists`; size outside 1–1024 MB or a relative mount path → `422 validation_error`; the Service is still running → the Agent answers `409` and the Control Plane forwards it as `409 volume_in_use` ("Stop the Service before deleting its Volume"); the Agent fails → `502 volume_removal_failed` and the row is kept so it can be retried.
+- **End condition:** the Volume is attached/deleted.
+
+### E.5 Database, Domain, and Backup Module
+
+#### UC-33 Provision a Database
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** the Project has no Database yet; quota 1 Database/Project.
+- **Main flow:** pick an engine (PostgreSQL 16 default / MySQL 8) → _Provision_ → the Control Plane seals the password → the Agent creates the schema+role on the shared server → the Database row is stored → audit.
+- **Alternative flow:** the Agent fails → `502 database_provisioning_failed`, the row is rolled back.
+- **End condition:** the Database is `running`; the Services in that Project get `DATABASE_URL`.
+
+#### UC-34 View Database Details
+
+- **Actor:** Customer · **Precondition:** the Database exists.
+- **Main flow:** the Database tab shows engine, version, used/limit storage, private hostname, phpMyAdmin status (MySQL). A `member` Member does not receive the connection string.
+- **End condition:** information read.
+
+#### UC-35 Reveal a Database Password
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the Database exists.
+- **Main flow:** _Reveal_ → `GET .../database/password` → the password is decrypted → audit `database.password_revealed` (the value is not recorded).
+- **Alternative flow:** member role → 403.
+- **End condition:** the password appears briefly in the client.
+
+#### UC-36 Rotate Database Credentials
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Main flow:** _Rotate Password_ → generate a random password → Agent `/v1/databases/{id}/rotate` → the sealed value is replaced → audit.
+- **Alternative flow:** the Database is not running → `409 database_not_running`.
+- **End condition:** the old password no longer works; the Service needs a redeploy.
+
+#### UC-37 Delete a Database
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** the Project name known.
+- **Main flow:** type the Project name → delete → the Agent deletes the schema+role → the row is deleted → the Project revision increments.
+- **Alternative flow:** the Agent fails → `502 database_removal_failed`, the data is not deleted.
+- **End condition:** the Database is gone; `DATABASE_URL` is removed on the next deploy.
+
+#### UC-38 Open phpMyAdmin
+
+- **Actor:** Customer (`owner`/`admin`, MySQL)
+- **Precondition:** MySQL engine, `phpMyAdmin.enabled` true for that Database.
+- **Main flow:** _Open phpMyAdmin_ → `POST .../database/phpmyadmin` issues a signed single-use 60-second token and returns `https://<pma-host>/_sso?token=…` → the Control Plane verifies the token, reads the tenant credentials, logs in to phpMyAdmin server-side → phpMyAdmin's `__Secure-*` cookie is passed to the browser → the browser enters the UI.
+- **Alternative flow:** the token expired/has been used → failure page; PostgreSQL engine → `409 phpmyadmin_unsupported`.
+- **End condition:** an active phpMyAdmin session without the password ever touching the browser; the password is never sent to the client.
+
+#### UC-39 Add a Custom Domain
+
+- **Actor:** Customer (`owner`/`admin`) · **Precondition:** the Service exists.
+- **Main flow:** add a hostname → a `pending` row + verification token + TXT/CNAME instructions.
+- **Alternative flow:** the Service already has a Custom Domain → `409 custom_domain_exists` (one domain per Service, enforced by `UNIQUE "serviceId"`).
+- **End condition:** domain `pending`.
+
+#### UC-40 Verify a Custom Domain
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** the TXT record has been published, the Service is running.
+- **Main flow:** _Verify_ → check the `_stealth-verify.<host>` TXT and DNS resolution → Agent `PUT /v1/services/{id}/hostnames/{host}` → status `active`, certificate `issued`.
+- **Alternative flow:** wrong TXT/DNS → status `failed` + a reason (HTTP 200, not 500); the Service is not running yet → `409 service_not_running`.
+- **End condition:** the domain serves traffic with TLS.
+
+#### UC-41 Delete a Custom Domain
+
+- **Actor:** Customer (`owner`/`admin`)
+- **Main flow:** delete → the Control Plane asks the Agent to delete the route first → the row is gone → audit.
+- **Alternative flow:** the Agent fails → the deletion is cancelled so the route does not dangle.
+- **End condition:** the domain is no longer pointed anywhere.
+
+#### UC-42 View the Backup List
+
+- **Actor:** Customer · **Precondition:** active Organization.
+- **Main flow:** open `/dashboard/backups` → the list of Database, Volume, and platform Backups + status + validity (7 days) + storage type.
+- **End condition:** information read.
+
+#### UC-43 Restore a Backup
+
+- **Actor:** Customer (`owner`/`admin`), Server Instance
+- **Precondition:** Backup `completed`, the artifact is available, the target is not `platform`.
+- **Main flow:** _Restore_ → type the target name → `createRestore` creates a Restore + Job → worker: stop the related Service → Agent `/v1/restores/{id}` → start it again.
+- **Alternative flow:** wrong name → `confirmation_mismatch`; platform backup → `backup_not_restorable`; backup not finished → `409`.
+- **End condition:** data restored; the Service runs again.
+
+#### UC-44 View Restore Status
+
+- **Actor:** Customer · **Precondition:** a Restore exists.
+- **Main flow:** the panel shows `pending`/`running`/`completed`/`failed` and the failure message.
+- **End condition:** status read.
+
+### E.6 Public Services
+
+#### UC-45 Report Abuse Content
+
+- **Actor:** Public Visitor · **Precondition:** no session needed.
+- **Main flow:** `/abuse-report` → target URL (max 2048 characters), category (`malware`/`phishing`/`spam`/`copyright`/`other`), description (max 5000 characters), optional email, answer to `3 + 4` → `POST /api/abuse-reports` → report `new`.
+- **Alternative flow:** (a) the answer is not `7` → `400 challenge_failed`; (b) invalid URL/category/description → `400 invalid_report`; (c) exceeding **three reports per hour per IP** (rolling window) → `429 rate_limited` (`lib/platform/abuse.ts`).
+- **End condition:** the report enters the admin queue.
 
 ### E.7 Admin Console (Platform Admin)
 
-#### UC-46 Melihat Overview Platform
+#### UC-46 View the Platform Overview
 
-- **Aktor:** Platform Admin · **Prasyarat:** email terdaftar admin.
-- **Alur utama:** `/admin` → kesehatan api/postgres/redis/agent, jumlah operasi,
-  Deployment terbaru lintas Project.
-- **Kondisi akhir:** ringkasan terbaca.
+- **Actor:** Platform Admin · **Precondition:** an admin-listed email.
+- **Main flow:** `/admin` → api/postgres/redis/agent health, operation counts, latest cross-Project Deployments.
+- **End condition:** summary read.
 
-#### UC-47 Memantau Infrastruktur
+#### UC-47 Monitor Infrastructure
 
-- **Aktor:** Platform Admin
-- **Alur utama:** `/admin/infrastructure` menampilkan node, worker, dan grafik
-  resource dari sampel metrik host.
-- **Kondisi akhir:** informasi terbaca.
+- **Actor:** Platform Admin
+- **Main flow:** `/admin/infrastructure` shows nodes, workers, and resource charts from host metric samples.
+- **End condition:** information read.
 
-#### UC-48 Menelusuri Log, Trace & Error
+#### UC-48 Browse Logs, Traces & Errors
 
-- **Aktor:** Platform Admin
-- **Alur utama:** `/admin/logs` membaca tail `build_log` lewat
-  `GET /api/admin/telemetry/logs` (filter `from`/`to`/`service`/`query`/level,
-  `limit` bawaan 250 dan maksimum 1000; level diturunkan dari teks karena
-  `build_log` tidak punya kolom level); `/admin/errors` mengelompokkan kegagalan
-  Deployment/Job per fingerprint; `/admin/traces` menjawab daftar kosong.
-- **Alur alternatif:** belum ada kolektor OTLP → halaman trace menampilkan empty
-  state.
-- **Kondisi akhir:** informasi terbaca; perubahan status error group divalidasi
-  tetapi belum tersimpan.
+- **Actor:** Platform Admin
+- **Main flow:** `/admin/logs` reads the `build_log` tail through `GET /api/admin/telemetry/logs` (filters `from`/`to`/`service`/`query`/level, `limit` defaults to 250 and maxes at 1000; the level is derived from the text because `build_log` has no level column); `/admin/errors` groups Deployment/Job failures per fingerprint; `/admin/traces` answers with an empty list.
+- **Alternative flow:** no OTLP collector yet → the trace page shows an empty state.
+- **End condition:** information read; error group status changes are validated but not persisted.
 
-#### UC-49 Melihat Antrean & Agent Run
+#### UC-49 View the Queue & Agent Runs
 
-- **Aktor:** Platform Admin · **Alur utama:** `/admin/workers` (Execution Queue) dan
-  `/admin/runs` (Agent Runs) menampilkan job/operasi durable lintas Organisasi
-  dengan filter waktu; `/admin/usage` merangkum beban kerja control-plane
-  (Deployment, eksekusi, job) pada jendela waktu yang sama.
-- **Kondisi akhir:** informasi terbaca.
+- **Actor:** Platform Admin · **Main flow:** `/admin/workers` (Execution Queue) and `/admin/runs` (Agent Runs) show cross-Organization durable jobs/operations with time filters; `/admin/usage` summarizes control-plane workload (Deployments, executions, jobs) over the same time window.
+- **End condition:** information read.
 
-#### UC-50 Mengelola Insiden
+#### UC-50 Manage Incidents
 
-- **Aktor:** Platform Admin
-- **Alur utama:** buat insiden (judul, severity `info`/`warning`/`critical`,
-  status, Service terkait, pesan) → ubah status (`investigating`→`identified`→
-  `monitoring`→`resolved`) → tambah event.
-- **Alur alternatif:** field tidak valid → `422 validation_error`.
-- **Kondisi akhir:** insiden tercatat dan tampil di Status Page.
+- **Actor:** Platform Admin
+- **Main flow:** create an incident (title, severity `info`/`warning`/`critical`, status, related Service, message) → change status (`investigating`→`identified`→`monitoring`→`resolved`) → add events.
+- **Alternative flow:** invalid field → `422 validation_error`.
+- **End condition:** the incident is recorded and appears on the Status Page.
 
-#### UC-51 Melihat Daftar Akun
+#### UC-51 View the Account List
 
-- **Aktor:** Platform Admin · **Alur utama:** `/admin/users` menampilkan akun,
-  status verifikasi, provider, sign-in terakhir, plan (`free`).
-- **Kondisi akhir:** informasi terbaca. Perubahan plan hanya diakui (belum ada
-  kolom plan).
+- **Actor:** Platform Admin · **Main flow:** `/admin/users` shows accounts, verification status, provider, last sign-in, plan (`free`).
+- **End condition:** information read. Plan changes are only acknowledged (there is no plan column yet).
 
-#### UC-52 Meninjau Scan Findings
+#### UC-52 Review Scan Findings
 
-- **Aktor:** Platform Admin · **Alur utama:** `/admin/findings` menampilkan temuan
-  Trivy/ClamAV per Deployment, filter urgensi/severity.
-- **Kondisi akhir:** informasi terbaca; pemindaian bersifat _advisory_ (tidak
-  menangguhkan Service).
+- **Actor:** Platform Admin · **Main flow:** `/admin/findings` shows Trivy/ClamAV findings per Deployment, with urgency/severity filters.
+- **End condition:** information read; scanning is _advisory_ (it does not suspend a Service).
 
-#### UC-53 Menangani Abuse Report
+#### UC-53 Handle Abuse Reports
 
-- **Aktor:** Platform Admin · **Alur utama:** `/admin/abuse-reports` → ubah status
-  `new`/`triaged`/`resolved`/`dismissed` → audit platform.
-- **Kondisi akhir:** laporan tertangani.
+- **Actor:** Platform Admin · **Main flow:** `/admin/abuse-reports` → change the status `new`/`triaged`/`resolved`/`dismissed` → platform audit.
+- **End condition:** the report is handled.
 
-#### UC-54 Menangguhkan Service/Organisasi
+#### UC-54 Suspend a Service/Organization
 
-- **Aktor:** Platform Admin
-- **Prasyarat:** Platform Admin.
-- **Alur utama:** suspend Service → Agent `/v1/services/{id}/suspend` memasang
-  route 503 administratif lalu menghentikan container; suspend Organisasi →
-  semua Service-nya disuspensi. Unsuspend mengembalikan status sebelumnya dan
-  menyalakan container hanya bila status sebelumnya `running`.
-- **Alur alternatif:** (a) Agent gagal → `502 agent_unavailable` dan transaksi
-  di-_rollback_ sehingga status tidak berubah; (b) Service belum punya container
-  (Agent menjawab 404) → tetap dianggap berhasil karena tidak ada route untuk
-  disuspensi; (c) unsuspend Service saat Organisasi masih tersuspensi →
-  `409 organization_suspended`.
-- **Kondisi akhir:** resource tidak melayani publik (503 administratif).
+- **Actor:** Platform Admin
+- **Precondition:** Platform Admin.
+- **Main flow:** suspend a Service → Agent `/v1/services/{id}/suspend` installs an administrative 503 route then stops the container; suspend an Organization → all of its Services are suspended. Unsuspend restores the previous status and starts the container only if the previous status was `running`.
+- **Alternative flow:** (a) the Agent fails → `502 agent_unavailable` and the transaction is _rolled back_ so the status does not change; (b) the Service has no container yet (the Agent answers 404) → still treated as success because there is no route to suspend; (c) unsuspending a Service while the Organization is still suspended → `409 organization_suspended`.
+- **End condition:** the resource does not serve the public (administrative 503).
 
-#### UC-55 Mengatur Provider Sign-in & Status Page
+#### UC-55 Manage Sign-in Providers & the Status Page
 
-- **Aktor:** Platform Admin
-- **Alur utama:** `/admin/settings` menyimpan client ID/secret GitHub/Google
-  (secret terenkripsi, write-only); `/admin/providers` menampilkan katalog (kosong);
-  `/admin/status` merangkum komponen dan insiden aktif.
-- **Alur alternatif:** field lokal pada form Settings tidak dipersist.
-- **Kondisi akhir:** kredensial tersimpan dan berlaku setelah restart Control Plane.
+- **Actor:** Platform Admin
+- **Main flow:** `/admin/settings` stores the GitHub/Google client ID/secret (secret encrypted, write-only); `/admin/providers` shows the catalog (empty); `/admin/status` summarizes components and active incidents.
+- **Alternative flow:** local fields on the Settings form are not persisted.
+- **End condition:** credentials stored and effective after a Control Plane restart.
 
-### E.8 Runtime Node
+### E.8 Node Runtime
 
-#### UC-56 Mengirim Heartbeat Node
+#### UC-56 Send a Node Heartbeat
 
-- **Aktor:** Instance Server · **Prasyarat:** `AGENT_TOKEN` sama di kedua sisi.
-- **Alur utama:** Agent setiap 30 detik → `POST /api/nodes/heartbeat` dengan
-  bearer token → Control Plane memverifikasi hash token → memperbarui `node`.
-- **Alur alternatif:** (a) token salah → `401 unauthenticated`; (b) heartbeat
-  basi lebih dari `NODE_HEARTBEAT_TIMEOUT_MS` (90 detik, `lib/platform/nodes.ts`)
-  → node dianggap tidak sehat dan Deployment baru diblokir `409 node_unhealthy`.
-- **Kondisi akhir:** status dan kapasitas node terkini.
+- **Actor:** Server Instance · **Precondition:** the same `AGENT_TOKEN` on both sides.
+- **Main flow:** the Agent every 30 seconds → `POST /api/nodes/heartbeat` with a bearer token → the Control Plane verifies the token hash → updates `node`.
+- **Alternative flow:** (a) wrong token → `401 unauthenticated`; (b) a heartbeat staler than `NODE_HEARTBEAT_TIMEOUT_MS` (90 seconds, `lib/platform/nodes.ts`) → the node is considered unhealthy and new Deployments are blocked with `409 node_unhealthy`.
+- **End condition:** the node status and capacity are current.
 
-#### UC-57 Meminta Otorisasi Sertifikat TLS
+#### UC-57 Request TLS Certificate Authorization
 
-- **Aktor:** Instance Server · **Prasyarat:** `AGENT_TOKEN` pada query string.
-- **Alur utama:** Caddy _on-demand TLS_ pada node memanggil
-  `GET /api/internal/caddy/ask?token=…&domain=…` → Control Plane memeriksa token
-  lalu `isCertificateHostnameAllowed` → `200 {allowed:true}` hanya untuk Platform
-  Subdomain, Custom Domain berstatus `active`, hostname phpMyAdmin MySQL, atau
-  nama internal `caddy`/`TUNNEL_ORIGIN_HOSTNAME` (SNI Cloudflare Tunnel).
-- **Alur alternatif:** (a) token tidak cocok → `401 {allowed:false}`;
-  (b) hostname tidak sah → `403 {allowed:false}`.
-- **Kondisi akhir:** sertifikat hanya diterbitkan untuk hostname sah.
+- **Actor:** Server Instance · **Precondition:** `AGENT_TOKEN` in the query string.
+- **Main flow:** Caddy _on-demand TLS_ on the node calls `GET /api/internal/caddy/ask?token=…&domain=…` → the Control Plane checks the token then `isCertificateHostnameAllowed` → `200 {allowed:true}` only for a Platform Subdomain, a Custom Domain with status `active`, a MySQL phpMyAdmin hostname, or the internal name `caddy`/`TUNNEL_ORIGIN_HOSTNAME` (Cloudflare Tunnel SNI).
+- **Alternative flow:** (a) the token does not match → `401 {allowed:false}`; (b) an illegitimate hostname → `403 {allowed:false}`.
+- **End condition:** certificates are only issued for legitimate hostnames.
 
 ---
 
-## F. Relasi Use Case
+## F. Use Case Relationships
 
-### F.1 Asosiasi (aktor–use case)
+### F.1 Associations (actor–use case)
 
-Asosiasi dipakai untuk setiap interaksi langsung. Perhatikan bahwa **Customer
-berasosiasi dengan use case yang memiliki syarat peran berbeda**; syarat peran
-tidak digambarkan sebagai aktor tambahan, melainkan sebagai _precondition_ pada
-Bagian E. Alasannya: `owner`, `admin`, dan `member` adalah peran di dalam satu
-aktor (Customer), bukan pengguna berbeda di luar sistem.
+An association is used for every direct interaction. Note that **the Customer is associated with use cases that have different role requirements**; a role requirement is not drawn as an extra actor but as a _precondition_ in Part E. The reason: `owner`, `admin`, and `member` are roles inside one actor (Customer), not different users outside the system.
 
-Asosiasi Instance Server sengaja dibatasi pada use case yang mengubah keadaan di
-node:
+The Server Instance association is deliberately limited to use cases that change state on the node:
 
-| Kelompok                       | Use case                                               |
-| ------------------------------ | ------------------------------------------------------ |
-| Dipicu Node Agent sendiri      | UC-56, UC-57                                           |
-| Container, route, dan suspensi | UC-22, UC-23, UC-24, UC-25, UC-27, UC-28, UC-29, UC-54 |
-| Log dan penyimpanan            | UC-30 (stream log container), UC-32 (Volume)           |
-| Database, domain, dan Backup   | UC-33, UC-36, UC-37, UC-40, UC-41, UC-43               |
+| Group                             | Use cases                                              |
+| --------------------------------- | ------------------------------------------------------ |
+| Initiated by the Node Agent itself | UC-56, UC-57                                          |
+| Container, route, and suspension  | UC-22, UC-23, UC-24, UC-25, UC-27, UC-28, UC-29, UC-54 |
+| Logs and storage                  | UC-30 (container log stream), UC-32 (Volume)           |
+| Database, domain, and Backup      | UC-33, UC-36, UC-37, UC-40, UC-41, UC-43               |
 
-Use case baca-saja — UC-26 (log Build dari PostgreSQL), UC-34, UC-42, UC-44 —
-tidak diasosiasikan dengan Node Agent. UC-31 (Environment Variable) juga tidak,
-karena nilainya baru dikirim Agent saat UC-23 berjalan.
+Read-only use cases — UC-26 (Build logs from PostgreSQL), UC-34, UC-42, UC-44 — are not associated with the Node Agent. UC-31 (Environment Variables) is not either, because its values are only sent to the Agent while UC-23 runs.
 
 ### F.2 `<<include>>`
 
-Dipakai hanya bila suatu use case **selalu** menjalankan use case lain:
+Used only when a use case **always** runs another use case:
 
-| Sumber                  | Tujuan                  | Alasan                                             |
-| ----------------------- | ----------------------- | -------------------------------------------------- |
-| UC-07 Menerima Undangan | UC-02 Masuk ke Aplikasi | Penerimaan undangan selalu memerlukan sesi tertaut |
+| Source                       | Target                | Reason                                                 |
+| ---------------------------- | --------------------- | ------------------------------------------------------ |
+| UC-07 Accept an Invitation   | UC-02 Sign In         | Accepting an invitation always needs a linked session  |
 
 ### F.3 `<<extend>>`
 
-Dipakai hanya untuk perilaku **opsional/bersyarat** yang memperluas use case
-dasar pada titik yang jelas:
+Used only for **optional/conditional** behavior that extends a base use case at a clear point:
 
-| Sumber                              | Tujuan                          | Kondisi perluasan                                     |
-| ----------------------------------- | ------------------------------- | ----------------------------------------------------- |
-| UC-35 Menampilkan Password Database | UC-34 Melihat Detail Database   | Password hanya diminta bila pengguna menekan _Reveal_ |
-| UC-40 Memverifikasi Custom Domain   | UC-39 Menambahkan Custom Domain | Verifikasi hanya dijalankan setelah record DNS siap   |
-| UC-25 Membatalkan Deployment        | UC-23 Men-deploy Service        | Pembatalan hanya tersedia selama Deployment aktif     |
+| Source                            | Target                        | Extension condition                                  |
+| --------------------------------- | ----------------------------- | ---------------------------------------------------- |
+| UC-35 Reveal a Database Password  | UC-34 View Database Details   | The password is only requested when the user presses _Reveal_ |
+| UC-40 Verify a Custom Domain      | UC-39 Add a Custom Domain     | Verification only runs after the DNS record is ready  |
+| UC-25 Cancel a Deployment         | UC-23 Deploy a Service        | Cancellation is only available while a Deployment is active |
 
-Relasi yang **sengaja tidak** dipakai: `UC-24 Redeploy → UC-23` sebagai
-`include` (redeploy membuat Deployment baru tetapi bukan bagian wajib alur deploy
-biasa), dan asosiasi Service→Project sebagai `include` (Project adalah
-_precondition_, bukan langkah yang selalu dieksekusi).
+Relationships **deliberately not** used: `UC-24 Redeploy → UC-23` as an `include` (redeploy creates a new Deployment but is not a mandatory part of the normal deploy flow), and the Service→Project association as an `include` (the Project is a _precondition_, not a step that always executes).
 
-### F.4 Generalisasi
+### F.4 Generalization
 
-Tidak digunakan. Tidak ada use case yang benar-benar merupakan spesialisasi use
-case lain di implementasi; memaksakannya akan menyimpang dari kode.
+Not used. No use case is genuinely a specialization of another in the implementation; forcing one would deviate from the code.
 
 ---
 
-## G. Kesimpulan
+## G. Conclusion
 
-1. **Customer** adalah aktor utama dengan 44 use case. Ia bekerja **selalu di
-   dalam konteks satu Organisasi aktif**, dan wewenangnya dibatasi peran:
-   `member` membaca dan boleh memicu Deployment, sedangkan `admin`/`owner`
-   mengubah konfigurasi, menghapus resource, dan mengelola tim. Pembatasan ini
-   ditegakkan berlapis: UI menyembunyikan tab, route memakai
-   `withOrg(...)`/`requireOrganizationRole(...)`, dan hook Better Auth melindungi
-   owner terakhir.
-2. **Instance Server (Node Agent)** adalah **aktor sistem eksternal**, bukan
-   komponen internal. Ia memenuhi kriteria aktor karena berada di luar batas
-   sistem, menginisiasi interaksi (heartbeat, permintaan sertifikat TLS), dan
-   menerima perintah melalui kontrak HTTP ber-token. Ia tidak pernah muncul
-   sebagai stick figure di dalam system boundary, melainkan di luarnya — sesuai
-   aturan UML untuk aktor sistem eksternal.
-3. **Alur ujung-ke-ujung** untuk fitur inti berjalan seperti ini:
-   Customer membuat Project → Service → menekan _Deploy_ → Control Plane menulis
-   Deployment + Build Job → **worker** (internal, bukan aktor) mengklaim job →
-   memanggil **Instance Server** untuk Build → Instance Server membangun image dan
-   menjalankan container → Control Plane memindahkan route di Caddy dan mencatat
-   Deployment `running`. Database, Volume, Domain, dan Backup mengikuti pola yang
-   sama: keputusan dan data ada di Control Plane, eksekusi Docker/routing ada di
-   Instance Server.
-4. **Dua aktor lain** hanya muncul pada permukaan tertentu: **Pengunjung Publik**
-   untuk pelaporan abuse, dan **Platform Admin** untuk Admin Console lintas
-   Organisasi. Tidak ada dasar di kode untuk menambahkan aktor lain.
-5. **Keterbatasan yang jujur:** trace kosong, plan selalu `free`, reset password
-   belum mengirim email, OAuth menunggu kredensial, dan Public Database Proxy
-   sengaja dinonaktifkan. Semua ini ditandai 🟡/🚧 pada Bagian C agar dokumentasi
-   tidak menjanjikan fitur yang belum ada.
+1. **Customer** is the main actor with 44 use cases. It works **always in the context of one active Organization**, and its authority is limited per role: `member` reads and may trigger a Deployment, while `admin`/`owner` change configuration, delete resources, and manage the team. This restriction is enforced in layers: the UI hides tabs, routes use `withOrg(...)`/`requireOrganizationRole(...)`, and the Better Auth hooks protect the last owner.
+2. **Server Instance (Node Agent)** is an **external system actor**, not an internal component. It meets the actor criteria because it is outside the system boundary, initiates interactions (heartbeat, TLS certificate requests), and receives commands through a token-bearing HTTP contract. It never appears as a stick figure inside the system boundary, but outside it — per the UML rule for external system actors.
+3. **The end-to-end flow** for the core feature runs like this: the Customer creates a Project → Service → presses _Deploy_ → the Control Plane writes the Deployment + Build Job → the **worker** (internal, not an actor) claims the job → calls the **Server Instance** to Build → the Server Instance builds the image and runs the container → the Control Plane moves the route in Caddy and records the Deployment as `running`. Database, Volume, Domain, and Backup follow the same pattern: decisions and data live in the Control Plane, Docker/routing execution lives in the Server Instance.
+4. **The other two actors** only appear on specific surfaces: **Public Visitor** for abuse reporting, and **Platform Admin** for the cross-Organization Admin Console. There is no basis in the code to add another actor.
+5. **Honest limitations:** empty traces, a plan that is always `free`, password reset that does not send email yet, OAuth waiting on credentials, and a Public Database Proxy that is deliberately disabled. All are marked 🟡/🚧 in Part C so the documentation does not promise features that do not exist yet.
 
 ---
 
-## Lampiran — Peta Use Case ke Berkas Implementasi
+## Appendix — Use Case to Implementation File Map
 
-| Use Case     | Berkas kunci                                                                                                                                      |
+| Use Case     | Key files                                                                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | UC-01…UC-07  | `components/auth-form.tsx`, `lib/auth-config.ts`, `database/migrations/0003_personal_organization.sql`, `app/invite/**`                           |
 | UC-08…UC-14  | `app/dashboard/settings/page.tsx`, `app/dashboard/members/page.tsx`, `app/api/organizations/**`, `lib/platform/organization-management.ts`        |

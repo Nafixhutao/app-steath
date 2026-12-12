@@ -57,7 +57,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                 organization={organization}
                 member={member}
                 title="Project"
-                description="Semua Project dan Service di Organization ini."
+                description="All Projects and Services in this Organization."
                 actions={
                     <div className="flex items-center gap-2.5">
                         <span className="text-[12px] text-kumo-subtle tabular-nums">
@@ -70,9 +70,9 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                 onClick={() => setOpen(true)}
                                 icon={Plus}
                                 disabled={atLimit}
-                                title={atLimit ? 'Batas Project tercapai' : undefined}
+                                title={atLimit ? 'Project limit reached' : undefined}
                             >
-                                Project baru
+                                New Project
                             </Button>
                         )}
                     </div>
@@ -81,14 +81,14 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                 {projects.length > 0 && (
                     <div className="mb-4 flex items-center gap-3">
                         <label htmlFor="project-search" className="sr-only">
-                            Cari Project
+                            Search Project
                         </label>
                         <input
                             id="project-search"
                             type="search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Cari Project"
+                            placeholder="Search Project"
                             className={searchClass}
                         />
                     </div>
@@ -97,12 +97,12 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                 {projects.length === 0 ? (
                     <Card>
                         <Empty
-                            title="Belum ada Project"
-                            hint="Satu Project menampung Service, Database, dan Domain untuk satu aplikasi."
+                            title="No Projects yet"
+                            hint="One Project holds the Services, Databases, and Domains for one application."
                             action={
                                 can_manage ? (
                                     <Button variant="primary" type="button" onClick={() => setOpen(true)} icon={Plus}>
-                                        Project baru
+                                        New Project
                                     </Button>
                                 ) : undefined
                             }
@@ -110,7 +110,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                     </Card>
                 ) : filtered.length === 0 ? (
                     <Card className="px-6 py-10 text-center text-[13px] text-kumo-subtle">
-                        Tidak ada Project yang cocok dengan “{search}”.
+                        No Project matches “{search}”.
                     </Card>
                 ) : (
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
@@ -135,13 +135,13 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                             ? project.databaseEngine === 'mysql'
                                                 ? 'MySQL 8'
                                                 : 'PostgreSQL 16'
-                                            : 'Tanpa Database'}
+                                            : 'No Database'}
                                     </span>
                                     <span className="ml-auto inline-flex items-center gap-1.5">
                                         <span
                                             className={`size-1.5 rounded-full ${project.status === 'active' ? 'bg-kumo-success' : 'bg-kumo-interact'}`}
                                         />
-                                        {project.status === 'active' ? 'Aktif' : 'Kosong'}
+                                        {project.status === 'active' ? 'Active' : 'Empty'}
                                     </span>
                                 </div>
                             </Link>
@@ -156,7 +156,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                         <Modal
                             open
                             onClose={() => setOpen(false)}
-                            title="Project baru"
+                            title="New Project"
                             size="base"
                             footer={
                                 <>
@@ -166,22 +166,22 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                         onClick={() => setOpen(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Membuat…' : 'Buat Project'}
+                                        {processing ? 'Creating…' : 'Create Project'}
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-4">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Setiap Project punya environment terisolasi untuk Service dan satu Database.
+                                    Each Project has an isolated environment for its Services and one Database.
                                 </p>
 
                                 <label className="block">
                                     <span className="mb-1.5 block text-[12.5px] font-medium text-kumo-default">
-                                        Nama Project
+                                        Project name
                                     </span>
                                     <input
                                         name="name"
@@ -215,7 +215,7 @@ export default function ProjectsIndex({ user, organization, member, projects, ca
                                         className={`${inputClass} w-full font-mono`}
                                     />
                                     <span id="project-slug-hint" className="mt-1 block text-[11.5px] text-kumo-subtle">
-                                        Kosongkan untuk dibuat dari nama. Dipakai di hostname Service.
+                                        Leave empty to derive it from the name. It is used in the Service hostname.
                                     </span>
                                     {errors.slug && (
                                         <span

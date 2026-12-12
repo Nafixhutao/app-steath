@@ -37,10 +37,10 @@ interface RestoreSummary {
 }
 
 const statusLabel: Record<string, string> = {
-    pending: 'Menunggu',
-    running: 'Berjalan',
-    completed: 'Selesai',
-    failed: 'Gagal',
+    pending: 'Pending',
+    running: 'Running',
+    completed: 'Completed',
+    failed: 'Failed',
 };
 
 const statusDot: Record<string, string> = {
@@ -58,7 +58,7 @@ function formatSize(bytes: number): string {
 }
 
 function formatTime(value: string | null): string {
-    if (!value) return 'belum ada';
+    if (!value) return 'none yet';
     return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
@@ -89,16 +89,16 @@ export default function BackupsIndex({
                 user={user}
                 organization={organization}
                 member={member}
-                title="Backup dan pemulihan"
-                description={`Backup harian otomatis untuk ${organization.name}`}
+                title="Backups and restore"
+                description={`Automatic daily Backups for ${organization.name}`}
             >
                 <div className="mb-5 grid gap-3 sm:grid-cols-3">
-                    <Stat label="Backup tersimpan" value={String(backups.length)} />
+                    <Stat label="Backup saved" value={String(backups.length)} />
                     <Stat
-                        label="Backup selesai"
+                        label="Backup finished"
                         value={String(backups.filter((backup) => backup.status === 'completed').length)}
                     />
-                    <Stat label="Riwayat pemulihan" value={String(restores.length)} />
+                    <Stat label="Restore history" value={String(restores.length)} />
                 </div>
 
                 {storage_provider === 'local' && (
@@ -106,7 +106,7 @@ export default function BackupsIndex({
                         className="mb-5"
                         variant="alert"
                         icon={<Warning weight="fill" />}
-                        description="Backup disimpan di disk server ini. Atur kredensial S3 agar salinan tidak hilang bersama VPS."
+                        description="Backups are stored on this server's disk. Configure S3 credentials so the copies are not lost with the VPS."
                     />
                 )}
 
@@ -125,10 +125,10 @@ export default function BackupsIndex({
                                         Status
                                     </th>
                                     <th scope="col" className="px-5 py-2.5 font-semibold">
-                                        Ukuran
+                                        Size
                                     </th>
                                     <th scope="col" className="px-5 py-2.5 font-semibold">
-                                        Dibuat
+                                        Created
                                     </th>
                                     <th scope="col" className="px-5 py-2.5 font-semibold">
                                         Aksi
@@ -140,8 +140,8 @@ export default function BackupsIndex({
                                     <tr>
                                         <td colSpan={6}>
                                             <Empty
-                                                title="Belum ada Backup"
-                                                hint="Backup harian dijadwalkan worker pada 02.00 UTC."
+                                                title="No Backups yet"
+                                                hint="The daily Backup is scheduled by the worker at 02:00 UTC."
                                                 compact
                                             />
                                         </td>
@@ -189,7 +189,7 @@ export default function BackupsIndex({
                                                             href={`/dashboard/backups/${backup.id}/download`}
                                                             className="inline-flex h-7 items-center rounded-md border border-kumo-line bg-kumo-base px-2.5 text-[12px] font-medium text-kumo-default no-underline transition hover:bg-kumo-fill"
                                                         >
-                                                            Unduh
+                                                            Download
                                                         </a>
                                                         <Button
                                                             variant="secondary"
@@ -212,12 +212,10 @@ export default function BackupsIndex({
 
                 <Card as="section" className="mt-6 overflow-hidden">
                     <div className="border-b border-kumo-line px-5 py-3">
-                        <CardTitle>Riwayat pemulihan</CardTitle>
+                        <CardTitle>Restore history</CardTitle>
                     </div>
                     {restores.length === 0 ? (
-                        <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">
-                            Belum ada permintaan pemulihan.
-                        </p>
+                        <p className="px-5 py-8 text-center text-[12.5px] text-kumo-subtle">No restore requests yet.</p>
                     ) : (
                         restores.map((restore) => (
                             <div
@@ -260,19 +258,20 @@ export default function BackupsIndex({
                                         type="button"
                                         onClick={() => setRestoring(null)}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Memulihkan…' : 'Mulai pemulihan'}
+                                        {processing ? 'Restoring…' : 'Start restore'}
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Service yang memakai target ini akan dihentikan, data diganti, lalu dinyalakan lagi.
-                                    Ketik <span className="font-mono text-kumo-default">{restoring.targetName}</span>{' '}
-                                    untuk konfirmasi.
+                                    Services using this target are stopped, the data is replaced, and then they are
+                                    started again. Type{' '}
+                                    <span className="font-mono text-kumo-default">{restoring.targetName}</span> to
+                                    confirm.
                                 </p>
                                 <input
                                     name="confirmation"

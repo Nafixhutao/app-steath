@@ -63,7 +63,7 @@ export default function EnvironmentVariablesIndex({
             },
         });
         if (!response.ok) {
-            setRevealError('Nilai tidak bisa dibuka. Coba lagi.');
+            setRevealError('The value cannot be opened. Try again.');
             return;
         }
         const body = (await response.json()) as { data: { key: string; value: string } };
@@ -83,7 +83,7 @@ export default function EnvironmentVariablesIndex({
                 actions={
                     can_manage ? (
                         <Button variant="primary" type="button" onClick={() => setCreateOpen(true)} icon={Plus}>
-                            Variable baru
+                            New variable
                         </Button>
                     ) : undefined
                 }
@@ -109,15 +109,15 @@ export default function EnvironmentVariablesIndex({
                         className="mb-4"
                         size="sm"
                         variant="alert"
-                        description="Perubahan belum live. Deploy ulang Service agar nilai baru dipakai."
+                        description="The change is not live yet. Redeploy the Service so the new value is used."
                     />
                 )}
 
                 <Card as="section" className="overflow-hidden">
                     {variables.length === 0 ? (
                         <Empty
-                            title="Belum ada Environment Variable"
-                            hint="Nilai disegel AES-256-GCM dan hanya dibuka saat diminta."
+                            title="No Environment Variables yet"
+                            hint="Values are sealed with AES-256-GCM and only opened on demand."
                             compact
                         />
                     ) : (
@@ -137,7 +137,7 @@ export default function EnvironmentVariablesIndex({
                                         type="button"
                                         onClick={() => reveal(variable)}
                                     >
-                                        Lihat
+                                        View
                                     </Button>
                                     {can_manage && (
                                         <>
@@ -147,7 +147,7 @@ export default function EnvironmentVariablesIndex({
                                                 type="button"
                                                 onClick={() => setEditing(variable)}
                                             >
-                                                Ubah
+                                                Edit
                                             </Button>
                                             <Button
                                                 variant="secondary-destructive"
@@ -155,7 +155,7 @@ export default function EnvironmentVariablesIndex({
                                                 type="button"
                                                 onClick={() => setDeleting(variable)}
                                             >
-                                                Hapus
+                                                Delete
                                             </Button>
                                         </>
                                     )}
@@ -178,7 +178,7 @@ export default function EnvironmentVariablesIndex({
                         <Modal
                             open
                             onClose={() => setCreateOpen(false)}
-                            title="Environment Variable baru"
+                            title="New Environment Variable"
                             footer={
                                 <>
                                     <Button
@@ -187,10 +187,10 @@ export default function EnvironmentVariablesIndex({
                                         onClick={() => setCreateOpen(false)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                        {processing ? 'Saving…' : 'Save'}
                                     </Button>
                                 </>
                             }
@@ -240,7 +240,7 @@ export default function EnvironmentVariablesIndex({
                         <Modal
                             open
                             onClose={() => setEditing(null)}
-                            title={`Ubah ${editing.key}`}
+                            title={`Edit ${editing.key}`}
                             footer={
                                 <>
                                     <Button
@@ -249,10 +249,10 @@ export default function EnvironmentVariablesIndex({
                                         onClick={() => setEditing(null)}
                                         disabled={processing}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="primary" type="submit" disabled={processing}>
-                                        {processing ? 'Menyimpan…' : 'Simpan'}
+                                        {processing ? 'Saving…' : 'Save'}
                                     </Button>
                                 </>
                             }
@@ -271,7 +271,7 @@ export default function EnvironmentVariablesIndex({
                                         />
                                     )}
                                 </Field>
-                                <Field label="Value baru" error={errors.value}>
+                                <Field label="New value" error={errors.value}>
                                     {({ id, describedBy, invalid }) => (
                                         <textarea
                                             id={id}
@@ -279,7 +279,7 @@ export default function EnvironmentVariablesIndex({
                                             aria-invalid={invalid}
                                             name="value"
                                             rows={3}
-                                            placeholder="Biarkan kosong untuk mempertahankan nilai lama"
+                                            placeholder="Leave empty to keep the current value"
                                             className={`${inputClass} h-auto py-2`}
                                         />
                                     )}
@@ -297,13 +297,13 @@ export default function EnvironmentVariablesIndex({
                     title={revealed.key}
                     footer={
                         <Button variant="primary" type="button" onClick={() => setRevealed(null)}>
-                            Tutup
+                            Close
                         </Button>
                     }
                 >
                     <div className="space-y-3">
                         <p className="text-[12px] text-kumo-subtle">
-                            Nilai ini tidak dicatat di log. Tutup setelah selesai.
+                            This value is not written to the logs. Close it when you are done.
                         </p>
                         <pre className="overflow-x-auto rounded-md bg-kumo-elevated ring ring-kumo-hairline p-3 font-mono text-[12px] text-kumo-default">
                             {revealed.value}
@@ -316,12 +316,13 @@ export default function EnvironmentVariablesIndex({
                 <ConfirmModal
                     open
                     onClose={() => setDeleting(null)}
-                    title="Hapus Environment Variable"
+                    title="Delete Environment Variable"
                     description={deleting.key}
                     action={`/dashboard/services/${service.id}/environment-variables/${deleting.id}`}
                 >
                     <p className="text-[12.5px] text-kumo-subtle">
-                        Variable ini dihapus dari Service. Deploy ulang agar Service memakai konfigurasi terbaru.
+                        This variable is removed from the Service. Redeploy so the Service uses the latest
+                        configuration.
                     </p>
                 </ConfirmModal>
             )}

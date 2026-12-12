@@ -73,14 +73,14 @@ export default function SettingsIndex({
 
     return (
         <>
-            <Head title="Pengaturan" />
+            <Head title="Settings" />
 
             <ConsoleShell
                 user={user}
                 organization={organization}
                 member={member}
-                title="Pengaturan Organization"
-                description="Identitas, kuota, dan tindakan berbahaya untuk Organization ini."
+                title="Organization settings"
+                description="Identity, quotas, and dangerous actions for this Organization."
             >
                 <section className="grid gap-4 lg:grid-cols-2">
                     <Card padding="lg">
@@ -93,7 +93,7 @@ export default function SettingsIndex({
                                         {organization.id}
                                     </code>
                                     <Button variant="secondary" size="sm" type="button" onClick={() => void copyId()}>
-                                        {copied ? 'Tersalin' : 'Salin'}
+                                        {copied ? 'Copied' : 'Copy'}
                                     </Button>
                                 </dd>
                             </div>
@@ -102,25 +102,25 @@ export default function SettingsIndex({
                                 <dd className="mt-0.5 font-mono text-kumo-default">{organization.slug}</dd>
                             </div>
                             <div>
-                                <dt className="text-kumo-subtle">Dibuat</dt>
+                                <dt className="text-kumo-subtle">Created</dt>
                                 <dd className="mt-0.5 text-kumo-default">{formatDate(organization.createdAt)}</dd>
                             </div>
                             <div>
-                                <dt className="text-kumo-subtle">Peran Anda</dt>
+                                <dt className="text-kumo-subtle">Your role</dt>
                                 <dd className="mt-0.5 text-kumo-default">{member.role}</dd>
                             </div>
                         </dl>
                     </Card>
 
                     <Card padding="lg">
-                        <SectionLabel>Ganti nama</SectionLabel>
-                        <CardDescription>Nama tampil di header console dan halaman Member.</CardDescription>
+                        <SectionLabel>Rename</SectionLabel>
+                        <CardDescription>The name shown in the console header and on the Member page.</CardDescription>
                         {can_manage ? (
                             <Form action="/dashboard/settings/organization" method="post" className="mt-4 space-y-3">
                                 {({ errors, processing }) => (
                                     <>
                                         <label className="block">
-                                            <FieldLabel>Nama Organization</FieldLabel>
+                                            <FieldLabel>Organization name</FieldLabel>
                                             <input
                                                 name="name"
                                                 required
@@ -135,21 +135,21 @@ export default function SettingsIndex({
                                             )}
                                         </label>
                                         <Button variant="primary" type="submit" disabled={processing}>
-                                            {processing ? 'Menyimpan…' : 'Simpan nama'}
+                                            {processing ? 'Saving…' : 'Save name'}
                                         </Button>
                                     </>
                                 )}
                             </Form>
                         ) : (
                             <p className="mt-3 text-[12.5px] text-kumo-subtle">
-                                Hanya owner atau admin yang bisa mengganti nama.
+                                Only the owner or an admin can rename it.
                             </p>
                         )}
                     </Card>
                 </section>
 
                 <Card as="section" padding="lg" className="mt-4">
-                    <SectionLabel>Kuota</SectionLabel>
+                    <SectionLabel>Quota</SectionLabel>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <Quota label="Project" value={counts.projects} limit={limits.projects} />
                         <Quota label="Service" value={counts.services} limit={limits.services} />
@@ -168,10 +168,10 @@ export default function SettingsIndex({
 
                 {can_delete && (
                     <DangerCard className="mt-8">
-                        <CardTitle tone="danger">Hapus Organization</CardTitle>
+                        <CardTitle tone="danger">Delete Organization</CardTitle>
                         <p className="mt-1 max-w-xl text-[12.5px] text-kumo-subtle">
-                            Menghapus Organization menghapus seluruh Project, Service, Database, Domain, dan Backup di
-                            dalamnya. Tindakan ini tidak bisa dibatalkan.
+                            Deleting the Organization deletes every Project, Service, Database, Domain, and Backup
+                            inside it. This action cannot be undone.
                         </p>
                         <Button
                             variant="secondary-destructive"
@@ -179,7 +179,7 @@ export default function SettingsIndex({
                             className="mt-3"
                             onClick={() => setDeleteOpen(true)}
                         >
-                            Hapus Organization
+                            Delete Organization
                         </Button>
                     </DangerCard>
                 )}
@@ -195,7 +195,7 @@ export default function SettingsIndex({
                         <Modal
                             open
                             onClose={() => setDeleteOpen(false)}
-                            title="Hapus Organization"
+                            title="Delete Organization"
                             footer={
                                 <>
                                     <Button
@@ -204,18 +204,18 @@ export default function SettingsIndex({
                                         type="button"
                                         onClick={() => setDeleteOpen(false)}
                                     >
-                                        Batal
+                                        Cancel
                                     </Button>
                                     <Button variant="destructive" type="submit" disabled={processing}>
-                                        Hapus Organization
+                                        Delete Organization
                                     </Button>
                                 </>
                             }
                         >
                             <div className="space-y-3">
                                 <p className="text-[12.5px] text-kumo-subtle">
-                                    Ketik <span className="font-mono text-kumo-default">{organization.name}</span> untuk
-                                    konfirmasi.
+                                    Type <span className="font-mono text-kumo-default">{organization.name}</span> to
+                                    confirm.
                                 </p>
                                 <input
                                     name="confirmation"
