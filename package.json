@@ -17,7 +17,7 @@
         "preview:components:build": "vp build .scratch/component-preview"
     },
     "dependencies": {
-        "@cloudflare/kumo": "^2.19.1",
+        "@cloudflare/kumo": "^2.20.0",
         "@inertiajs/react": "^3.11.0",
         "@inertiajs/vite": "^3.11.0",
         "@phosphor-icons/react": "^2.1.10",
