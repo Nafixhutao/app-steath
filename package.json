@@ -24,7 +24,7 @@
         "@tailwindcss/vite": "^4.3.5",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
-        "@ui-sdk/core": "^0.1.0-beta.24",
+        "@ui-sdk/core": "^0.1.0-beta.25",
         "@vitejs/plugin-react": "^6.3.0",
         "motion": "^12.43.0",
         "nucleo-ui-essential-fill-duo-18": "^1.1.7",
